@@ -23,7 +23,7 @@ import {
     getNestedProperty,
     stringifyValueByType,
 } from "../utils";
-import { getPropertyTypeForAddProfile, isValidPropertyKey } from "../utils/propertyUtils";
+import { getPropertyTypeForAddProfile, isValidPropertyKey, validateProfilePropertyKey } from "../utils/propertyUtils";
 import { getProfileType } from "../utils/profileUtils";
 import { isProfileDefault } from "../utils/profileHelpers";
 
@@ -237,6 +237,21 @@ export function createPropertyActions(state: EditorRuntime) {
             );
             if (!profiles.some((key) => key === targetProfile || key.startsWith(targetProfile + "."))) return;
         }
+
+        const validation = validateProfilePropertyKey({
+            propertyKey: newProfileKey,
+            path: newProfileKeyPath,
+            selectedTab: targetTab,
+            configurations,
+            schemaValidations,
+            pendingChanges,
+            renames,
+            deletions,
+            isEditingExisting: state.focusValueInput,
+        });
+
+        if (!validation.isValid) return;
+
         const path = [...newProfileKeyPath, newProfileKey.trim()];
         const fullKey = isSecure ? path.join(".").replace("secure", "properties") : path.join(".");
         const profileKey = extractProfileKeyFromPath(path);

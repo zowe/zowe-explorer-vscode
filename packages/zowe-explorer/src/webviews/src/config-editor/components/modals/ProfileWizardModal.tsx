@@ -88,6 +88,27 @@ export function ProfileWizardModal() {
   const isProfileNameTakenValue = !wizardProfileNameValidation.isValid;
   const hasInvalidPropertyKey = wizardNewPropertyKey.includes(".");
 
+  const trimmedWizardKey = wizardNewPropertyKey.trim();
+  const isKeyDuplicate = Boolean(trimmedWizardKey && wizardProperties.some((prop) => prop.key === trimmedWizardKey));
+  const isKeyUnrecognized = Boolean(
+    trimmedWizardKey && !isKeyDuplicate && propertyOptions && propertyOptions.length > 0 && !propertyOptions.includes(trimmedWizardKey)
+  );
+
+  let wizardKeyError: string | undefined;
+  let wizardKeyWarning: string | undefined;
+  if (hasInvalidPropertyKey) {
+    wizardKeyError = l10n.t("Property keys cannot contain a period (.).");
+  } else if (isKeyDuplicate) {
+    wizardKeyError = l10n.t("Property key already exists");
+  } else if (isKeyUnrecognized) {
+    wizardKeyWarning = l10n.t("Property is not defined in the schema for this profile");
+  }
+
+  const isAddPropertyDisabled =
+    !isValidPropertyKey(trimmedWizardKey) ||
+    Boolean(wizardKeyError) ||
+    (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
+
   const canPropertyBeSecureForWizard = useCallback(
     (displayKey: string, profileType: string): boolean => {
       if (!displayKey) return false;
@@ -386,19 +407,16 @@ export function ProfileWizardModal() {
                     onBlur={() => setTimeout(() => onShowKeyDropdownChange(false), 100)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
-                        onAddProperty();
+                        if (!isAddPropertyDisabled) {
+                          onAddProperty();
+                        }
                       } else if (e.key === "Escape") {
                         onCancel();
                       }
                     }}
-                    className={`modal-input wizard-input ${
-                      hasInvalidPropertyKey ||
-                      (wizardNewPropertyKey.trim() && wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()))
-                        ? "error"
-                        : ""
-                    }`}
-                    aria-invalid={hasInvalidPropertyKey}
-                    aria-describedby={hasInvalidPropertyKey ? "wizard-property-key-error" : undefined}
+                    className={`modal-input wizard-input ${wizardKeyError ? "error" : wizardKeyWarning ? "warning" : ""}`}
+                    aria-invalid={Boolean(wizardKeyError)}
+                    aria-describedby={wizardKeyError ? "wizard-property-key-error" : wizardKeyWarning ? "property-key-schema-warning" : undefined}
                     placeholder={l10n.t("Property key")}
                     style={{ paddingRight: "2rem" }}
                   />
@@ -419,14 +437,15 @@ export function ProfileWizardModal() {
                     </button>
                   )}
                 </div>
-                {hasInvalidPropertyKey && (
+                {wizardKeyError && (
                   <div className="wizard-error" id="wizard-property-key-error">
-                    {l10n.t("Property keys cannot contain a period (.).")}
+                    {wizardKeyError}
                   </div>
                 )}
-                {wizardNewPropertyKey.trim() && wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()) && (
-                  <div className="wizard-error" id="property-key-exists-error">
-                    {l10n.t("Property key already exists")}
+                {wizardKeyWarning && (
+                  <div className="wizard-warning" id="property-key-schema-warning">
+                    <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
+                    <span>{wizardKeyWarning}</span>
                   </div>
                 )}
                 {wizardShowKeyDropdown && (
@@ -467,7 +486,9 @@ export function ProfileWizardModal() {
                         onChange={(e) => onNewPropertyValueChange((e.target as HTMLInputElement).value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
-                            onAddProperty();
+                            if (!isAddPropertyDisabled) {
+                              onAddProperty();
+                            }
                           } else if (e.key === "Escape") {
                             onCancel();
                           }
@@ -484,7 +505,9 @@ export function ProfileWizardModal() {
                         onChange={(e: any) => onNewPropertyValueChange(e.target!.value as string)}
                         onKeyDown={(e: any) => {
                           if (e.key === "Enter") {
-                            onAddProperty();
+                            if (!isAddPropertyDisabled) {
+                              onAddProperty();
+                            }
                           } else if (e.key === "Escape") {
                             onCancel();
                           }
@@ -505,7 +528,9 @@ export function ProfileWizardModal() {
                         onChange={(e) => onNewPropertyValueChange((e.target as HTMLInputElement).value)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
-                            onAddProperty();
+                            if (!isAddPropertyDisabled) {
+                              onAddProperty();
+                            }
                           } else if (e.key === "Escape") {
                             onCancel();
                           }
@@ -524,7 +549,9 @@ export function ProfileWizardModal() {
                         onChange={onNewPropertyValueChange}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
-                            onAddProperty();
+                            if (!isAddPropertyDisabled) {
+                              onAddProperty();
+                            }
                           } else if (e.key === "Escape") {
                             onCancel();
                           }
@@ -600,16 +627,7 @@ export function ProfileWizardModal() {
                   ) : null}
                 </div>
               </div>
-              <VscodeButton
-                id="add-property-button"
-                onClick={onAddProperty}
-                disabled={
-                  !isValidPropertyKey(wizardNewPropertyKey) ||
-                  wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()) ||
-                  (isAuthOrderProperty(wizardNewPropertyKey.trim()) && !isValidAuthOrder(wizardNewPropertyValue))
-                }
-                className="wizard-add-property-button"
-              >
+              <VscodeButton id="add-property-button" onClick={onAddProperty} disabled={isAddPropertyDisabled} className="wizard-add-property-button">
                 {l10n.t("Add Property")}
               </VscodeButton>
             </div>
