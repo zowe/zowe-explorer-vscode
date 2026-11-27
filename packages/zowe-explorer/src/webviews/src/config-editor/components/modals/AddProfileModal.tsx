@@ -59,28 +59,22 @@ export function AddProfileModal({
 
   const hasInvalidPropertyKey = newProfileKey.includes(".");
   const trimmedKey = newProfileKey.trim();
-  let keyValidationError: string | undefined;
   let keyValidationWarning: string | undefined;
-
-  if (hasInvalidPropertyKey) {
-    keyValidationError = l10n.t("Property keys cannot contain a period (.).");
-  } else if (trimmedKey) {
+  if (trimmedKey && !hasInvalidPropertyKey) {
     if (existingPropertyKeys.includes(trimmedKey)) {
       if (!focusValueInput) {
-        keyValidationError = l10n.t("Property key already exists");
+        keyValidationWarning = l10n.t("Property already exists in this profile");
       }
     } else if (inheritedPropertyKeys.includes(trimmedKey)) {
       if (!focusValueInput) {
-        keyValidationError = l10n.t("Inherited property, change from the parent");
+        keyValidationWarning = l10n.t("Property is inherited from a parent profile");
       }
     } else if (allPropertyKeys.length > 0 && !allPropertyKeys.includes(trimmedKey)) {
       keyValidationWarning = l10n.t("Property is not defined in the schema for this profile");
     }
   }
 
-  const isKeyValid = isValidPropertyKey(trimmedKey) && !keyValidationError;
-  const isAuthOrderValid = !isAuthOrderProperty(trimmedKey) || isValidAuthOrder(newProfileValue);
-  const isAddDisabled = !isKeyValid || !isAuthOrderValid;
+  const isAddDisabled = !isValidPropertyKey(trimmedKey) || (isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue));
 
   const handleKeyDown = (e: any) => {
     if (e.key === "Enter" && !isAddDisabled) {
@@ -109,9 +103,9 @@ export function AddProfileModal({
           onFocus={() => onShowDropdownChange(true)}
           onBlur={() => setTimeout(() => onShowDropdownChange(false), 100)}
           onKeyDown={handleKeyDown}
-          className={`modal-input ${keyValidationError ? "error" : keyValidationWarning ? "warning" : ""}`}
-          aria-invalid={Boolean(keyValidationError)}
-          aria-describedby={keyValidationError ? "add-property-key-error" : keyValidationWarning ? "property-key-warning" : undefined}
+          className={`modal-input ${hasInvalidPropertyKey ? "error" : keyValidationWarning ? "warning" : ""}`}
+          aria-invalid={hasInvalidPropertyKey}
+          aria-describedby={hasInvalidPropertyKey ? "add-property-key-error" : keyValidationWarning ? "property-key-warning" : undefined}
           placeholder={l10n.t("New Key")}
           style={{ paddingRight: "2rem" }}
         />
@@ -147,9 +141,9 @@ export function AddProfileModal({
         )}
       </div>
 
-      {keyValidationError && (
-        <div className="modal-error" id="add-property-key-error" style={{ marginBottom: "8px" }}>
-          {keyValidationError}
+      {hasInvalidPropertyKey && (
+        <div className="modal-error" id="add-property-key-error">
+          {l10n.t("Property keys cannot contain a period (.).")}
         </div>
       )}
 
