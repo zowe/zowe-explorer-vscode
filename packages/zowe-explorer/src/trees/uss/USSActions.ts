@@ -934,7 +934,6 @@ export class USSActions {
                         symlinks: !downloadOptions.dirOptions.followSymlinks,
                     };
 
-                try {
                     const response = await ussApi.downloadDirectory(listPath, options, listOptions);
                     void SharedUtils.handleDownloadResponse(response, vscode.l10n.t("USS directory"), directoryPath, token?.isCancellationRequested);
                 } catch (e) {
