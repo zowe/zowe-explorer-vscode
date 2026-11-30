@@ -9,10 +9,41 @@
  *
  */
 
-import type { ConfigEditorWebviewApi } from "../handlers/messageHandlers";
+import type { EditorStore } from "../store/editorStore";
 
-/** Requests profile list and env info from the extension host (single logical refresh). */
-export function postProfilesAndEnv(vscodeApi: ConfigEditorWebviewApi): void {
-    vscodeApi.postMessage({ command: "GET_PROFILES" });
-    vscodeApi.postMessage({ command: "GET_ENV_INFORMATION" });
+/** Refresh on return to a visible, clean editor, regardless of which profile is selected. */
+export function listenForConfigurationRefresh(
+    store: EditorStore,
+    window: EventTarget,
+    document: EventTarget & { readonly hidden: boolean }
+): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            const state = store.getState();
+            // The constructor supplies the first snapshot. Drafts keep their original save revision.
+            if (
+                document.hidden ||
+                !state.hasLoadedConfigurations ||
+                state.isSaving ||
+                state.hasPendingChanges() ||
+                state.pendingConfigurationsRequestId !== null
+            )
+                return;
+            state.requestConfigurations();
+            state.vscodeApi.postMessage({ command: "GET_ENV_INFORMATION" });
+        }, 100);
+    };
+    const onFocus = () => {
+        store.getState().vscodeApi.postMessage({ command: "GET_KEYBINDS" });
+        schedule();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+        clearTimeout(timer);
+        window.removeEventListener("focus", onFocus);
+        document.removeEventListener("visibilitychange", schedule);
+    };
 }

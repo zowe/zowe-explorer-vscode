@@ -13,6 +13,7 @@ import * as l10n from "@vscode/l10n";
 import { VscodeButton } from "@vscode-elements/react-elements";
 import type { ConfigParseError } from "../../types";
 import { ModalShell } from "../ModalShell";
+import { useEditorFields } from "../../context/EditorStoreContext";
 
 interface ConfigParseErrorsModalProps {
   errors: ConfigParseError[];
@@ -20,6 +21,7 @@ interface ConfigParseErrorsModalProps {
 }
 
 export function ConfigParseErrorsModal({ errors, vscodeApi }: ConfigParseErrorsModalProps) {
+  const { requestConfigurations: handleRefresh } = useEditorFields("requestConfigurations");
   const handleOpenFile = (err: ConfigParseError) => {
     if (!err.configPath) {
       return;
@@ -33,10 +35,6 @@ export function ConfigParseErrorsModal({ errors, vscodeApi }: ConfigParseErrorsM
       payload.column = err.column;
     }
     vscodeApi.postMessage(payload);
-  };
-
-  const handleRefresh = () => {
-    vscodeApi.postMessage({ command: "GET_PROFILES" });
   };
 
   return (

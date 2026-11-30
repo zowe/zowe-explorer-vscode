@@ -40,6 +40,9 @@ export interface SelectionState {
 }
 
 export interface ConfigurationsState {
+    hasLoadedConfigurations: boolean;
+    configurationsRequestSeq: number;
+    pendingConfigurationsRequestId: number | null;
     configurations: Configuration[];
     schemaValidations: SchemaValidationsMap;
     configParseErrors: ConfigParseError[];

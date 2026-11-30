@@ -5,7 +5,7 @@ import { VscodeButton, VscodeSingleSelect, VscodeOption } from "@vscode-elements
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { isFileProperty } from "../../utils/propertyUtils";
+import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
 import { sanitizeProfileNameSegment } from "../../utils/profileNames";
 import { useEditorFields } from "../../context/EditorStoreContext";
 import { useUtilityHelpers } from "../../hooks/useUtilityHelpers";
@@ -86,6 +86,7 @@ export function ProfileWizardModal() {
   const propertyOptions = getWizardPropertyOptions();
   const propertyDescriptions = getWizardPropertyDescriptions();
   const isProfileNameTakenValue = !wizardProfileNameValidation.isValid;
+  const hasInvalidPropertyKey = wizardNewPropertyKey.includes(".");
 
   const canPropertyBeSecureForWizard = useCallback(
     (displayKey: string, profileType: string): boolean => {
@@ -384,8 +385,13 @@ export function ProfileWizardModal() {
                       }
                     }}
                     className={`modal-input wizard-input ${
-                      wizardNewPropertyKey.trim() && wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()) ? "error" : ""
+                      hasInvalidPropertyKey ||
+                      (wizardNewPropertyKey.trim() && wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()))
+                        ? "error"
+                        : ""
                     }`}
+                    aria-invalid={hasInvalidPropertyKey}
+                    aria-describedby={hasInvalidPropertyKey ? "wizard-property-key-error" : undefined}
                     placeholder={l10n.t("Property key")}
                     style={{ paddingRight: "2rem" }}
                   />
@@ -406,6 +412,11 @@ export function ProfileWizardModal() {
                     </button>
                   )}
                 </div>
+                {hasInvalidPropertyKey && (
+                  <div className="wizard-error" id="wizard-property-key-error">
+                    {l10n.t("Property keys cannot contain a period (.).")}
+                  </div>
+                )}
                 {wizardNewPropertyKey.trim() && wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()) && (
                   <div className="wizard-error" id="property-key-exists-error">
                     {l10n.t("Property key already exists")}
@@ -586,7 +597,7 @@ export function ProfileWizardModal() {
                 id="add-property-button"
                 onClick={onAddProperty}
                 disabled={
-                  !wizardNewPropertyKey.trim() ||
+                  !isValidPropertyKey(wizardNewPropertyKey) ||
                   wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim()) ||
                   (isAuthOrderProperty(wizardNewPropertyKey.trim()) && !isValidAuthOrder(wizardNewPropertyValue))
                 }

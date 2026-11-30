@@ -42,6 +42,9 @@ export function createEditorData(): EditorData {
 
         // Configurations
         configurations: [],
+        hasLoadedConfigurations: false,
+        configurationsRequestSeq: 0,
+        pendingConfigurationsRequestId: null,
         schemaValidations: {},
         configParseErrors: [],
         hasWorkspace: false,

@@ -10,7 +10,7 @@
  */
 
 export * from "./configUtils";
-export { postProfilesAndEnv } from "./extensionRequests";
+export { listenForConfigurationRefresh } from "./extensionRequests";
 export * from "./moveUtils";
 export * from "./propertyUtils";
 export * from "./generalUtils";

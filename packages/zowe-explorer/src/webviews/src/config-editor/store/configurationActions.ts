@@ -56,8 +56,18 @@ export function createConfigurationActions(state: EditorRuntime) {
 
     const { doesProfileExist, doesSavedProfileExist } = createProfileUtils(state);
 
+    const requestConfigurations = () => {
+        if (isSaving) return;
+        const configurationRequestId = state.configurationsRequestSeq + 1;
+        state.setConfigurationsRequestSeq(configurationRequestId);
+        state.setPendingConfigurationsRequestId(configurationRequestId);
+        vscodeApi.postMessage({ command: "GET_PROFILES", configurationRequestId });
+    };
+
     const handleSave = () => {
         if (isSaving) return;
+        // A pre-save read must never replace the snapshot returned by the save.
+        state.setPendingConfigurationsRequestId(null);
         const saveRequestId = saveRequestSeq + 1;
         setSaveRequestSeq(saveRequestId);
         setPendingSaveRequestId(saveRequestId);
@@ -161,7 +171,7 @@ export function createConfigurationActions(state: EditorRuntime) {
             }
         }
 
-        vscodeApi.postMessage({ command: "GET_PROFILES" });
+        requestConfigurations();
     };
 
     const handleTabChange = (index: number) => {
@@ -204,6 +214,7 @@ export function createConfigurationActions(state: EditorRuntime) {
     };
 
     return {
+        requestConfigurations,
         handleSave,
         handleRefresh,
         handleTabChange,

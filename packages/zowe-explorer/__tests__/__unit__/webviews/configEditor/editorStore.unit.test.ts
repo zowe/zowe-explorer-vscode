@@ -30,6 +30,61 @@ function makeEditor() {
 }
 
 describe("editorStore", () => {
+    it.each(["custom.key", ".key", "key.", ".", "", "   "])("rejects invalid property key %j in the profile wizard", (key) => {
+        const { store } = makeEditor();
+        store.setState({ wizardNewPropertyKey: key, wizardNewPropertyValue: "value", wizardNewPropertySecure: true });
+
+        store.getState().handleWizardAddProperty();
+
+        expect(store.getState().wizardProperties).toEqual([]);
+        expect(store.getState().wizardNewPropertyKey).toBe(key);
+    });
+
+    it.each(["custom.key", ".key", "key.", ".", "", "   "])("rejects invalid property key %j in Add Property", (key) => {
+        const { store } = makeEditor();
+        store.setState({
+            newProfileModalOpen: true,
+            newProfileKey: key,
+            newProfileValue: "value",
+            newProfileKeyPath: ["profiles", "base", "properties"],
+            isSecure: true,
+        });
+
+        store.getState().handleAddNewProfileKey();
+
+        expect(store.getState().pendingChanges).toEqual({});
+        expect(store.getState().newProfileModalOpen).toBe(true);
+        expect(store.getState().newProfileKey).toBe(key);
+    });
+
+    it.each([false, true])("adds a valid custom property through the wizard (secure: %j)", (secure) => {
+        const { store } = makeEditor();
+        store.setState({ wizardNewPropertyKey: "custom-key_1", wizardNewPropertyValue: "example.com", wizardNewPropertySecure: secure });
+
+        store.getState().handleWizardAddProperty();
+
+        expect(store.getState().wizardProperties).toEqual([{ key: "custom-key_1", value: "example.com", secure }]);
+    });
+
+    it.each([false, true])("adds a valid custom property through Add Property (secure: %j)", (secure) => {
+        const { store, team } = makeEditor();
+        store.setState({
+            newProfileModalOpen: true,
+            newProfileKey: "custom-key_1",
+            newProfileValue: "example.com",
+            newProfileKeyPath: ["profiles", "base", "properties"],
+            isSecure: secure,
+        });
+
+        store.getState().handleAddNewProfileKey();
+
+        expect(store.getState().pendingChanges[team.configPath]["profiles.base.properties.custom-key_1"]).toMatchObject({
+            value: "example.com",
+            secure,
+        });
+        expect(store.getState().newProfileModalOpen).toBe(false);
+    });
+
     it("keeps search and type filters isolated between editor instances", () => {
         const first = createEditorStore();
         const second = createEditorStore();

@@ -9,10 +9,12 @@
  *
  */
 
-import { Given, When, Then } from "@cucumber/cucumber";
+import { After, Given, When, Then } from "@cucumber/cucumber";
 import { expect } from "@wdio/globals";
+import type * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
+import { restoreZoweConfig } from "../../features/config-editor/utils";
 import { verifyProfiles, robustClick, dismissTutorialOverlay, waitForSaveToComplete } from "./profileListHelpers";
 import {
     getControlValueOn,
@@ -70,6 +72,50 @@ Given("the profile list is set to flat view mode", async function () {
 function flatProfileRowSelector(profileName: string): string {
     return `[data-testid='profile-list-item'][data-profile-name='${profileName}']`;
 }
+
+After({ tags: "@profile-default-refresh" }, async () => {
+    await restoreZoweConfig();
+});
+
+When("the user changes the saved {word} default in JSON to {string} and returns to the Config Editor", async function (type: string, value: string) {
+    await this.webview.close();
+    // Edit only the integration harness's fixture through a real VS Code text document.
+    await browser.executeWorkbench(
+        async (vsc: typeof vscode, fixturePath: string, profileType: string, profileName: string) => {
+            const document = await vsc.workspace.openTextDocument(vsc.Uri.file(fixturePath));
+            await vsc.window.showTextDocument(document);
+            const config = JSON.parse(document.getText());
+            config.defaults[profileType] = profileName;
+            const edit = new vsc.WorkspaceEdit();
+            edit.replace(
+                document.uri,
+                new vsc.Range(document.positionAt(0), document.positionAt(document.getText().length)),
+                JSON.stringify(config, null, 4)
+            );
+            if (!(await vsc.workspace.applyEdit(edit)) || !(await document.save())) throw new Error("Failed to save the integration config fixture");
+        },
+        path.join(process.cwd(), "..", "ci", "zowe.config.json"),
+        type,
+        value
+    );
+    await this.workbench.getEditorView().openEditor("Config Editor");
+    await this.webview.open();
+});
+
+Then("the {word} default dropdown should display {string}", async (type: string, expected: string) => {
+    await browser.waitUntil(
+        () =>
+            browser.execute(
+                (selector: string, value: string) => {
+                    const select = document.querySelector<HTMLElement & { value: string }>(selector);
+                    return select?.value === value && select.shadowRoot?.querySelector(".text")?.textContent?.trim() === value;
+                },
+                defaultDropdownSelector(type),
+                expected
+            ),
+        { timeout: 15000, timeoutMsg: `Expected the ${type} default dropdown to display "${expected}" after refreshing` }
+    );
+});
 
 Then("the {string} profile shows the default badge", async (profileName: string) => {
     const badge = await browser.$(`${flatProfileRowSelector(profileName)} [data-testid='profile-default-badge']`);

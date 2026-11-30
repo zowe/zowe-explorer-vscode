@@ -14,7 +14,6 @@ import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 import { Definitions } from "../configuration/Definitions";
 import { ConfigEditorProfileOperations } from "./ConfigEditorProfileOperations";
-import { ConfigUtils } from "./ConfigUtils";
 import type {
     EnvVarsQueryMessage,
     InitialSelectionPayload,
@@ -44,16 +43,13 @@ export class ConfigEditorMessageHandlers {
         return LocalStorageAccess.getValue<boolean>(Definitions.LocalStorageKey.CONFIG_EDITOR_TUTORIAL_SEEN) ?? false;
     }
 
-    async handleGetProfiles(): Promise<void> {
-        try {
-            await ConfigUtils.createProfileInfoAndLoad();
-        } catch (err) {}
-
+    async handleGetProfiles(configurationRequestId?: number): Promise<void> {
         const { configs, parseErrors } = await this.getLocalConfigs();
         const secureValuesAllowed = await this.areSecureValuesAllowed();
         const tutorialSeen = this.getTutorialSeen();
         await this.panel.webview.postMessage({
             command: "CONFIGURATIONS",
+            ...(configurationRequestId !== undefined ? { configurationRequestId } : {}),
             contents: configs,
             parseErrors,
             secureValuesAllowed,
