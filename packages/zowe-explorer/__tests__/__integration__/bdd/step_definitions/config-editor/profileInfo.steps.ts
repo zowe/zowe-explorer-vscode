@@ -75,10 +75,22 @@ function flatProfileRowSelector(profileName: string): string {
 
 After({ tags: "@profile-default-refresh" }, async () => {
     await restoreZoweConfig();
+    // Restoring the fixture changes its revision; refresh before later scenarios try to save.
+    await browser.executeAsync((done: () => void) => {
+        const onConfigurations = (event: MessageEvent) => {
+            if (event.data?.command !== "CONFIGURATIONS") return;
+            window.removeEventListener("message", onConfigurations);
+            done();
+        };
+        window.addEventListener("message", onConfigurations);
+        document.querySelector<HTMLElement>("[data-testid='revert-changes-button']")!.click();
+    });
 });
 
 When("the user changes the saved {word} default in JSON to {string} and returns to the Config Editor", async function (type: string, value: string) {
-    await this.webview.close();
+    // Cucumber resets the World between scenarios, so acquire page objects in this step.
+    await browser.switchToFrame(null);
+    const workbench = await browser.getWorkbench();
     // Edit only the integration harness's fixture through a real VS Code text document.
     await browser.executeWorkbench(
         async (vsc: typeof vscode, fixturePath: string, profileType: string, profileName: string) => {
@@ -98,11 +110,19 @@ When("the user changes the saved {word} default in JSON to {string} and returns 
         type,
         value
     );
-    await this.workbench.getEditorView().openEditor("Config Editor");
-    await this.webview.open();
+    await workbench.getEditorView().openEditor("Config Editor");
+    const [webview] = await workbench.getAllWebviews();
+    if (!webview) throw new Error("Config Editor webview not found after editing the integration config fixture");
+    await webview.wait();
+    await webview.open();
+    await ensureConfigEditorReady();
 });
 
 Then("the {word} default dropdown should display {string}", async (type: string, expected: string) => {
+    const defaultsToggle = await browser.$(".panel.active .defaults-toggle-button");
+    if (await (await defaultsToggle.$(".codicon-chevron-right")).isExisting()) {
+        await robustClick(defaultsToggle);
+    }
     await browser.waitUntil(
         () =>
             browser.execute(
@@ -110,7 +130,7 @@ Then("the {word} default dropdown should display {string}", async (type: string,
                     const select = document.querySelector<HTMLElement & { value: string }>(selector);
                     return select?.value === value && select.shadowRoot?.querySelector(".text")?.textContent?.trim() === value;
                 },
-                defaultDropdownSelector(type),
+                `#default-dropdown-${type}`,
                 expected
             ),
         { timeout: 15000, timeoutMsg: `Expected the ${type} default dropdown to display "${expected}" after refreshing` }
