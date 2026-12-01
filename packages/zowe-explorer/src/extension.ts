@@ -24,7 +24,10 @@ import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
-import { FeatureFlags } from "@zowe/zowe-explorer-api";
+import { FeatureFlags, FileManagement, Poller, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { AppSettings } from "@zowe/imperative";
+import { join } from "path";
+import { checkWorkspaceIsTrusted } from "./configuration/WorkspaceTrust";
 
 /**
  * The function that runs when the extension is loaded
@@ -34,8 +37,30 @@ import { FeatureFlags } from "@zowe/zowe-explorer-api";
  * @returns {Promise<ZoweExplorerApiRegister>}
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
-    ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
+    AppSettings.initialize(join(FileManagement.getZoweDir(), "settings", "imperative.json"), {
+        overrides: undefined
+    });
+
+    // todo don't enable logging until after trust? But then can't log trust failure message.
     await SharedInit.initZoweLogger(context);
+
+    if (! await checkWorkspaceIsTrusted()) {
+        return;
+    }
+    vscode.workspace.onDidChangeWorkspaceFolders(async (event: vscode.WorkspaceFoldersChangeEvent) => {
+        if (!await checkWorkspaceIsTrusted()) {
+            for (const subscription of context.subscriptions) {
+                // disable all commands and filesystem providers
+                subscription.dispose();
+                for (const reqId of Object.keys(Poller.pollRequests)) {
+                    Poller.removeRequest(reqId);
+                }
+            }
+            await deactivate();
+        }
+    })
+    ZoweVsCodeExtension.setIsWorkspaceTrusted(true);
+    ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
 
     await FeatureFlags.init();
 

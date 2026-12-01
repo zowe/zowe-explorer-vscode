@@ -45,12 +45,14 @@
         {
           "id": "zowe-panel",
           "icon": "resources/zowe.svg",
-          "title": "%viewsContainers.panel.tableView%"
+          "title": "%viewsContainers.panel.tableView%",
+          "when": "zowe.workspaceTrusted"
         },
         {
           "id": "zowezosconsole",
           "title": "%zowe.zosconsole%",
-          "icon": "$(chevron-right)"
+          "icon": "$(chevron-right)",
+          "when": "zowe.workspaceTrusted"
         }
       ]
     },
@@ -58,15 +60,18 @@
       "zowe": [
         {
           "id": "zowe.ds.explorer",
-          "name": "%zowe.ds.explorer%"
+          "name": "%zowe.ds.explorer%",
+          "when": "zowe.workspaceTrusted"
         },
         {
           "id": "zowe.uss.explorer",
-          "name": "%zowe.uss.explorer%"
+          "name": "%zowe.uss.explorer%",
+          "when": "zowe.workspaceTrusted"
         },
         {
           "id": "zowe.jobs.explorer",
-          "name": "%zowe.jobs.explorer%"
+          "name": "%zowe.jobs.explorer%",
+          "when": "zowe.workspaceTrusted"
         }
       ],
       "zowe-panel": [
@@ -74,14 +79,15 @@
           "type": "webview",
           "id": "zowe-resources",
           "name": "%zowe.resources.name%",
-          "when": "zowe.vscode-extension-for-zowe.showZoweResources"
+          "when": "zowe.vscode-extension-for-zowe.showZoweResources && zowe.workspaceTrusted"
         }
       ],
       "zowezosconsole": [
         {
           "id": "zosconsole",
           "name": "%zosconsole%",
-          "type": "webview"
+          "type": "webview",
+          "when": "zowe.workspaceTrusted"
         }
       ]
     },
@@ -99,56 +105,57 @@
       {
         "command": "zowe.jobs.deleteJob",
         "key": "delete",
-        "when": "focusedView == zowe.jobs.explorer"
+        "when": "focusedView == zowe.jobs.explorer && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.deleteDataset",
         "key": "delete",
-        "when": "focusedView == zowe.ds.explorer && listSupportsMultiselect"
+        "when": "focusedView == zowe.ds.explorer && listSupportsMultiselect && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.deleteNode",
         "key": "delete",
-        "when": "focusedView == zowe.uss.explorer"
+        "when": "focusedView == zowe.uss.explorer && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.editHistory",
         "key": "ctrl+alt+y",
-        "mac": "cmd+alt+y"
+        "mac": "cmd+alt+y",
+        "when": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.copyUssFile",
         "key": "ctrl+c",
         "mac": "cmd+c",
-        "when": "focusedView == zowe.uss.explorer || viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*)/"
+        "when": "(focusedView == zowe.uss.explorer || viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*)/ ) && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.pasteUssFile",
         "key": "ctrl+v",
         "mac": "cmd+v",
-        "when": "focusedView == zowe.uss.explorer || viewItem =~ /^(directory.*|ussSession.*)/ && !listSupportsMultiselect"
+        "when": "(focusedView == zowe.uss.explorer || viewItem =~ /^(directory.*|ussSession.*)/ && !listSupportsMultiselect) && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.copyDataSets",
         "key": "ctrl+c",
         "mac": "cmd+c",
-        "when": "focusedView == zowe.ds.explorer"
+        "when": "focusedView == zowe.ds.explorer && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.pasteDataSets",
         "key": "ctrl+v",
         "mac": "cmd+v",
-        "when": "focusedView == zowe.ds.explorer && !listSupportsMultiselect"
+        "when": "focusedView == zowe.ds.explorer && !listSupportsMultiselect && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.manualPoll",
         "key": "f5",
-        "when": "editorIsOpen && resourceScheme == zowe-jobs"
+        "when": "editorIsOpen && resourceScheme == zowe-jobs && zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.loadMoreRecords",
         "key": "ctrl+l",
-        "when": "editorTextFocus && resourceScheme == zowe-jobs"
+        "when": "editorTextFocus && resourceScheme == zowe-jobs && zowe.workspaceTrusted"
       }
     ],
     "commands": [
@@ -156,27 +163,32 @@
         "command": "zowe.jobs.sortBy",
         "title": "%jobs.sortBy%",
         "category": "Zowe Explorer",
-        "icon": "$(list-ordered)"
+        "icon": "$(list-ordered)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.promptCredentials",
         "title": "%zowe.promptCredentials%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.changePassword",
         "title": "%zowe.changePassword%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.profileManagement",
         "title": "%zowe.profileManagement%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.updateSchema",
         "title": "%zowe.updateSchema%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.editHistory",
@@ -185,52 +197,62 @@
         "icon": {
           "light": "./resources/light/history.svg",
           "dark": "./resources/dark/history.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.tableView",
         "title": "%tableView%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.listDataSets",
         "title": "%listDataSets%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.setDataSetFilter",
         "title": "%ds.setDatasetFilter%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.tableView",
         "title": "%tableView%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.copyPath",
         "title": "%uss.copyPath%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.createFile",
         "title": "%uss.createFile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.createFolder",
         "title": "%uss.createFolder%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.deleteNode",
         "title": "%uss.deleteNode%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.renameNode",
         "title": "%uss.renameNode%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.addFavorite",
@@ -239,12 +261,14 @@
         "icon": {
           "dark": "./resources/dark/favorites-open-dark.svg",
           "light": "./resources/light/favorites-open-light.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.addToWorkspace",
         "title": "%addToWorkspace%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.addSession",
@@ -253,24 +277,28 @@
         "icon": {
           "light": "./resources/light/plus.svg",
           "dark": "./resources/dark/plus.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.filterBy",
         "title": "%ds.filterBy%",
         "category": "Zowe Explorer",
-        "icon": "$(list-filter)"
+        "icon": "$(list-filter)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.sortBy",
         "title": "%ds.sortBy%",
         "category": "Zowe Explorer",
-        "icon": "$(list-ordered)"
+        "icon": "$(list-ordered)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.deleteProfile",
         "title": "%deleteProfile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.createDataset",
@@ -279,112 +307,134 @@
         "icon": {
           "light": "./resources/light/newfile.svg",
           "dark": "./resources/dark/newfile.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.createMember",
         "title": "%createMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.showAttributes",
         "title": "%showAttributes%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.editAttributes",
         "title": "%editAttributes%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.renameDataSet",
         "title": "%renameDataSet%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.copyDataSets",
         "title": "%copyFile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.hMigrateDataSet",
         "title": "%hMigrateDataSet%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.hRecallDataSet",
         "title": "%hRecallDataSet%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.showFileErrorDetails",
         "title": "%showFileErrorDetails%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.pasteDataSets",
         "title": "%paste%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.renameDataSetMember",
         "title": "%renameMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.deleteDataset",
         "title": "%deleteDataset%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.deleteMember",
         "title": "%deleteMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.allocateLike",
         "title": "%allocateLike%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.pdsSearchFor",
         "title": "%pdsSearchFor%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.filteredDataSetsSearchFor",
         "title": "%filteredDataSetsSearchFor%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.uploadDialog",
         "title": "%uploadDialog%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.uploadDialogWithEncoding",
         "title": "%uploadDialogWithEncoding%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.downloadDataSet",
         "title": "%downloadDataSet%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.downloadMember",
         "title": "%downloadMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.downloadMembers",
         "title": "%downloadMembers%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.downloadAllMembers",
         "title": "%downloadAllMembers%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.editDataSet",
@@ -393,7 +443,8 @@
         "icon": {
           "light": "./resources/light/edit.svg",
           "dark": "./resources/dark/edit.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.editMember",
@@ -402,7 +453,8 @@
         "icon": {
           "light": "./resources/light/edit.svg",
           "dark": "./resources/dark/edit.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.pattern",
@@ -411,7 +463,8 @@
         "icon": {
           "light": "./resources/light/pattern.svg",
           "dark": "./resources/dark/pattern.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.refresh",
@@ -420,7 +473,8 @@
         "icon": {
           "light": "./resources/light/refresh.svg",
           "dark": "./resources/dark/refresh.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.refreshNode",
@@ -429,7 +483,8 @@
         "icon": {
           "light": "./resources/light/download.svg",
           "dark": "./resources/dark/download.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.refreshDataset",
@@ -438,7 +493,8 @@
         "icon": {
           "light": "./resources/light/download.svg",
           "dark": "./resources/dark/download.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.removeFavorite",
@@ -447,42 +503,50 @@
         "icon": {
           "dark": "./resources/dark/favorites-close-dark.svg",
           "light": "./resources/light/favorites-close-light.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.removeFavProfile",
         "title": "%removeFavProfile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.saveSearch",
         "title": "%saveSearch%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.submitJcl",
         "title": "%submitJcl%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.zoom",
         "title": "%zoom%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.submitMember",
         "title": "%submitMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.ds.copyName",
         "title": "%copyName%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.copyExternalLink",
         "title": "%copyExternalLink%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.addSession",
@@ -491,7 +555,8 @@
         "icon": {
           "light": "./resources/light/plus.svg",
           "dark": "./resources/dark/plus.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.editFile",
@@ -500,7 +565,8 @@
         "icon": {
           "light": "./resources/light/edit.svg",
           "dark": "./resources/dark/edit.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.fullPath",
@@ -509,13 +575,15 @@
         "icon": {
           "light": "./resources/light/pattern.svg",
           "dark": "./resources/dark/pattern.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.cdUp",
         "title": "%uss.cd%",
         "category": "Zowe Explorer",
-        "icon": "$(arrow-up)"
+        "icon": "$(arrow-up)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.refresh",
@@ -524,7 +592,8 @@
         "icon": {
           "light": "./resources/light/refresh.svg",
           "dark": "./resources/dark/refresh.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.refreshUSS",
@@ -533,7 +602,8 @@
         "icon": {
           "light": "./resources/light/download.svg",
           "dark": "./resources/dark/download.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.refreshDirectory",
@@ -542,57 +612,68 @@
         "icon": {
           "light": "./resources/light/refresh.svg",
           "dark": "./resources/dark/refresh.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.uploadDialog",
         "title": "%uss.uploadDialog%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.uploadDialogBinary",
         "title": "%uss.uploadDialogBinary%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.uploadDialogWithEncoding",
         "title": "%uss.uploadDialogWithEncoding%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.downloadFile",
         "title": "%uss.downloadFile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.downloadDirectory",
         "title": "%uss.downloadDirectory%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.copyUssFile",
         "title": "%copyFile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.pasteUssFile",
         "title": "%pasteFile%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.copyRelativePath",
         "title": "%uss.copyRelativePath%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.setUssPath",
         "title": "%uss.setUssPath%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.uss.filterBy",
         "title": "%uss.filterBy%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.deleteJob",
@@ -601,17 +682,20 @@
         "icon": {
           "dark": "./resources/dark/trash.svg",
           "light": "./resources/light/trash.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.runModifyCommand",
         "title": "%runModifyCommand%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.runStopCommand",
         "title": "%runStopCommand%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.refreshJobsServer",
@@ -620,7 +704,8 @@
         "icon": {
           "light": "./resources/light/refresh.svg",
           "dark": "./resources/dark/refresh.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.refresh",
@@ -629,7 +714,8 @@
         "icon": {
           "light": "./resources/light/refresh.svg",
           "dark": "./resources/dark/refresh.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.addJobsSession",
@@ -638,7 +724,8 @@
         "icon": {
           "light": "./resources/light/plus.svg",
           "dark": "./resources/dark/plus.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.downloadSpool",
@@ -647,63 +734,75 @@
         "icon": {
           "light": "./resources/light/download.svg",
           "dark": "./resources/dark/download.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.downloadSpoolBinary",
         "title": "%downloadSpoolBinary%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.getJobJcl",
         "title": "%getJobJcl%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.stopPolling",
         "title": "%stopPolling%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.startPolling",
         "title": "%startPolling%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.startPollingActiveJobs",
         "title": "%jobs.startPollingActiveJobs%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.stopPollingActiveJobs",
         "title": "%jobs.stopPollingActiveJobs%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.issueTsoCmd",
         "title": "%issueTsoCmd%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.issueMvsCmd",
         "title": "%issueMvsCmd%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.issueUnixCmd",
         "title": "%issueUnixCmd%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.cancelJob",
         "title": "%cancelJobs%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.filterJobs",
         "title": "%jobs.filterBy%",
         "category": "Zowe Explorer",
-        "icon": "$(list-filter)"
+        "icon": "$(list-filter)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.search",
@@ -712,141 +811,165 @@
         "icon": {
           "light": "./resources/light/pattern.svg",
           "dark": "./resources/dark/pattern.svg"
-        }
+        },
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.all.config.init",
         "title": "%all.configInit%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.all.config.exportRedacted",
         "title": "%all.configExportRedacted%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.refreshJob",
         "title": "%jobs.refreshJob%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.refreshSpool",
         "title": "%jobs.refreshSpool%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.manualPoll",
         "title": "%manualPoll%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.downloadSingleSpool",
         "title": "%downloadSingleSpool%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.downloadSingleSpoolBinary",
         "title": "%downloadSingleSpoolBinary%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.jobs.copyName",
         "title": "%copyName%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.selectForCompare",
         "title": "%selectForCompare%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.compareWithSelected",
         "title": "%compareWithSelected%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.compareWithSelectedReadOnly",
         "title": "%compareWithSelectedReadOnly%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.openWithEncoding",
         "title": "%openWithEncoding%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.readOnly.makeReadOnly",
         "title": "%readOnly.makeReadOnly%",
         "category": "Zowe Explorer",
-        "icon": "$(lock)"
+        "icon": "$(lock)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.readOnly.makeReadWrite",
         "title": "%readOnly.makeReadWrite%",
         "category": "Zowe Explorer",
-        "icon": "$(unlock)"
+        "icon": "$(unlock)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.diff.useLocalContent",
         "title": "%diff.overwrite%",
-        "icon": "$(check)"
+        "icon": "$(check)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.diff.useRemoteContent",
         "title": "%diff.useRemote%",
-        "icon": "$(discard)"
+        "icon": "$(discard)",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.placeholderCommand",
         "title": "%zowe.placeholderCommand%",
-        "enablement": "false"
+        "enablement": "false",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.setupRemoteWorkspaceFolders",
-        "title": "%zowe.setupRemoteWorkspaceFolders%"
+        "title": "%zowe.setupRemoteWorkspaceFolders%",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.openRecentMember",
         "title": "%zowe.openRecentMember%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.displayReleaseNotes",
         "title": "%zowe.displayReleaseNotes%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.zowex.connect",
         "title": "%zowe.commands.zowex.connect%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.zowex.restart",
         "title": "%zowe.commands.zowex.restart%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       },
       {
         "command": "zowe.zowex.uninstall",
         "title": "%zowe.commands.zowex.uninstall%",
-        "category": "Zowe Explorer"
+        "category": "Zowe Explorer",
+        "enablement": "zowe.workspaceTrusted"
       }
     ],
     "menus": {
       "editor/context": [
         {
-          "when": "editorFocus && focusedView != 'workbench.panel.output'",
+          "when": "editorFocus && focusedView != 'workbench.panel.output' && zowe.workspaceTrusted",
           "command": "zowe.ds.submitJcl",
           "group": "000_zowe_dsMainframeInteraction@1"
         },
         {
-          "when": "editorHasSelection && editorFocus",
+          "when": "editorHasSelection && editorFocus && zowe.workspaceTrusted",
           "command": "zowe.ds.zoom",
           "group": "000_zowe_dsMainframeInteraction@2"
         }
       ],
       "explorer/context": [
         {
-          "when": "!explorerResourceIsFolder && !listMultiSelection",
+          "when": "!explorerResourceIsFolder && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.submitJcl",
           "group": "000_zowe_dsMainframeInteraction@1"
         }
@@ -855,22 +978,22 @@
         {
           "command": "zowe.readOnly.makeReadOnly",
           "group": "navigation",
-          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && !activeEditorIsReadonly && !isInDiffEditor"
+          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && !activeEditorIsReadonly && !isInDiffEditor && zowe.workspaceTrusted"
         },
         {
           "command": "zowe.readOnly.makeReadWrite",
           "group": "navigation",
-          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && activeEditorIsReadonly && !isInDiffEditor"
+          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && activeEditorIsReadonly && !isInDiffEditor && zowe.workspaceTrusted"
         },
         {
           "command": "zowe.diff.useLocalContent",
           "group": "navigation@0",
-          "when": "resourceScheme =~ /zowe-.*/ && isInDiffEditor && zowe.vscode-extension-for-zowe.inConflict"
+          "when": "resourceScheme =~ /zowe-.*/ && isInDiffEditor && zowe.vscode-extension-for-zowe.inConflict && zowe.workspaceTrusted"
         },
         {
           "command": "zowe.diff.useRemoteContent",
           "group": "navigation@1",
-          "when": "resourceScheme =~ /zowe-.*/ && isInDiffEditor && zowe.vscode-extension-for-zowe.inConflict"
+          "when": "resourceScheme =~ /zowe-.*/ && isInDiffEditor && zowe.vscode-extension-for-zowe.inConflict && zowe.workspaceTrusted"
         }
       ],
       "view/title": [
@@ -907,47 +1030,47 @@
       ],
       "view/item/context": [
         {
-          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.fullPath",
           "group": "inline"
         },
         {
-          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*isFilterSearch/ && !listMultiSelection",
+          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*isFilterSearch/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.cdUp",
           "group": "inline"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*)/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession.*|profile.*|directory.*)).*_fav.*/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession.*|profile.*|directory.*)).*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && zowe.workspaceTrusted",
           "command": "zowe.uss.refreshDirectory",
           "group": "000_zowe_ussMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.refreshDirectory",
           "group": "inline"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^directory.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^directory.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.filterBy",
           "group": "000_zowe_ussMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(textFile.*|binaryFile.*)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(textFile.*|binaryFile.*)/ && zowe.workspaceTrusted",
           "command": "zowe.openWithEncoding",
           "group": "000_zowe_ussMainframeInteraction@3"
         },
@@ -957,142 +1080,142 @@
           "group": "000_zowe_ussMainframeInteraction@0"
         },
         {
-          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*isFilterSearch/ && !listMultiSelection",
+          "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*isFilterSearch/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.cdUp",
           "group": "000_zowe_ussMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueMvsCmd",
           "group": "000_zowe_ussMainframeInteraction@2"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueTsoCmd",
           "group": "000_zowe_ussMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueUnixCmd",
           "group": "000_zowe_ussMainframeInteraction@4"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^directory.*/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^directory.*/ && zowe.workspaceTrusted",
           "command": "zowe.issueUnixCmd",
           "group": "000_zowe_ussMainframeInteraction@4"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(directory|ussSession|favorite|profile_fav))/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(directory|ussSession|favorite|profile_fav))/ && zowe.workspaceTrusted",
           "command": "zowe.uss.refreshUSS",
           "group": "000_zowe_ussMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory|(?!.*_fav.*)ussSession.*)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory|(?!.*_fav.*)ussSession.*)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.createFolder",
           "group": "001_zowe_ussCreate@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory|(?!.*_fav.*)ussSession.*)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory|(?!.*_fav.*)ussSession.*)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.createFile",
           "group": "001_zowe_ussCreate@2"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*|ussSession.*isFilterSearch)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*|ussSession.*isFilterSearch)/ && zowe.workspaceTrusted",
           "command": "zowe.uss.copyUssFile",
           "group": "001_zowe_ussCreate@7"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*|ussSession.*_isFilterSearch)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*|ussSession.*_isFilterSearch)/ && zowe.workspaceTrusted",
           "command": "zowe.uss.pasteUssFile",
           "group": "001_zowe_ussCreate@8"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|textFile.*|binaryFile.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|textFile.*|binaryFile.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.copyPath",
           "group": "002_zowe_ussSystemSpecific@4"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|textFile.*|binaryFile.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|textFile.*|binaryFile.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.copyRelativePath",
           "group": "002_zowe_ussSystemSpecific@5"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(directory|favorite|profile_fav|ussSession))/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(directory|favorite|profile_fav|ussSession))/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.copyExternalLink",
           "group": "002_zowe_ussSystemSpecific@6"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.uploadDialog",
           "group": "003_zowe_ussTransfer@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.uploadDialogBinary",
           "group": "003_zowe_ussTransfer@2"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.uploadDialogWithEncoding",
           "group": "003_zowe_ussTransfer@3"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^textFile|binaryFile/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^textFile|binaryFile/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.downloadFile",
           "group": "003_zowe_ussTransfer@6"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.downloadDirectory",
           "group": "003_zowe_ussTransfer@7"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)(textFile.*|binaryFile.*|directory.*)/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "004_zowe_ussWorkspace@0"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession.*|profile.*)).*_fav.*/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession.*|profile.*)).*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "004_zowe_ussWorkspace@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|ussSession.*)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(directory.*|ussSession.*)/ && zowe.workspaceTrusted",
           "command": "zowe.addToWorkspace",
           "group": "004_zowe_ussWorkspace@2"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "004_zowe_ussWorkspace@3"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^ussSession.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "004_zowe_ussWorkspace@4"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem == profile_fav && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem == profile_fav && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavProfile",
           "group": "004_zowe_ussWorkspace@5"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^textFile|binaryFile/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^textFile|binaryFile/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.uss.editFile",
           "group": "099_zowe_ussModification:@0"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(textFile.*|binaryFile.*|directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(textFile.*|binaryFile.*|directory.*|(?!.*_fav.*)ussSession.*isFilterSearch)/ && zowe.workspaceTrusted",
           "command": "zowe.uss.editAttributes",
           "group": "099_zowe_ussModification:@1"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /_writable$/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /_writable$/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.readOnly.makeReadOnly",
           "group": "099_zowe_ussModification:@0"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /_readonly$/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /_readonly$/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.readOnly.makeReadWrite",
           "group": "099_zowe_ussModification:@0"
         },
@@ -1102,502 +1225,502 @@
           "group": "099_zowe_ussModification:@3"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession|favorite|.*_fav))/",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!(ussSession|favorite|.*_fav))/ && zowe.workspaceTrusted",
           "command": "zowe.uss.deleteNode",
           "group": "099_zowe_ussModification:@7"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
           "group": "099_zowe_ussProfileAuthentication@99"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.filterBy",
           "group": "inline@0"
         },
         {
-          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
           "group": "100_zowe_editHistory@100"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.sortBy",
           "group": "inline@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(session|pds).*/ && !listMultiSelection && zowe.vscode-extension-for-zowe.showZoweResources",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(session|pds).*/ && !listMultiSelection && zowe.vscode-extension-for-zowe.showZoweResources && zowe.workspaceTrusted",
           "command": "zowe.ds.tableView",
           "group": "100_zowe_tableview"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.pattern",
           "group": "inline@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*_fav.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav|.*isFilterSearch)(member|migr|ds|pds|vsam).*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav|.*isFilterSearch)(member|migr|ds|pds|vsam).*/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(member.*|ds.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(member.*|ds.*)/ && zowe.workspaceTrusted",
           "command": "zowe.openWithEncoding",
           "group": "000_zowe_dsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.pattern",
           "group": "000_zowe_dsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelectio && zowe.workspaceTrusted",
           "command": "zowe.issueMvsCmd",
           "group": "000_zowe_dsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueTsoCmd",
           "group": "000_zowe_dsMainframeInteraction@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds.*|migr.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds.*|migr.*)/ && zowe.workspaceTrusted",
           "command": "zowe.ds.refreshDataset",
           "group": "000_zowe_dsMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(member.*|ds.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(member.*|ds.*)/ && zowe.workspaceTrusted",
           "command": "zowe.ds.refreshNode",
           "group": "000_zowe_dsMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.submitMember",
           "group": "000_zowe_dsMainframeInteraction@8"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.submitMember",
           "group": "000_zowe_dsMainframeInteraction@8"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|member|ds|vsam).*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|member|ds|vsam).*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.showAttributes",
           "group": "001_zowe_dsCreate@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.createDataset",
           "group": "001_zowe_dsCreate@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.filteredDataSetsSearchFor",
           "group": "001_zowe_dsCreate@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds|pds).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds|pds).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.allocateLike",
           "group": "001_zowe_dsCreate@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.createMember",
           "group": "001_zowe_dsCreate@4"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.pdsSearchFor",
           "group": "001_zowe_dsCreate@7"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*profile=zftp.*)(ds|member|pds).*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*profile=zftp.*)(ds|member|pds).*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.copyDataSets",
           "group": "001_zowe_dsCreate@8"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*profile=zftp.*)(session|pds).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*profile=zftp.*)(session|pds).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.pasteDataSets",
           "group": "001_zowe_dsCreate@9"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.uploadDialog",
           "group": "002_zowe_dsTransfer@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.uploadDialogWithEncoding",
           "group": "002_zowe_dsTransfer@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.downloadDataSet",
           "group": "002_zowe_dsTransfer@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.downloadAllMembers",
           "group": "002_zowe_dsTransfer@6"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.downloadMember",
           "group": "002_zowe_dsTransfer@7"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && listMultiSelectio && zowe.workspaceTrusted",
           "command": "zowe.ds.downloadMembers",
           "group": "002_zowe_dsTransfer@7"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*(_fav|_filterFav).*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*(_fav|_filterFav).*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.saveSearch",
           "group": "003_zowe_dsWorkspace@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav|.*isFilterSearch)(member|migr|ds|pds|vsam).*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav|.*isFilterSearch)(member|migr|ds|pds|vsam).*/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "003_zowe_dsWorkspace@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*(_fav|_filterFav).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*(_fav|_filterFav).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "003_zowe_dsWorkspace@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*_fav.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "003_zowe_dsWorkspace@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds.*/ && zowe.workspaceTrusted",
           "command": "zowe.addToWorkspace",
           "group": "003_zowe_dsWorkspace@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^session.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.filteredDataSetsSearchFor",
           "group": "003_zowe_dsWorkspace@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem == profile_fav && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem == profile_fav && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavProfile",
           "group": "003_zowe_dsWorkspace@4"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|ds|migr|member|vsam).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.copyName",
           "group": "098_zowe_dsMisc@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds|member).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds|member).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.copyExternalLink",
           "group": "098_zowe_dsMisc@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|session).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|session).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.filterBy",
           "group": "098_zowe_dsMisc@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|session).*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(pds|session).*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.sortBy",
           "group": "098_zowe_dsMisc@3"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^fileError.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^fileError.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.showFileErrorDetails",
           "group": "099_zowe_dsModification@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /_writable$/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /_writable$/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.readOnly.makeReadOnly",
           "group": "099_zowe_dsModification@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /_readonly$/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /_readonly$/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.readOnly.makeReadWrite",
           "group": "099_zowe_dsModification@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^migr.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^migr.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.hRecallDataSet",
           "group": "099_zowe_dsModification@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds.*|^pds.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(ds.*|^pds.*)/ && zowe.workspaceTrusted",
           "command": "zowe.ds.hMigrateDataSet",
           "group": "099_zowe_dsModification@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^ds.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.editDataSet",
           "group": "099_zowe_dsModification@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.editMember",
           "group": "099_zowe_dsModification@1"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.renameDataSetMember",
           "group": "099_zowe_dsModification@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^ds(?!.*_alias.*)/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^ds(?!.*_alias.*)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.renameDataSet",
           "group": "099_zowe_dsModification@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds(?!.*_alias.*)/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds(?!.*_alias.*)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.renameDataSet",
           "group": "099_zowe_dsModification@2"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^ds(?!.*_alias.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^ds(?!.*_alias.*)/ && zowe.workspaceTrusted",
           "command": "zowe.ds.deleteDataset",
           "group": "099_zowe_dsModification@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.deleteMember",
           "group": "099_zowe_dsModification@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^pds(?!.*_alias.*)/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^pds(?!.*_alias.*)/ && zowe.workspaceTrusted",
           "command": "zowe.ds.deleteDataset",
           "group": "099_zowe_dsModification@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^migr.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^migr.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.deleteDataset",
           "group": "099_zowe_dsModification@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^vsam.*/",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^vsam.*/ && zowe.workspaceTrusted",
           "command": "zowe.ds.deleteDataset",
           "group": "099_zowe_dsModification@5"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
           "group": "100_zowe_dsProfileAuthentication@99"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.sortBy",
           "group": "inline@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
           "group": "100_zowe_editHistory@100"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.search",
           "group": "inline@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*_fav.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^server.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^server.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "inline"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.filterJobs",
           "group": "inline"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.search",
           "group": "000_zowe_jobsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.refreshJobsServer",
           "group": "000_zowe_jobsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_polling.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_polling.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.startPollingActiveJobs",
           "group": "000_zowe_jobsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?=.*_polling.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?=.*_polling.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.stopPollingActiveJobs",
           "group": "000_zowe_jobsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueMvsCmd",
           "group": "000_zowe_jobsMainframeInteraction@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueTsoCmd",
           "group": "000_zowe_jobsMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(spool.*)/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(spool.*)/ && zowe.workspaceTrusted",
           "command": "zowe.openWithEncoding",
           "group": "000_zowe_jobsMainframeInteraction@4"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.refreshJob",
           "group": "000_zowe_jobsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.getJobJcl",
           "group": "000_zowe_jobsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.downloadSpool",
           "group": "000_zowe_jobsMainframeInteraction@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.downloadSpoolBinary",
           "group": "000_zowe_jobsMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.runModifyCommand",
           "group": "001_zowe_jobsSystemSpecific@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.runStopCommand",
           "group": "001_zowe_jobsSystemSpecific@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)(server|job).*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)(server|job).*/ && zowe.workspaceTrusted",
           "command": "zowe.addFavorite",
           "group": "002_zowe_jobsWorkspace@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*_fav.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*_fav.*/ && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "002_zowe_jobsWorkspace@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^server.*_fav.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^server.*_fav.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavorite",
           "group": "002_zowe_jobsWorkspace@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem == profile_fav && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem == profile_fav && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.removeFavProfile",
           "group": "002_zowe_jobsWorkspace"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(job|spool).*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(job|spool).*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.copyName",
           "group": "003_zowe_jobsMisc@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/ && zowe.workspaceTrusted",
           "command": "zowe.copyExternalLink",
           "group": "003_zowe_jobsMisc@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.refreshSpool",
           "group": "003_zowe_jobsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool$/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool$/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.startPolling",
           "group": "003_zowe_jobsMainframeInteraction@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool_polling.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool_polling.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.stopPolling",
           "group": "003_zowe_jobsMainframeInteraction@2"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.downloadSingleSpool",
           "group": "003_zowe_jobsMainframeInteraction@3"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^spool.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.downloadSingleSpoolBinary",
           "group": "003_zowe_jobsMainframeInteraction@4"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.deleteJob",
           "group": "097_zowe_jobsModification"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*/",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^job.*/ && zowe.workspaceTrusted",
           "command": "zowe.jobs.cancelJob",
           "group": "097_zowe_jobsModification"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.filterJobs",
           "group": "098_zowe_jobsSort@0"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.jobs.sortBy",
           "group": "098_zowe_jobsSort@1"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
           "group": "099_zowe_jobsProfileAuthentication"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.vscode-extension-for-zowe.showZoweResources",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.vscode-extension-for-zowe.showZoweResources && zowe.workspaceTrusted",
           "command": "zowe.jobs.tableView",
           "group": "100_zowe_tableview"
         },
         {
-          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection",
+          "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
           "group": "100_zowe_editHistory"
         },
         {
-          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection",
+          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.selectForCompare",
           "group": "010_zowe_fileOperations@1"
         },
         {
-          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.compareFileStarted",
+          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.compareFileStarted && zowe.workspaceTrusted",
           "command": "zowe.compareWithSelected",
           "group": "010_zowe_fileOperations@2"
         },
         {
-          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.compareFileStarted",
+          "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.compareFileStarted && zowe.workspaceTrusted",
           "command": "zowe.compareWithSelectedReadOnly",
           "group": "010_zowe_fileOperations@3"
         }
@@ -1845,11 +1968,11 @@
         },
         {
           "command": "zowe.readOnly.makeReadOnly",
-          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && !activeEditorIsReadonly"
+          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && !activeEditorIsReadonly && zowe.workspaceTrusted"
         },
         {
           "command": "zowe.readOnly.makeReadWrite",
-          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && activeEditorIsReadonly"
+          "when": "resourceScheme =~ /^zowe-(ds|uss)$/ && !(resource =~ /readonly(=|%3D)true/) && activeEditorIsReadonly && zowe.workspaceTrusted"
         },
         {
           "command": "zowe.jobs.cancelJob",
@@ -1921,12 +2044,12 @@
         },
         {
           "command": "zowe.openRecentMember",
-          "when": "true",
+          "when": "zowe.workspaceTrusted",
           "group": "navigation"
         },
         {
           "command": "zowe.displayReleaseNotes",
-          "when": "true"
+          "when": "zowe.workspaceTrusted"
         }
       ]
     },
@@ -2528,6 +2651,7 @@
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.35",
+    "@zowe/imperative": "^8.43.0",
     "@zowe/core-for-zowe-sdk": "^8.43.0",
     "@zowe/secrets-for-zowe-sdk": "^8.39.1",
     "@zowe/zos-files-for-zowe-sdk": "^8.43.0",

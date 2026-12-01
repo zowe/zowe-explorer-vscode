@@ -21,11 +21,13 @@ import {
     ZosEncoding,
     ZoweExplorerZosmf,
     ZoweScheme,
+    ZoweVsCodeExtension,
     imperative,
 } from "@zowe/zowe-explorer-api";
 import { ZoweExplorerExtender } from "./ZoweExplorerExtender";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
+import { ZoweDisabledApiProxy } from "./ZoweDisabledApiProxy";
 
 /**
  * The Zowe Explorer API Register singleton that gets exposed to other VS Code
@@ -57,6 +59,9 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API that uses the profile provided
      */
     public static getUssApi(profile: imperative.IProfileLoaded): MainframeInteraction.IUss {
+        if (!ZoweVsCodeExtension.isWorkspaceTrusted) {
+            return ZoweDisabledApiProxy;
+        }
         return ZoweExplorerApiRegister.getInstance().getUssApi(profile);
     }
 
