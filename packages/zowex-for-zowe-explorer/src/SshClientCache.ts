@@ -226,7 +226,7 @@ export class SshClientCache extends vscode.Disposable {
                     }
 
                     if (serverShouldDeploy) {
-                        const dirWritable = newClient?.serverInfo?.dirWritable;
+                        const dirWritable = newClient?.serverInfo?.serverPathWritable;
                         const lacksWriteAccess = dirWritable == null ? await ZSshUtils.lacksWriteAccess(sessionHandle, serverPath) : !dirWritable;
                         if (lacksWriteAccess) {
                             if (serverNotFound) {

@@ -461,7 +461,7 @@ describe("SshClientCache", () => {
             vi.mocked(ZSshUtils.checkIfOutdated).mockReturnValueOnce(true);
             vi.mocked(ZSshClient.create).mockResolvedValueOnce({
                 dispose: vi.fn(),
-                serverInfo: { version: "1.0.0", dirWritable: true },
+                serverInfo: { version: "1.0.0", serverPathWritable: true },
             } as unknown as ZSshClient);
 
             await cache.connect(mockProfile);
@@ -476,7 +476,7 @@ describe("SshClientCache", () => {
             vi.mocked(ZSshUtils.checkIfOutdated).mockReturnValueOnce(true);
             vi.mocked(ZSshClient.create).mockResolvedValueOnce({
                 dispose: vi.fn(),
-                serverInfo: { version: "1.0.0", dirWritable: false },
+                serverInfo: { version: "1.0.0", serverPathWritable: false },
             } as unknown as ZSshClient);
 
             await cache.connect(mockProfile);
