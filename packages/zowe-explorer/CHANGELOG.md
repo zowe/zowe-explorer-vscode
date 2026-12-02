@@ -20,6 +20,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Added support for changing the password on the remote system, which then also updates the locally stored password. Currently only supports the z/OSMF profile type. [#1538](https://github.com/zowe/zowe-explorer-vscode/issues/1538)
 - Replaced confusing "SSH server" terminology with "zo server" in deployment prompts, status messages, settings descriptions, and Command Palette labels. [#4583](https://github.com/zowe/zowe-explorer-vscode/issues/4583)
 - The "Override File Extension" download option no longer shows the last used extension in its description. [#4259](https://github.com/zowe/zowe-explorer-vscode/issues/4259)
+- Add a magnifying glass emoji 🔎 to the "Use the search button..." signpost under an unfiltered profile tree to make it clearer which button is the search button. [#4601](https://github.com/zowe/zowe-explorer-vscode/issues/4601)
 
 ### Bug fixes
 
