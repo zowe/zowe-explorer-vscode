@@ -184,6 +184,7 @@ async function createGlobalMocks() {
         appName: vscode.env.appName,
         uriScheme: vscode.env.uriScheme,
         expectedCommands: [
+            "zowe.reviewWorkspaceTrust",
             "zowe.all.config.init",
             "zowe.ds.addSession",
             "zowe.ds.refreshAll",

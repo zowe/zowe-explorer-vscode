@@ -1,74 +1,219 @@
+/**
+ * This program and the accompanying materials are made available under the terms of the
+ * Eclipse Public License v2.0 which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-v20.html
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Copyright Contributors to the Zowe Project.
+ *
+ */
+
 import * as vscode from "vscode";
 import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { AppSettings, TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
 
+/**
+ * Trust is tri-state: "pending" means the user has not yet answered the trust notification.
+ * While pending, Zowe Explorer behaves exactly as if the workspace were untrusted (fail closed):
+ * activation is deferred, contributed commands are disabled, and extender APIs return the
+ * disabled proxy. The only difference between "pending" and "untrusted" is the banner text
+ * shown in the Zowe tree views.
+ */
+export type WorkspaceTrustState = "trusted" | "untrusted" | "pending";
 
+export const TRUST_PROMPT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Trust") };
+export const TRUST_PROMPT_DONT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Don't Trust"), isCloseAffordance: true };
+export const TRUST_PROMPT_BUTTONS: vscode.MessageItem[] = [TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON];
+export const TRUST_TOAST_REVIEW_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Review") };
 
-export const TRUST_PROMPT_TRUST_BUTTON = { title: vscode.l10n.t("Trust") };
-export const TRUST_PROMPT_DONT_TRUST_BUTTON = { title: vscode.l10n.t("Don't Trust"), isCloseAffordance: true };
-export const TRUST_PROMPT_BUTTONS: vscode.MessageItem[] = [
-    TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON
-];
+export const REVIEW_TRUST_COMMAND = "zowe.reviewWorkspaceTrust";
+const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
+const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
+
+let currentTrustState: WorkspaceTrustState | undefined;
+let restrictedViews: vscode.Disposable[] = [];
+let pendingActivation: (() => Promise<unknown>) | undefined;
+let reloadRequired = false;
+
+export function getWorkspaceTrustState(): WorkspaceTrustState | undefined {
+    return currentTrustState;
+}
 
 /**
- * When an untrusted directory is detected in the opened workspace, call this with a list of all untrusted 
- * directories to prompt the user to see if Zowe Explorer should contindue to be enabled.  
- * 
+ * Call when a previously trusted session had to be torn down (e.g. an untrusted folder was
+ * added and the user declined trust). Granting trust afterwards requires a window reload,
+ * since disposed providers and commands cannot be re-registered safely in-session.
+ */
+export function markReloadRequired(): void {
+    reloadRequired = true;
+}
+
+export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
+    currentTrustState = state;
+    await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
+    // "pending" counts as untrusted for the boolean context that gates commands, panel views and extender APIs.
+    await ZoweVsCodeExtension.setIsWorkspaceTrusted(state === "trusted");
+}
+
+/**
+ * Resolve a path to its canonical (symlink-free) form. TrustedConfigManager stores and
+ * compares realpaths and rejects paths containing symlink components (e.g. /tmp on macOS
+ * resolves to /private/tmp), so workspace folder paths must be canonicalized before they
+ * are compared against or added to the trusted list.
+ */
+function canonicalPath(fsPath: string): string {
+    try {
+        return FileManagement.getFullPath(fsPath);
+    } catch (err) {
+        return fsPath;
+    }
+}
+
+/** Workspace folders that are not in the persisted trustedProjectDirs list. */
+export function getUntrustedDirs(): string[] {
+    const trustedDirs: string[] = (AppSettings.instance.getSettings().trustedProjectDirs ?? []).map(canonicalPath);
+    return (vscode.workspace.workspaceFolders ?? [])
+        .map((folder) => canonicalPath(folder.uri.fsPath))
+        .filter((fsPath) => !trustedDirs.includes(fsPath));
+}
+
+/**
+ * Persist and apply the user's trust decision. Trusting completes any deferred activation;
+ * declining leaves (or puts) the extension in the restricted state with the tree banner visible.
+ */
+export async function applyTrustDecision(trusted: boolean, dirs: string[]): Promise<void> {
+    if (trusted) {
+        try {
+            for (const dir of dirs) {
+                TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
+            }
+        } catch (err) {
+            // TrustedConfigManager rejects relative paths and paths containing symbolic links
+            Gui.errorMessage(
+                vscode.l10n.t({
+                    message: "Unable to mark directory as trusted: {0}",
+                    args: [err instanceof Error ? err.message : String(err)],
+                    comment: ["Error message"],
+                })
+            );
+            return;
+        }
+        await setWorkspaceTrustState("trusted");
+        await completeDeferredActivation();
+    } else {
+        ZoweLogger.warn(
+            `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
+        );
+        await setWorkspaceTrustState("untrusted");
+    }
+}
+
+/**
+ * Non-modal counterpart of {@link raiseTrustPrompt}: a toast that offers the trust decision
+ * without blocking the window. Dismissing it leaves the current state unchanged — the banner
+ * in the Zowe tree views remains as the persistent affordance to decide later.
+ */
+export async function showTrustNotification(untrustedDirs: string[]): Promise<void> {
+    const choice = await Gui.warningMessage(
+        vscode.l10n.t({
+            message:
+                "{0} workspace folder(s) have not been trusted as Zowe project directories. " +
+                "Zowe Explorer features are unavailable until you make a trust decision.",
+            args: [untrustedDirs.length],
+            comment: ["Number of untrusted workspace folders"],
+        }),
+        { items: [TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON, TRUST_TOAST_REVIEW_BUTTON] }
+    );
+    if (choice === TRUST_PROMPT_TRUST_BUTTON) {
+        await applyTrustDecision(true, untrustedDirs);
+    } else if (choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
+        await applyTrustDecision(false, untrustedDirs);
+    } else if (choice === TRUST_TOAST_REVIEW_BUTTON) {
+        await reviewWorkspaceTrust();
+    }
+}
+
+/**
+ * Modal dialog listing the untrusted directories in full. Only shown on an explicit user
+ * gesture (the "Review" button on the toast, the tree banner link, or the command palette),
+ * never unprompted. Returns the selected button without applying it.
  */
 export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.MessageItem | undefined> {
-    const trustResult = await Gui.warningMessage(
+    return Gui.warningMessage(
         vscode.l10n.t({
-            message: "The following directories have not been marked as trusted Zowe projects:\n\n{0}\n\n" +
-                "Opening a directory with Zowe Explorer can allow settings for the extension to be overridden, "
-                + "or result in downloading z/OS UNIX files or z/OS data sets that are added to the workspace."
-                + "\n\nDo you trust these directories? Selecting '{1}' will disable all functionality of Zowe Explorer for this session.",
+            message:
+                "The following directories have not been marked as trusted Zowe projects:\n\n{0}\n\n" +
+                "Opening a directory with Zowe Explorer can allow settings for the extension to be overridden, " +
+                "or result in downloading z/OS UNIX files or z/OS data sets that are added to the workspace." +
+                "\n\nDo you trust these directories? Selecting '{1}' will disable all functionality of Zowe Explorer for this session.",
             args: [untrustedDirs.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
             comment: ["List of untrusted directories", "'Don't trust' button text"],
         }),
         {
-            items: TRUST_PROMPT_BUTTONS, vsCodeOpts: {
+            items: TRUST_PROMPT_BUTTONS,
+            vsCodeOpts: {
                 modal: true,
                 detail: vscode.l10n.t(
                     "Selecting {0} will save the directories to the array 'trustedProjectDirs' " +
-                    "in the settings/imperative.json file under your ZOWE_CLI_HOME.",
-                    TRUST_PROMPT_TRUST_BUTTON.title)
-            }
-        });
-    if (trustResult === TRUST_PROMPT_TRUST_BUTTON) {
-        for (const dir of untrustedDirs) {
-            TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
+                        "in the settings/imperative.json file under your ZOWE_CLI_HOME.",
+                    TRUST_PROMPT_TRUST_BUTTON.title
+                ),
+            },
         }
-        ZoweVsCodeExtension.setIsWorkspaceTrusted(true);
-    } else {
-        ZoweVsCodeExtension.setIsWorkspaceTrusted(false);
+    );
+}
+
+/** Handler for the zowe.reviewWorkspaceTrust command (tree banner link and command palette). */
+export async function reviewWorkspaceTrust(): Promise<void> {
+    const untrustedDirs = getUntrustedDirs();
+    if (untrustedDirs.length === 0) {
+        Gui.infoMessage(vscode.l10n.t("All workspace folders are trusted Zowe project directories."));
+        return;
     }
-    return trustResult;
+    const result = await raiseTrustPrompt(untrustedDirs);
+    // In a modal dialog, cancelling (Esc) returns the close-affordance item ("Don't Trust").
+    await applyTrustDecision(result === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
 }
 
 /**
- * 
- * @returns true if the workspace is trusted 
+ * Enter restricted mode: register empty tree data providers for the Zowe views so the
+ * viewsWelcome banner renders, set a short message above each tree, and raise the non-modal
+ * trust notification. Full activation is deferred until the user grants trust.
  */
-export async function checkWorkspaceIsTrusted(): Promise<boolean> {
-    if (ZoweVsCodeExtension.isWorkspaceTrusted === false) {
-        // in the same session, we can't go from false back to true.
-        // we can only go from the initial undefined to true or false, 
-        // and then from true to false (if untrusted workspace folders are added)
-        return false;
+export function enterRestrictedMode(context: vscode.ExtensionContext, deferredActivation: () => Promise<unknown>): void {
+    pendingActivation = deferredActivation;
+    const emptyProvider: vscode.TreeDataProvider<vscode.TreeItem> = {
+        getChildren: () => [],
+        getTreeItem: (item: vscode.TreeItem) => item,
+    };
+    for (const viewId of ZOWE_TREE_VIEW_IDS) {
+        // Deliberately no TreeView.message here: setting a message suppresses the viewsWelcome
+        // content (microsoft/vscode#193435), which carries the explanation and the
+        // "Trust Workspace" button for these empty views.
+        const view = vscode.window.createTreeView(viewId, { treeDataProvider: emptyProvider });
+        restrictedViews.push(view);
+        context.subscriptions.push(view);
     }
-    const imperativeSettings = AppSettings.instance.getSettings();
-    const trustedDirs: string[] = imperativeSettings.trustedProjectDirs || [];
-    const untrustedDirs: string[] = (vscode.workspace.workspaceFolders || [])
-        .filter(dir => !trustedDirs.includes(dir.uri.fsPath)).map(dir => dir.uri.fsPath);
+    void showTrustNotification(getUntrustedDirs());
+}
 
-    if (untrustedDirs.length >= 1) {
-        const trustResponse = await raiseTrustPrompt(untrustedDirs);
-        if (trustResponse !== TRUST_PROMPT_TRUST_BUTTON) {
-            ZoweLogger.warn(`The user declined to trust the following directories: ${untrustedDirs.join(',')}.` +
-                ` Zowe Explorer functionality will not be available.`);
-            return false;
+/** Dispose the restricted-mode views and run the deferred activation, if any. */
+async function completeDeferredActivation(): Promise<void> {
+    for (const view of restrictedViews) {
+        view.dispose();
+    }
+    restrictedViews = [];
+    if (pendingActivation != null) {
+        const run = pendingActivation;
+        pendingActivation = undefined;
+        await run();
+    } else if (reloadRequired) {
+        const reloadButton = vscode.l10n.t("Reload Window");
+        const choice = await Gui.infoMessage(vscode.l10n.t("Reload the window to re-enable Zowe Explorer."), { items: [reloadButton] });
+        if (choice === reloadButton) {
+            await vscode.commands.executeCommand("workbench.action.reloadWindow");
         }
     }
-    return true;
 }

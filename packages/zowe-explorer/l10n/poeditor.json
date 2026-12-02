@@ -1,16 +1,22 @@
 {
+  "All workspace folders are trusted Zowe project directories.": "",
+  "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link.": "",
   "displayName": {
     "Zowe Explorer": ""
   },
   "description": {
     "VS Code extension, powered by Zowe CLI, that streamlines interaction with mainframe Data Sets, USS files, and Jobs": ""
   },
+  "Reload the window to re-enable Zowe Explorer.": "",
+  "Review": "",
+  "Unable to mark directory as trusted: {0}": "",
   "viewsContainers.activitybar": {
     "Zowe Explorer": ""
   },
   "viewsContainers.panel.tableView": {
     "Zowe Resources": ""
   },
+  "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Workspace Trust' command.": "",
   "zowe.zosconsole": {
     "z/OS Console": ""
   },
@@ -2450,6 +2456,7 @@
   "{0} was created like {1}.": "",
   "{0} was not deleted because some of its contents could not be moved.": "",
   "{0} was not deleted because some of its members could not be moved.": "",
+  "{0} workspace folder(s) have not been trusted as Zowe project directories. Zowe Explorer features are unavailable until you make a trust decision.": "",
   "{0} {1}": "",
   "{0}. Or select a profile to add to the DATA SETS tree.": "",
   "{0}. Or select a profile to add to the JOBS tree.": "",

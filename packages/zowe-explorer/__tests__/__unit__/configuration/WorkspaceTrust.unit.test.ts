@@ -1,0 +1,215 @@
+/**
+ * This program and the accompanying materials are made available under the terms of the
+ * Eclipse Public License v2.0 which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-v20.html
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Copyright Contributors to the Zowe Project.
+ *
+ */
+
+import { Mock } from "vitest";
+
+import * as vscode from "vscode";
+
+// Use the real module (instead of the manual mock applied in vitest.setup.ts) so that
+// AppSettings and TrustedConfigManager exist as spy targets.
+vi.mock("@zowe/imperative", async (importOriginal) => ({ ...(await importOriginal<any>()) }));
+import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { AppSettings, TrustedConfigManager } from "@zowe/imperative";
+import {
+    TRUST_PROMPT_TRUST_BUTTON,
+    TRUST_PROMPT_DONT_TRUST_BUTTON,
+    TRUST_TOAST_REVIEW_BUTTON,
+    getUntrustedDirs,
+    getWorkspaceTrustState,
+    setWorkspaceTrustState,
+    showTrustNotification,
+    reviewWorkspaceTrust,
+    enterRestrictedMode,
+} from "../../../src/configuration/WorkspaceTrust";
+import { ZoweLogger } from "../../../src/tools/ZoweLogger";
+
+function createGlobalMocks(): { [key: string]: Mock } {
+    const executeCommand = vi.fn();
+    const workspaceFolders = vi.fn().mockReturnValue([]);
+    const createTreeView = vi.fn().mockReturnValue({ message: undefined, dispose: vi.fn() });
+
+    Object.defineProperty(vscode.commands, "executeCommand", { value: executeCommand, configurable: true });
+    Object.defineProperty(vscode.workspace, "workspaceFolders", { get: workspaceFolders, configurable: true });
+    Object.defineProperty(vscode.window, "createTreeView", { value: createTreeView, configurable: true });
+
+    const getSettings = vi.fn().mockReturnValue({ trustedProjectDirs: ["/trusted/project"] });
+    vi.spyOn(AppSettings, "instance", "get").mockReturnValue({ getSettings } as unknown as AppSettings);
+
+    const trustedConfigAdd = vi.spyOn(TrustedConfigManager, "add").mockImplementation(() => {});
+    const getZoweDir = vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("/home/user/.zowe");
+    const setIsWorkspaceTrusted = vi.spyOn(ZoweVsCodeExtension, "setIsWorkspaceTrusted").mockResolvedValue(undefined);
+    const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+    const infoMessage = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+    const loggerWarn = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
+
+    return {
+        executeCommand,
+        workspaceFolders,
+        createTreeView,
+        getSettings,
+        trustedConfigAdd,
+        getZoweDir,
+        setIsWorkspaceTrusted,
+        warningMessage,
+        infoMessage,
+        loggerWarn,
+    } as unknown as { [key: string]: Mock };
+}
+
+const folder = (fsPath: string): vscode.WorkspaceFolder => ({ uri: { fsPath } as vscode.Uri, name: fsPath, index: 0 });
+
+describe("WorkspaceTrust Unit Tests", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    describe("getUntrustedDirs", () => {
+        it("filters out directories in the persisted trusted list", () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project"), folder("/some/other/project")]);
+
+            expect(getUntrustedDirs()).toEqual(["/some/other/project"]);
+        });
+
+        it("returns an empty list when there are no workspace folders", () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue(undefined);
+
+            expect(getUntrustedDirs()).toEqual([]);
+        });
+
+        it("canonicalizes symlinked paths before comparing against the trusted list", () => {
+            const globalMocks = createGlobalMocks();
+            // e.g. /tmp -> /private/tmp on macOS
+            vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p.replace(/^\/tmp\//, "/private/tmp/"));
+            globalMocks.getSettings.mockReturnValue({ trustedProjectDirs: ["/private/tmp/zowe-trust-test"] });
+            globalMocks.workspaceFolders.mockReturnValue([folder("/tmp/zowe-trust-test")]);
+
+            expect(getUntrustedDirs()).toEqual([]);
+        });
+    });
+
+    describe("setWorkspaceTrustState", () => {
+        it("sets the tri-state context and maps pending to an untrusted boolean context", async () => {
+            const globalMocks = createGlobalMocks();
+
+            await setWorkspaceTrustState("pending");
+            expect(globalMocks.executeCommand).toHaveBeenCalledWith("setContext", "zowe.workspaceTrustState", "pending");
+            expect(globalMocks.setIsWorkspaceTrusted).toHaveBeenCalledWith(false);
+
+            await setWorkspaceTrustState("trusted");
+            expect(globalMocks.executeCommand).toHaveBeenCalledWith("setContext", "zowe.workspaceTrustState", "trusted");
+            expect(globalMocks.setIsWorkspaceTrusted).toHaveBeenCalledWith(true);
+        });
+    });
+
+    describe("showTrustNotification", () => {
+        it("persists the directories and enters the trusted state when the user selects Trust", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
+
+            await showTrustNotification(["/some/other/project"]);
+
+            expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/some/other/project");
+            expect(getWorkspaceTrustState()).toBe("trusted");
+        });
+
+        it("persists the canonical path for a symlinked workspace folder when the user selects Trust", async () => {
+            const globalMocks = createGlobalMocks();
+            vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p.replace(/^\/tmp\//, "/private/tmp/"));
+            globalMocks.workspaceFolders.mockReturnValue([folder("/tmp/zowe-trust-test")]);
+            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
+
+            await showTrustNotification(getUntrustedDirs());
+
+            expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/private/tmp/zowe-trust-test");
+            expect(getWorkspaceTrustState()).toBe("trusted");
+        });
+
+        it("enters the untrusted state without persisting anything when the user selects Don't Trust", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_DONT_TRUST_BUTTON);
+            await setWorkspaceTrustState("pending");
+
+            await showTrustNotification(["/some/other/project"]);
+
+            expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+            expect(globalMocks.loggerWarn).toHaveBeenCalled();
+            expect(getWorkspaceTrustState()).toBe("untrusted");
+        });
+
+        it("leaves the current state unchanged when the toast is dismissed", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.warningMessage.mockResolvedValue(undefined);
+            await setWorkspaceTrustState("pending");
+
+            await showTrustNotification(["/some/other/project"]);
+
+            expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+            expect(getWorkspaceTrustState()).toBe("pending");
+        });
+
+        it("opens the modal review dialog when the user selects Review", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+            // First call resolves the toast with Review; second call is the modal dialog.
+            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
+
+            await showTrustNotification(["/some/other/project"]);
+
+            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
+            expect(globalMocks.warningMessage.mock.calls[1][1].vsCodeOpts.modal).toBe(true);
+            expect(getWorkspaceTrustState()).toBe("trusted");
+        });
+    });
+
+    describe("reviewWorkspaceTrust", () => {
+        it("shows an informational message when all workspace folders are already trusted", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+
+            await reviewWorkspaceTrust();
+
+            expect(globalMocks.infoMessage).toHaveBeenCalled();
+            expect(globalMocks.warningMessage).not.toHaveBeenCalled();
+        });
+
+        it("treats cancelling the modal dialog as declining trust", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+            await setWorkspaceTrustState("pending");
+            globalMocks.warningMessage.mockResolvedValue(undefined);
+
+            await reviewWorkspaceTrust();
+
+            expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+            expect(getWorkspaceTrustState()).toBe("untrusted");
+        });
+    });
+
+    describe("enterRestrictedMode", () => {
+        it("registers empty tree views with a banner message and raises the trust notification", () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+            const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
+
+            enterRestrictedMode(context, vi.fn().mockResolvedValue(undefined));
+
+            expect(globalMocks.createTreeView.mock.calls.map((call) => call[0])).toEqual([
+                "zowe.ds.explorer",
+                "zowe.uss.explorer",
+                "zowe.jobs.explorer",
+            ]);
+            expect(context.subscriptions.length).toBe(3);
+            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+        });
+    });
+});

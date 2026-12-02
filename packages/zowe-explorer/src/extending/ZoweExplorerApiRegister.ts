@@ -59,9 +59,6 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API that uses the profile provided
      */
     public static getUssApi(profile: imperative.IProfileLoaded): MainframeInteraction.IUss {
-        if (!ZoweVsCodeExtension.isWorkspaceTrusted) {
-            return ZoweDisabledApiProxy;
-        }
         return ZoweExplorerApiRegister.getInstance().getUssApi(profile);
     }
 
@@ -115,6 +112,24 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * of retrieving files and data from z/OS.
      */
     private static register: ZoweExplorerApiRegister = new ZoweExplorerApiRegister();
+
+    private static warnedUntrustedApis = new Set<string>();
+
+    /**
+     * Returns the disabled API proxy when the workspace is not trusted (fail closed: an
+     * undecided trust state counts as untrusted). Logs once per API kind so that extender
+     * failures are diagnosable from the Zowe Explorer log.
+     */
+    private static disabledApiIfUntrusted<T>(apiName: string): T | undefined {
+        if (ZoweVsCodeExtension.isWorkspaceTrusted === true) {
+            return undefined;
+        }
+        if (!ZoweExplorerApiRegister.warnedUntrustedApis.has(apiName)) {
+            ZoweExplorerApiRegister.warnedUntrustedApis.add(apiName);
+            ZoweLogger.warn(`Returning disabled API for ${apiName}: the workspace has not been trusted.`);
+        }
+        return ZoweDisabledApiProxy as T;
+    }
 
     // These are the different API registries currently available to extenders
     private ussApiImplementations = new Map<string, MainframeInteraction.IUss>();
@@ -258,6 +273,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API for the profile provided
      */
     public getUssApi(profile: imperative.IProfileLoaded): MainframeInteraction.IUss {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<MainframeInteraction.IUss>("getUssApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         if (profile && profile.type && this.registeredUssApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.ussApiImplementations.get(profile.type)) as MainframeInteraction.IUss;
@@ -280,6 +299,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API for the profile provided
      */
     public getMvsApi(profile: imperative.IProfileLoaded): MainframeInteraction.IMvs {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<MainframeInteraction.IMvs>("getMvsApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         if (profile && profile.type && this.registeredMvsApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.mvsApiImplementations.get(profile.type)) as MainframeInteraction.IMvs;
@@ -302,6 +325,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API for the profile provided
      */
     public getJesApi(profile: imperative.IProfileLoaded): MainframeInteraction.IJes {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<MainframeInteraction.IJes>("getJesApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         if (profile && profile.type && this.registeredJesApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.jesApiImplementations.get(profile.type)) as MainframeInteraction.IJes;
@@ -324,6 +351,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns an instance of the API for the profile provided
      */
     public getCommandApi(profile: imperative.IProfileLoaded): MainframeInteraction.ICommand {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<MainframeInteraction.ICommand>("getCommandApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         if (profile && profile.type && this.registeredCommandApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.commandApiImplementations.get(profile.type)) as MainframeInteraction.ICommand;
@@ -341,6 +372,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
     }
 
     public getCommonApi(profile: imperative.IProfileLoaded): MainframeInteraction.ICommon {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<MainframeInteraction.ICommon>("getCommonApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         let result: MainframeInteraction.ICommon;
         try {
             result = this.getUssApi(profile);
@@ -377,6 +412,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns the instance of the API for the profile provided
      */
     public getExplorerExtenderApi(): IApiExplorerExtender {
+        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<IApiExplorerExtender>("getExplorerExtenderApi");
+        if (disabledApi != null) {
+            return disabledApi;
+        }
         return ZoweExplorerExtender.getInstance();
     }
 

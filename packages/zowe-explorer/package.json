@@ -60,18 +60,15 @@
       "zowe": [
         {
           "id": "zowe.ds.explorer",
-          "name": "%zowe.ds.explorer%",
-          "when": "zowe.workspaceTrusted"
+          "name": "%zowe.ds.explorer%"
         },
         {
           "id": "zowe.uss.explorer",
-          "name": "%zowe.uss.explorer%",
-          "when": "zowe.workspaceTrusted"
+          "name": "%zowe.uss.explorer%"
         },
         {
           "id": "zowe.jobs.explorer",
-          "name": "%zowe.jobs.explorer%",
-          "when": "zowe.workspaceTrusted"
+          "name": "%zowe.jobs.explorer%"
         }
       ],
       "zowe-panel": [
@@ -91,6 +88,38 @@
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "zowe.ds.explorer",
+        "contents": "%workspaceTrust.welcome.pending%",
+        "when": "zowe.workspaceTrustState == 'pending'"
+      },
+      {
+        "view": "zowe.uss.explorer",
+        "contents": "%workspaceTrust.welcome.pending%",
+        "when": "zowe.workspaceTrustState == 'pending'"
+      },
+      {
+        "view": "zowe.jobs.explorer",
+        "contents": "%workspaceTrust.welcome.pending%",
+        "when": "zowe.workspaceTrustState == 'pending'"
+      },
+      {
+        "view": "zowe.ds.explorer",
+        "contents": "%workspaceTrust.welcome.untrusted%",
+        "when": "zowe.workspaceTrustState == 'untrusted'"
+      },
+      {
+        "view": "zowe.uss.explorer",
+        "contents": "%workspaceTrust.welcome.untrusted%",
+        "when": "zowe.workspaceTrustState == 'untrusted'"
+      },
+      {
+        "view": "zowe.jobs.explorer",
+        "contents": "%workspaceTrust.welcome.untrusted%",
+        "when": "zowe.workspaceTrustState == 'untrusted'"
+      }
+    ],
     "keybindings": [
       {
         "command": "zowe.openRecentMember",
@@ -159,6 +188,12 @@
       }
     ],
     "commands": [
+      {
+        "command": "zowe.reviewWorkspaceTrust",
+        "title": "%zowe.reviewWorkspaceTrust%",
+        "category": "Zowe Explorer",
+        "icon": "$(workspace-untrusted)"
+      },
       {
         "command": "zowe.jobs.sortBy",
         "title": "%jobs.sortBy%",
@@ -915,8 +950,7 @@
       {
         "command": "zowe.placeholderCommand",
         "title": "%zowe.placeholderCommand%",
-        "enablement": "false",
-        "enablement": "zowe.workspaceTrusted"
+        "enablement": "false"
       },
       {
         "command": "zowe.setupRemoteWorkspaceFolders",
@@ -997,6 +1031,11 @@
         }
       ],
       "view/title": [
+        {
+          "when": "view =~ /^zowe\\.(ds|uss|jobs)\\.explorer$/ && zowe.workspaceTrustState != 'trusted'",
+          "command": "zowe.reviewWorkspaceTrust",
+          "group": "navigation@0"
+        },
         {
           "when": "view == zowe.ds.explorer",
           "command": "zowe.ds.refresh",
@@ -2245,6 +2284,12 @@
           "default": "",
           "description": "%zowe.files.logsFolder.path%",
           "scope": "window"
+        },
+        "zowe.security.confirmExternalUriRequests": {
+          "type": "boolean",
+          "default": false,
+          "description": "%zowe.security.confirmExternalUriRequests%",
+          "scope": "application"
         },
         "zowe.files.showHiddenFiles": {
           "type": "boolean",

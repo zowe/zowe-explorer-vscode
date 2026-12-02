@@ -11,7 +11,7 @@
 
 import * as vscode from "vscode";
 import * as zosfiles from "@zowe/zos-files-for-zowe-sdk";
-import { imperative, MainframeInteraction, ZoweExplorerZosmf, ZoweScheme } from "@zowe/zowe-explorer-api";
+import { imperative, MainframeInteraction, ZoweExplorerZosmf, ZoweScheme, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { ZoweExplorerApiRegister } from "../../../src/extending/ZoweExplorerApiRegister";
 import { createInstanceOfProfile, createValidIProfile } from "../../__mocks__/mockCreators/shared";
 import { ZoweExplorerExtender } from "../../../src/extending/ZoweExplorerExtender";
@@ -113,6 +113,56 @@ afterEach(() => {
 });
 
 describe("ZoweExplorerApiRegister unit testing", () => {
+    beforeAll(() => {
+        // API getters are gated behind workspace trust and fail closed while undecided
+        ZoweVsCodeExtension.isWorkspaceTrusted = true;
+    });
+
+    afterAll(() => {
+        ZoweVsCodeExtension.isWorkspaceTrusted = undefined;
+    });
+
+    describe("workspace not trusted", () => {
+        const withTrustState = (state: boolean | undefined, callback: () => void): void => {
+            ZoweVsCodeExtension.isWorkspaceTrusted = state;
+            try {
+                callback();
+            } finally {
+                ZoweVsCodeExtension.isWorkspaceTrusted = true;
+            }
+        };
+
+        it("returns a disabled API whose members throw a descriptive error", () => {
+            const globalMocks = createGlobalMocks();
+            const defaultProfile = globalMocks.profiles.getDefaultProfile();
+            withTrustState(false, () => {
+                const api = globalMocks.registry.getUssApi(defaultProfile);
+                expect(() => api.getContents("/u/user/file", {} as zosfiles.IDownloadSingleOptions)).toThrow(/workspace has not been trusted/);
+            });
+        });
+
+        it("fails closed when the trust state is undecided", () => {
+            const globalMocks = createGlobalMocks();
+            const defaultProfile = globalMocks.profiles.getDefaultProfile();
+            withTrustState(undefined, () => {
+                for (const getter of ["getUssApi", "getMvsApi", "getJesApi", "getCommandApi", "getCommonApi"] as const) {
+                    const api = globalMocks.registry[getter](defaultProfile);
+                    expect(() => api.getSession()).toThrow(/workspace has not been trusted/);
+                }
+                expect(() =>
+                    (globalMocks.registry.getExplorerExtenderApi() as unknown as { getProfilesCache(): unknown }).getProfilesCache()
+                ).toThrow(/workspace has not been trusted/);
+            });
+        });
+
+        it("still allows extenders to register API implementations", () => {
+            const globalMocks = createGlobalMocks();
+            withTrustState(false, () => {
+                expect(() => globalMocks.registry.registerUssApi(new ZoweExplorerZosmf.UssApi())).not.toThrow();
+            });
+        });
+    });
+
     it("registers an API only once per profile type", () => {
         const globalMocks = createGlobalMocks();
         const defaultProfile = globalMocks.profiles.getDefaultProfile();

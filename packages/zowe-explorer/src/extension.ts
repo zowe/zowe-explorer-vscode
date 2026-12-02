@@ -24,10 +24,19 @@ import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
-import { FeatureFlags, FileManagement, Poller, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { FeatureFlags, FileManagement, Poller } from "@zowe/zowe-explorer-api";
 import { AppSettings } from "@zowe/imperative";
 import { join } from "path";
-import { checkWorkspaceIsTrusted } from "./configuration/WorkspaceTrust";
+import {
+    enterRestrictedMode,
+    getUntrustedDirs,
+    getWorkspaceTrustState,
+    markReloadRequired,
+    reviewWorkspaceTrust,
+    setWorkspaceTrustState,
+    showTrustNotification,
+    REVIEW_TRUST_COMMAND,
+} from "./configuration/WorkspaceTrust";
 
 /**
  * The function that runs when the extension is loaded
@@ -37,29 +46,67 @@ import { checkWorkspaceIsTrusted } from "./configuration/WorkspaceTrust";
  * @returns {Promise<ZoweExplorerApiRegister>}
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
-    AppSettings.initialize(join(FileManagement.getZoweDir(), "settings", "imperative.json"), {
-        overrides: undefined
-    });
+    if (!AppSettings.initialized) {
+        AppSettings.initialize(join(FileManagement.getZoweDir(), "settings", "imperative.json"), {
+            overrides: undefined,
+        });
+    }
 
     // todo don't enable logging until after trust? But then can't log trust failure message.
     await SharedInit.initZoweLogger(context);
 
-    if (! await checkWorkspaceIsTrusted()) {
-        return;
+    // Registered outside context.subscriptions on purpose: the tree banner link must keep
+    // working even after a trusted session is torn down (see onDidChangeWorkspaceFolders below).
+    // VS Code disposes it with the extension host on shutdown.
+    vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust());
+
+    const untrustedDirs = getUntrustedDirs();
+    if (untrustedDirs.length > 0) {
+        // Fail closed while the user decides: instead of a blocking modal, defer activation,
+        // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
+        await setWorkspaceTrustState("pending");
+        enterRestrictedMode(context, () => activateFully(context));
+        // Still hand extenders the API register: registration methods (registerUssApi, ...)
+        // work so extenders can register during their own activation, while the API getters
+        // return the disabled proxy until the workspace is trusted.
+        return ZoweExplorerApiRegister.getInstance();
     }
-    vscode.workspace.onDidChangeWorkspaceFolders(async (event: vscode.WorkspaceFoldersChangeEvent) => {
-        if (!await checkWorkspaceIsTrusted()) {
-            for (const subscription of context.subscriptions) {
-                // disable all commands and filesystem providers
-                subscription.dispose();
+    await setWorkspaceTrustState("trusted");
+    return activateFully(context);
+}
+
+/**
+ * The portion of activation that only runs once the workspace trust decision allows it.
+ * Runs immediately when all workspace folders are already trusted, or later from the
+ * trust notification / tree banner when the user grants trust.
+ */
+async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeWorkspaceFolders(async (_event: vscode.WorkspaceFoldersChangeEvent) => {
+            const newUntrustedDirs = getUntrustedDirs();
+            if (newUntrustedDirs.length === 0) {
+                return;
+            }
+            // Fail closed immediately (disables contributed commands, panel views and extender
+            // APIs), then ask. Unlike at startup there is no modal: the session keeps running
+            // in the restricted state until the user answers the toast or the tree banner.
+            await setWorkspaceTrustState("pending");
+            await showTrustNotification(newUntrustedDirs);
+            if (getWorkspaceTrustState() !== "trusted") {
+                // Declined (or still undecided after dismissing the toast): tear down the
+                // session. Re-enabling after this point requires a window reload.
+                markReloadRequired();
+                for (const subscription of context.subscriptions) {
+                    // disable all commands and filesystem providers
+                    subscription.dispose();
+                }
                 for (const reqId of Object.keys(Poller.pollRequests)) {
                     Poller.removeRequest(reqId);
                 }
+                await deactivate();
             }
-            await deactivate();
-        }
-    })
-    ZoweVsCodeExtension.setIsWorkspaceTrusted(true);
+        })
+    );
     ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
 
     await FeatureFlags.init();

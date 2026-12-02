@@ -274,6 +274,7 @@
   "All": "All",
   "All Files": "All Files",
   "All Jobs": "All Jobs",
+  "All workspace folders are trusted Zowe project directories.": "All workspace folders are trusted Zowe project directories.",
   "Allocate Data Set": "Allocate Data Set",
   "Allocating data set like {0}./Like data set name": {
     "message": "Allocating data set like {0}.",
@@ -285,6 +286,14 @@
   "Allow deleting migrated datasets <a>#2447</a>": "Allow deleting migrated datasets <a>#2447</a>",
   "Allow extenders to add context menu actions to a top level node, i.e. data sets, USS, Jobs, by encoding the profile type in the context value. <a>#3309</a>": "Allow extenders to add context menu actions to a top level node, i.e. data sets, USS, Jobs, by encoding the profile type in the context value. <a>#3309</a>",
   "Also available for a PDS in the Favorites tree": "Also available for a PDS in the Favorites tree",
+  "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link./Resource pathProfile nameHost name": {
+    "message": "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link.",
+    "comment": [
+      "Resource path",
+      "Profile name",
+      "Host name"
+    ]
+  },
   "An SSH profile will be used for issuing UNIX commands with the profile {0}.": "An SSH profile will be used for issuing UNIX commands with the profile {0}.",
   "An optional resolveAlias function on MainframeInteraction.IMvs for providing data set alias support": "An optional resolveAlias function on MainframeInteraction.IMvs for providing data set alias support",
   "Applied credential manager options from imperative.json to default credential manager": "Applied credential manager options from imperative.json to default credential manager",
@@ -2031,6 +2040,7 @@
   "Release notes": "Release notes",
   "Release notes for Zowe Explorer are now available in VS Code. Release notes are displayed when Zowe Explorer updates and can also be accessed from the command palette (Ctrl + Shift + P) by searching for Zowe Explorer: Display Release Notes. Disable automatic display of release notes when updating by unticking Display release notes after an update in this window or in the Zowe Explorer settings.": "Release notes for Zowe Explorer are now available in VS Code. Release notes are displayed when Zowe Explorer updates and can also be accessed from the command palette (Ctrl + Shift + P) by searching for Zowe Explorer: Display Release Notes. Disable automatic display of release notes when updating by unticking Display release notes after an update in this window or in the Zowe Explorer settings.",
   "Reload": "Reload",
+  "Reload the window to re-enable Zowe Explorer.": "Reload the window to re-enable Zowe Explorer.",
   "Reload Window": "Reload Window",
   "Reload window": "Reload window",
   "Removal of Theia support. <a>#2647</a>": "Removal of Theia support. <a>#2647</a>",
@@ -2089,6 +2099,7 @@
   "Retrieving response from MVS list API": "Retrieving response from MVS list API",
   "Retrieving response from USS list API": "Retrieving response from USS list API",
   "Return Code": "Return Code",
+  "Review": "Review",
   "Right-click a PDS: **Search PDS members**": "Right-click a PDS: **Search PDS members**",
   "Right-click a filtered data sets profile, a data set, or a favorite, and select **Show as Table**.": "Right-click a filtered data sets profile, a data set, or a favorite, and select **Show as Table**.",
   "Right-click a profile: **Search filtered data sets**": "Right-click a profile: **Search filtered data sets**",
@@ -2419,6 +2430,12 @@
   "Two new settings give you more control over your filter search history:": "Two new settings give you more control over your filter search history:",
   "Type": "Type",
   "Type the new pattern to add to history": "Type the new pattern to add to history",
+  "Unable to mark directory as trusted: {0}/Error message": {
+    "message": "Unable to mark directory as trusted: {0}",
+    "comment": [
+      "Error message"
+    ]
+  },
   "USS directories, PDS nodes, job nodes and session nodes now update with their respective \"collapsed icon\" when collapsed.": "USS directories, PDS nodes, job nodes and session nodes now update with their respective \"collapsed icon\" when collapsed.",
   "USS directory": "USS directory",
   "USS file": "USS file",
@@ -2628,6 +2645,12 @@
   },
   "Zowe Console Command": "Zowe Console Command",
   "Zowe Explorer": "Zowe Explorer",
+  "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Workspace Trust' command./API member name": {
+    "message": "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Workspace Trust' command.",
+    "comment": [
+      "API member name"
+    ]
+  },
   "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.": "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.",
   "Zowe Explorer has activated successfully.": "Zowe Explorer has activated successfully.",
   "Zowe Explorer log level: {0}/Log setting": {
@@ -2801,6 +2824,12 @@
   },
   "{0} was not deleted because some of its contents could not be moved.": "{0} was not deleted because some of its contents could not be moved.",
   "{0} was not deleted because some of its members could not be moved.": "{0} was not deleted because some of its members could not be moved.",
+  "{0} workspace folder(s) have not been trusted as Zowe project directories. Zowe Explorer features are unavailable until you make a trust decision./Number of untrusted workspace folders": {
+    "message": "{0} workspace folder(s) have not been trusted as Zowe project directories. Zowe Explorer features are unavailable until you make a trust decision.",
+    "comment": [
+      "Number of untrusted workspace folders"
+    ]
+  },
   "{0} {1}": "{0} {1}",
   "{0}. Or select a profile to add to the DATA SETS tree./Instruction for add profile quick pick": {
     "message": "{0}. Or select a profile to add to the DATA SETS tree.",
