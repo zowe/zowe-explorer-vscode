@@ -412,10 +412,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns the instance of the API for the profile provided
      */
     public getExplorerExtenderApi(): IApiExplorerExtender {
-        const disabledApi = ZoweExplorerApiRegister.disabledApiIfUntrusted<IApiExplorerExtender>("getExplorerExtenderApi");
-        if (disabledApi != null) {
-            return disabledApi;
-        }
+        // Deliberately not gated behind workspace trust: existing extenders call
+        // initForZowe/reloadProfiles here during their own activation, which may run before
+        // the user answers the trust prompt. ZoweExplorerExtender degrades safely instead
+        // (user-level config only, no project config reads, until the workspace is trusted).
         return ZoweExplorerExtender.getInstance();
     }
 

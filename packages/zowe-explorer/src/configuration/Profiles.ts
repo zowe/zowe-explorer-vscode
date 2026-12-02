@@ -41,7 +41,16 @@ import { AuthUtils } from "../utils/AuthUtils";
 export class Profiles extends ProfilesCache {
     // Processing stops if there are no profiles detected
     public static async createInstance(log: imperative.Logger): Promise<Profiles> {
-        Profiles.loader = new Profiles(log, ZoweVsCodeExtension.workspaceRoot?.uri.fsPath);
+        const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
+        if (Profiles.loader?.restrictedMode) {
+            // A restricted (user-level only) cache was created while the workspace trust
+            // decision was pending, and extenders may hold references to it. Upgrade it in
+            // place so it remains the same object, now including project-level config.
+            Profiles.loader.restrictedMode = false;
+            Profiles.loader.cwd = workspacePath != null ? FileManagement.getFullPath(workspacePath) : undefined;
+        } else {
+            Profiles.loader = new Profiles(log, workspacePath);
+        }
         Constants.PROFILES_CACHE = Profiles.loader;
         try {
             await Profiles.loader.refresh(ZoweExplorerApiRegister.getInstance());
@@ -51,6 +60,27 @@ export class Profiles extends ProfilesCache {
         }
         return Profiles.loader;
     }
+
+    /**
+     * Creates a profiles cache limited to user-level configuration (no project config),
+     * for use while the workspace trust decision is pending. Extenders that activate
+     * before the user answers the trust prompt interact with this cache; it is upgraded
+     * in place by {@link createInstance} once trust is granted.
+     */
+    public static async createRestrictedInstance(log: imperative.Logger): Promise<Profiles> {
+        Profiles.loader = new Profiles(log, undefined);
+        Profiles.loader.restrictedMode = true;
+        Constants.PROFILES_CACHE = Profiles.loader;
+        try {
+            await Profiles.loader.refresh(ZoweExplorerApiRegister.getInstance());
+        } catch (err) {
+            ZoweLogger.error(err);
+        }
+        return Profiles.loader;
+    }
+
+    /** True while this cache reads user-level configuration only (workspace trust pending). */
+    public restrictedMode = false;
 
     public static getInstance(): Profiles {
         ZoweLogger.trace("Profiles.getInstance called.");

@@ -131,6 +131,21 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
 
     // Queue of promises to process sequentially when multiple extension register in parallel
     private static refreshProfilesQueue = new PromiseQueue(1, Infinity);
+
+    // Profile type configurations contributed by extenders before the profiles cache existed
+    // (extender activation can run before the workspace trust decision defers full activation)
+    private static pendingProfileConfigs: imperative.ICommandProfileTypeConfiguration[] = [];
+
+    /**
+     * Replays profile type configurations that extenders contributed via initForZowe before
+     * the profiles cache was created. Called once full activation runs after trust is granted.
+     */
+    public static applyPendingProfileConfigs(): void {
+        if (Constants.PROFILES_CACHE != null && ZoweExplorerExtender.pendingProfileConfigs.length > 0) {
+            Constants.PROFILES_CACHE.addToConfigArray(ZoweExplorerExtender.pendingProfileConfigs);
+            ZoweExplorerExtender.pendingProfileConfigs = [];
+        }
+    }
     /**
      * This object represents a collection of the APIs that get exposed to other VS Code
      * extensions that want to contribute alternative implementations such as alternative ways
@@ -166,7 +181,10 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         // will be created with the appropriate meta data. If not called the user will
         // see errors when creating a profile of any type.
         const zoweDir = FileManagement.getZoweDir();
-        const workspaceDir = ZoweVsCodeExtension.workspaceRoot?.uri;
+        // Until the workspace is trusted, read user-level configuration only: imperative
+        // auto-trusts a caller-supplied projectDir, so passing the workspace folder here
+        // would load project team config from an untrusted workspace.
+        const workspaceDir = ZoweVsCodeExtension.isWorkspaceTrusted === true ? ZoweVsCodeExtension.workspaceRoot?.uri : undefined;
         const projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : undefined;
 
         /**
@@ -185,13 +203,19 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         }
 
         if (profileTypeConfigurations !== undefined) {
-            this.getProfilesCache().addToConfigArray(profileTypeConfigurations);
+            if (this.getProfilesCache() != null) {
+                this.getProfilesCache().addToConfigArray(profileTypeConfigurations);
+            } else {
+                // The profiles cache is created during full activation, which is deferred
+                // until the workspace is trusted. Queue the configurations for replay.
+                ZoweExplorerExtender.pendingProfileConfigs.push(...profileTypeConfigurations);
+            }
             ProfilesUtils.updateSchema(profileInfo, profileTypeConfigurations);
         }
 
         // sequentially reload the internal profiles cache to satisfy all the newly added profile types
         await ZoweExplorerExtender.refreshProfilesQueue.add(async (): Promise<void> => {
-            await this.getProfilesCache().refresh();
+            await this.getProfilesCache()?.refresh();
         });
     }
 
@@ -252,7 +276,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
     public async reloadProfiles(profileType?: string): Promise<void> {
         // sequentially reload the internal profiles cache to satisfy all the newly added profile types
         await ZoweExplorerExtender.refreshProfilesQueue.add(async (): Promise<void> => {
-            await this.getProfilesCache().refresh();
+            await this.getProfilesCache()?.refresh();
         });
         // profileType is used to load a default extender profile if no other profiles are populating the trees
         await this.datasetProvider?.addSession({ profileType });

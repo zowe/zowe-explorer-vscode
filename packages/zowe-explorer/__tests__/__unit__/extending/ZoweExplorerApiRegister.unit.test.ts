@@ -149,9 +149,6 @@ describe("ZoweExplorerApiRegister unit testing", () => {
                     const api = globalMocks.registry[getter](defaultProfile);
                     expect(() => api.getSession()).toThrow(/workspace has not been trusted/);
                 }
-                expect(() =>
-                    (globalMocks.registry.getExplorerExtenderApi() as unknown as { getProfilesCache(): unknown }).getProfilesCache()
-                ).toThrow(/workspace has not been trusted/);
             });
         });
 
@@ -159,6 +156,13 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             const globalMocks = createGlobalMocks();
             withTrustState(false, () => {
                 expect(() => globalMocks.registry.registerUssApi(new ZoweExplorerZosmf.UssApi())).not.toThrow();
+            });
+        });
+
+        it("returns the real extender API so extender activation flows keep working", () => {
+            const globalMocks = createGlobalMocks();
+            withTrustState(false, () => {
+                expect(globalMocks.registry.getExplorerExtenderApi()).toBe(ZoweExplorerExtender.getInstance());
             });
         });
     });

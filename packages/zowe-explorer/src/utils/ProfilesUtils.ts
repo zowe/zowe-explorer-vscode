@@ -972,12 +972,18 @@ export class ProfilesUtils {
     }
 
     public static async resolveTypePromise(extenderType: string, profCache: ProfilesCache): Promise<void> {
-        for (const profile of profCache.getProfiles(extenderType)) {
+        for (const profile of profCache?.getProfiles(extenderType) ?? []) {
             if (ProfilesUtils.extenderProfileReady.has(profile.name)) {
                 ProfilesUtils.extenderProfileReady.get(profile.name).resolve();
             }
         }
-        await vscode.commands.executeCommand("zowe.setupRemoteWorkspaceFolders", extenderType);
+        try {
+            await vscode.commands.executeCommand("zowe.setupRemoteWorkspaceFolders", extenderType);
+        } catch (err) {
+            // The command is not registered while full activation is deferred pending the
+            // workspace trust decision; remote workspace folders are set up on activation
+            ZoweLogger.warn(`Unable to set up remote workspace folders for ${extenderType}: ${err instanceof Error ? err.message : String(err)}`);
+        }
     }
 
     public static hasNoAuthType(session: ISession, profile: IProfileLoaded): boolean {

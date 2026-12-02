@@ -213,3 +213,35 @@ describe("WorkspaceTrust Unit Tests", () => {
         });
     });
 });
+
+describe("Profiles restricted instance (workspace trust)", () => {
+    it("createRestrictedInstance creates a user-level cache that createInstance upgrades in place", async () => {
+        const { Profiles } = await import("../../../src/configuration/Profiles");
+        const { ZoweVsCodeExtension, FileManagement } = await import("@zowe/zowe-explorer-api");
+        const refreshSpy = vi.spyOn(Profiles.prototype, "refresh").mockResolvedValue(undefined);
+        const getProfileInfoSpy = vi.spyOn(Profiles.prototype, "getProfileInfo").mockResolvedValue({} as any);
+        vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p);
+        Object.defineProperty(ZoweVsCodeExtension, "workspaceRoot", {
+            get: () => ({ uri: { fsPath: "/some/workspace" } }),
+            configurable: true,
+        });
+
+        try {
+            const restricted = await Profiles.createRestrictedInstance({} as any);
+            expect(restricted.restrictedMode).toBe(true);
+            // user-level only: no cwd captured from the workspace
+            expect((restricted as any).cwd).toBeUndefined();
+
+            const upgraded = await Profiles.createInstance({} as any);
+            // the same object is upgraded in place so extender-held references stay valid
+            expect(upgraded).toBe(restricted);
+            expect(upgraded.restrictedMode).toBe(false);
+            expect((upgraded as any).cwd).toBe("/some/workspace");
+            expect(refreshSpy).toHaveBeenCalledTimes(2);
+            expect(getProfileInfoSpy).toHaveBeenCalledTimes(1);
+        } finally {
+            refreshSpy.mockRestore();
+            getProfileInfoSpy.mockRestore();
+        }
+    });
+});

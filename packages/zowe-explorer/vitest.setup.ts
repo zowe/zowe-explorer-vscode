@@ -110,3 +110,10 @@ const __trackedSpies = new Set<any>();
 process.on("unhandledRejection", (reason) => {
     (globalThis as any).fail(reason);
 });
+
+// Unit tests run as if the workspace trust decision was granted; suites that exercise the
+// untrusted/pending states set ZoweVsCodeExtension.isWorkspaceTrusted explicitly.
+import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+beforeEach(() => {
+    ZoweVsCodeExtension.isWorkspaceTrusted = true;
+});

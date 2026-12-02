@@ -24,7 +24,7 @@ import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
-import { FeatureFlags, FileManagement, Poller } from "@zowe/zowe-explorer-api";
+import { FeatureFlags, FileManagement, Poller, Validation } from "@zowe/zowe-explorer-api";
 import { AppSettings } from "@zowe/imperative";
 import { join } from "path";
 import {
@@ -65,10 +65,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         // Fail closed while the user decides: instead of a blocking modal, defer activation,
         // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
         await setWorkspaceTrustState("pending");
+        ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
+        // User-level-only profiles cache so that extenders activating before the trust
+        // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
+        // It is upgraded in place (same object) when trust completes activation.
+        await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
         enterRestrictedMode(context, () => activateFully(context));
         // Still hand extenders the API register: registration methods (registerUssApi, ...)
-        // work so extenders can register during their own activation, while the API getters
-        // return the disabled proxy until the workspace is trusted.
+        // and the extender API work so extenders can register during their own activation,
+        // while the profile API getters return the disabled proxy until trust is granted.
         return ZoweExplorerApiRegister.getInstance();
     }
     await setWorkspaceTrustState("trusted");
@@ -114,6 +119,9 @@ async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExpl
     await ProfilesUtils.initializeZoweProfiles((msg) => ZoweExplorerExtender.showZoweConfigError(msg));
     await ProfilesUtils.handleV1MigrationStatus();
     await Profiles.createInstance(ZoweLogger.imperativeLogger);
+    // Replay profile type configurations contributed by extenders that activated while the
+    // workspace trust decision was still pending (before the profiles cache existed)
+    ZoweExplorerExtender.applyPendingProfileConfigs();
 
     const providers = await SharedTreeProviders.initializeProviders({
         ds: () => DatasetInit.initDatasetProvider(context),
@@ -132,6 +140,10 @@ async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExpl
     await SharedInit.watchForZoweButtonClick();
 
     SharedInit.onDidActivateExtensionEmitter.fire();
+    // Notify extenders that subscribed while the workspace trust decision was pending
+    // (e.g. onProfilesUpdate listeners) that profiles are now fully loaded. Harmless at
+    // a cold start, where extenders typically subscribe after this point and refresh anyway.
+    ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
 
     return ZoweExplorerApiRegister.getInstance();
 }

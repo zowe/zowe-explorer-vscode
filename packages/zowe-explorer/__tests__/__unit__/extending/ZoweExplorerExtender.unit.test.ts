@@ -23,7 +23,7 @@ import { LocalStorageAccess, ZoweLocalStorage } from "../../../src/tools/ZoweLoc
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
 import { UssFSProvider } from "../../../src/trees/uss/UssFSProvider";
 import { ProfilesUtils } from "../../../src/utils/ProfilesUtils";
-import { ErrorCorrelator, FileManagement, Gui, ProfilesCache } from "@zowe/zowe-explorer-api";
+import { ErrorCorrelator, FileManagement, Gui, ProfilesCache, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { DatasetTree } from "../../../src/trees/dataset/DatasetTree";
 import { USSTree } from "../../../src/trees/uss/USSTree";
 import { JobTree } from "../../../src/trees/job/JobTree";
@@ -250,6 +250,45 @@ describe("ZoweExplorerExtender unit tests", () => {
         await expect(blockMocks.instTest.initForZowe("USS", ["" as any])).resolves.not.toThrow();
         expect(readProfilesFromDiskSpy).toHaveBeenCalledTimes(1);
         expect(refreshProfilesQueueAddSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("initForZowe reads user-level config only and queues profile configs while the workspace is not trusted", async () => {
+        const blockMocks = await createBlockMocks();
+        const previousTrust = ZoweVsCodeExtension.isWorkspaceTrusted;
+        ZoweVsCodeExtension.isWorkspaceTrusted = false;
+        Object.defineProperty(vscode.workspace, "workspaceFolders", {
+            value: [{ uri: { fsPath: "test" } }],
+            configurable: true,
+        });
+        const readProfilesFromDiskSpy = vi.fn();
+        const setupProfileInfoSpy = vi.spyOn(ProfilesUtils, "setupProfileInfo").mockResolvedValue({
+            readProfilesFromDisk: readProfilesFromDiskSpy,
+        } as any);
+        const updateSchemaSpy = vi.spyOn(ProfilesUtils, "updateSchema").mockImplementation(vi.fn());
+        const getProfilesCacheSpy = vi.spyOn(ZoweExplorerExtender.prototype, "getProfilesCache").mockReturnValue(undefined);
+        const typeConfig = { type: "test-type", schema: {} } as any;
+
+        try {
+            await expect(blockMocks.instTest.initForZowe("test-type", [typeConfig])).resolves.not.toThrow();
+
+            // no project config is read from the untrusted workspace
+            expect(readProfilesFromDiskSpy).toHaveBeenCalledWith(expect.objectContaining({ projectDir: undefined }));
+            // schema contribution (user-level) still happens
+            expect(updateSchemaSpy).toHaveBeenCalled();
+
+            // the queued configuration replays once the profiles cache exists after trust is granted
+            const addToConfigArray = vi.fn();
+            const profilesCacheBackup = Constants.PROFILES_CACHE;
+            Object.defineProperty(Constants, "PROFILES_CACHE", { value: { addToConfigArray }, configurable: true, writable: true });
+            ZoweExplorerExtender.applyPendingProfileConfigs();
+            expect(addToConfigArray).toHaveBeenCalledWith([typeConfig]);
+            Object.defineProperty(Constants, "PROFILES_CACHE", { value: profilesCacheBackup, configurable: true, writable: true });
+        } finally {
+            setupProfileInfoSpy.mockRestore();
+            updateSchemaSpy.mockRestore();
+            getProfilesCacheSpy.mockRestore();
+            ZoweVsCodeExtension.isWorkspaceTrusted = previousTrust;
+        }
     });
 
     describe("Add to Schema functionality", () => {
