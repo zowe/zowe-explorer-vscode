@@ -1354,7 +1354,7 @@ describe("Shared Actions Unit Tests - Function toggleEditorReadOnly", () => {
         expect(dsTree.nodeDataChanged).not.toHaveBeenCalled();
     });
 
-    it("does not cause an error if the tree contains ", async () => {
+    it("does not cause an error if the tree contains an undefined node", async () => {
         // should not occur in real usage, but findLoadedNodes was updated to handle null nodes,
         // so we're making sure  this doesn't throw an error
         const otherPds = fakeNode(dsUri("/sestest/USER.OTHER"));
