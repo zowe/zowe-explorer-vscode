@@ -1354,6 +1354,17 @@ describe("Shared Actions Unit Tests - Function toggleEditorReadOnly", () => {
         expect(dsTree.nodeDataChanged).not.toHaveBeenCalled();
     });
 
+    it("does not cause an error if the tree contains ", async () => {
+        // should not occur in real usage, but findLoadedNodes was updated to handle null nodes,
+        // so we're making sure  this doesn't throw an error
+        const otherPds = fakeNode(dsUri("/sestest/USER.OTHER"));
+        const childrenSpy = vi.fn().mockReturnValue([]);
+        Object.defineProperty(otherPds, "children", { get: childrenSpy });
+        dsTree.mSessionNodes = [fakeNode(dsUri("/sestest"), [otherPds]), undefined];
+
+        await SharedActions.toggleEditorReadOnly(dsUri("/sestest/USER.DATA.PDS/MEMBER1"), true);
+    });
+
     it("still sets the state when the file is not loaded in the tree", async () => {
         await SharedActions.toggleEditorReadOnly(ussUri("/sestest/z/ibmuser/hello.txt"), true);
         expect(setReadOnlySpy).toHaveBeenCalled();
