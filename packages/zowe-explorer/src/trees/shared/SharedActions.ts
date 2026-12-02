@@ -431,6 +431,9 @@ export class SharedActions {
     private static findLoadedNodes(nodes: IZoweTreeNode[], uri: vscode.Uri): IZoweTreeNode[] {
         const found: IZoweTreeNode[] = [];
         for (const node of nodes) {
+            if (node == null) {
+                continue;
+            }
             const nodeUri = node.resourceUri;
             // Grouping nodes such as Favorites have no resource URI.
             if (nodeUri?.scheme === uri.scheme) {
@@ -442,7 +445,7 @@ export class SharedActions {
                     continue;
                 }
             }
-            found.push(...SharedActions.findLoadedNodes(node?.children ?? [], uri));
+            found.push(...SharedActions.findLoadedNodes(node.children ?? [], uri));
         }
         return found;
     }
