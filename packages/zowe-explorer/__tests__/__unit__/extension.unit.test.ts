@@ -283,6 +283,7 @@ async function createGlobalMocks() {
             "zowe.zowex.uninstall",
             "zowe.editHistory",
             "zowe.displayReleaseNotes",
+            "zowe.reportEnvironment",
             "zowe.promptCredentials",
             "zowe.profileManagement",
             "zowe.all.config.exportRedacted",

@@ -32,6 +32,7 @@ import { MockedProperty } from "../../../__mocks__/mockUtils";
 import { ZoweLogger } from "../../../../src/tools/ZoweLogger";
 import { SharedUtils } from "../../../../src/trees/shared/SharedUtils";
 import { ReleaseNotes } from "../../../../src/utils/ReleaseNotes";
+import { EnvironmentDetails } from "../../../../src/utils/EnvironmentDetails";
 import { JobFSProvider } from "../../../../src/trees/job/JobFSProvider";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 
@@ -102,6 +103,10 @@ describe("Test src/shared/extension", () => {
             {
                 name: "zowe.displayReleaseNotes",
                 mock: [{ spy: vi.spyOn(ReleaseNotes, "display"), arg: [test.context, true] }],
+            },
+            {
+                name: "zowe.reportEnvironment",
+                mock: [{ spy: vi.spyOn(EnvironmentDetails, "show"), arg: [test.context] }],
             },
             {
                 name: "zowe.promptCredentials",

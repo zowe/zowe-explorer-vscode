@@ -485,6 +485,9 @@
   "zowe.displayReleaseNotes": {
     "Display Release Notes": ""
   },
+  "zowe.reportEnvironment": {
+    "Report Environment Details": ""
+  },
   "issueTsoCmd": {
     "Issue TSO Command": ""
   },
