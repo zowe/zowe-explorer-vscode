@@ -16,6 +16,8 @@ const trustMocks = vi.hoisted(() => {
     return {
         applyTrustDecision: vi.fn().mockResolvedValue(undefined),
         getUntrustedDirs: vi.fn().mockReturnValue([]),
+        getUntrustedTrustSubjects: vi.fn().mockReturnValue([]),
+        initializeTrustStorage: vi.fn(),
         getWorkspaceTrustState: vi.fn().mockReturnValue("trusted"),
         isSessionActive: vi.fn(() => active),
         setSessionActive: vi.fn((value: boolean) => {
@@ -52,7 +54,7 @@ describe("extension workspace folder trust listener", () => {
         });
         const downgrade = vi.fn().mockResolvedValue(undefined);
         vi.spyOn(Profiles, "getInstance").mockReturnValue({ downgradeToRestricted: downgrade } as any);
-        trustMocks.getUntrustedDirs.mockReturnValue(["/untrusted"]);
+        trustMocks.getUntrustedTrustSubjects.mockReturnValue(["/untrusted"]);
         trustMocks.setSessionActive(true);
 
         await onWorkspaceFoldersChanged(context);
@@ -68,7 +70,7 @@ describe("extension workspace folder trust listener", () => {
     });
 
     it("re-enables a restricted session once the last untrusted folder is removed", async () => {
-        trustMocks.getUntrustedDirs.mockReturnValue([]);
+        trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
         trustMocks.getWorkspaceTrustState.mockReturnValue("pending");
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);
@@ -78,7 +80,7 @@ describe("extension workspace folder trust listener", () => {
     });
 
     it("does nothing when all folders are trusted and the session is already trusted", async () => {
-        trustMocks.getUntrustedDirs.mockReturnValue([]);
+        trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);

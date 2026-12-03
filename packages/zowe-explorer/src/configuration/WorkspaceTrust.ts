@@ -10,7 +10,6 @@
  */
 
 import * as vscode from "vscode";
-import * as path from "path";
 import { FileManagement, Gui } from "@zowe/zowe-explorer-api";
 import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -36,6 +35,13 @@ const WORKSPACE_TRUSTED_CONTEXT = "zowe.workspaceTrusted";
 const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
 
 let currentTrustState: WorkspaceTrustState | undefined;
+let trustStorage: vscode.Memento | undefined;
+const TRUSTED_WORKSPACE_FILES_KEY = "zowe.trustedWorkspaceFiles";
+
+/** Provides the global-state memento used to record trusted workspace (.code-workspace) files. */
+export function initializeTrustStorage(storage: vscode.Memento): void {
+    trustStorage = storage;
+}
 let trustRevokedHandler: (() => Promise<void>) | undefined;
 // True while a fully activated session (commands, tree and FS providers) is registered.
 // Tracked here instead of Constants.ACTIVATED, which only flips once a Zowe tree is shown.
@@ -146,10 +152,8 @@ function canonicalPath(fsPath: string): string {
  * content is fetched from the mainframe with the user's own credentials via an action the
  * user initiated from an already-trusted session.
  *
- * A saved workspace file (.code-workspace) is also part of the decision: it can carry
- * workspace-wide Zowe settings and restore virtual zowe-ds/zowe-uss mounts that are read
- * automatically on activation, so the directory containing it must be trusted as well.
- * Untitled workspaces are stored by VS Code itself and are not considered.
+ * A saved workspace file (.code-workspace) is handled separately: see
+ * {@link getUntrustedWorkspaceFile} and {@link getUntrustedTrustSubjects}.
  */
 export function getUntrustedDirs(): string[] {
     // Read the trusted list fresh from disk on every check: AppSettings caches the settings
@@ -160,11 +164,41 @@ export function getUntrustedDirs(): string[] {
     const candidates = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === "file")
         .map((folder) => canonicalPath(folder.uri.fsPath));
-    const workspaceFile = vscode.workspace.workspaceFile;
-    if (workspaceFile?.scheme === "file") {
-        candidates.push(canonicalPath(path.dirname(workspaceFile.fsPath)));
-    }
     return [...new Set(candidates)].filter((fsPath) => !trustedDirs.includes(fsPath));
+}
+
+/** Canonical path of the saved workspace file, or undefined for single-folder and untitled workspaces. */
+function currentWorkspaceFilePath(): string | undefined {
+    const workspaceFile = vscode.workspace.workspaceFile;
+    // Untitled workspaces are composed by the user in this session and stored by VS Code
+    // itself; they are not a shippable artifact, so they are not a trust subject.
+    return workspaceFile?.scheme === "file" ? canonicalPath(workspaceFile.fsPath) : undefined;
+}
+
+/**
+ * The saved workspace file (.code-workspace), when it has not been explicitly trusted.
+ *
+ * A workspace file can carry workspace-wide Zowe settings and restore virtual
+ * zowe-ds/zowe-uss mounts that are read with the user's credentials on activation, so it is
+ * a trust subject of its own even when every member folder is already trusted. Consent is
+ * recorded per canonical file path in the extension's global state (not in
+ * trustedProjectDirs: the workspace file is a VS Code construct, not an SDK config source,
+ * and trusting its containing directory would over-grant).
+ */
+export function getUntrustedWorkspaceFile(): string | undefined {
+    const filePath = currentWorkspaceFilePath();
+    if (filePath == null) {
+        return undefined;
+    }
+    const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
+    return trustedFiles.includes(filePath) ? undefined : filePath;
+}
+
+/** Every subject the trust decision must cover: untrusted folders plus the workspace file. */
+export function getUntrustedTrustSubjects(): string[] {
+    const subjects = getUntrustedDirs();
+    const untrustedFile = getUntrustedWorkspaceFile();
+    return untrustedFile != null ? [...subjects, untrustedFile] : subjects;
 }
 
 /**
@@ -175,11 +209,17 @@ export function getUntrustedDirs(): string[] {
  * only if no untrusted folder remains afterwards; otherwise the state stays pending and the
  * user is asked about the remaining folders.
  */
-export async function applyTrustDecision(trusted: boolean, dirs: string[]): Promise<void> {
+export async function applyTrustDecision(trusted: boolean, subjects: string[]): Promise<void> {
+    const workspaceFilePath = currentWorkspaceFilePath();
+    const dirs = workspaceFilePath != null ? subjects.filter((subject) => subject !== workspaceFilePath) : subjects;
     if (trusted) {
         try {
             for (const dir of dirs) {
                 TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
+            }
+            if (workspaceFilePath != null && subjects.includes(workspaceFilePath)) {
+                const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
+                await trustStorage?.update(TRUSTED_WORKSPACE_FILES_KEY, [...new Set([...trustedFiles, workspaceFilePath])]);
             }
         } catch (err) {
             // TrustedConfigManager rejects relative paths and paths containing symbolic links
@@ -192,7 +232,7 @@ export async function applyTrustDecision(trusted: boolean, dirs: string[]): Prom
             );
             return;
         }
-        const remainingDirs = getUntrustedDirs();
+        const remainingDirs = getUntrustedTrustSubjects();
         if (remainingDirs.length > 0) {
             // Folders were added after the prompt was shown: they were not part of the consent.
             ZoweLogger.info(`Workspace folders still require a trust decision: ${remainingDirs.join(",")}`);
@@ -249,7 +289,7 @@ export async function showTrustNotification(untrustedDirs: string[]): Promise<vo
  * every currently untrusted folder (fail closed).
  */
 async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise<void> {
-    const currentUntrustedDirs = getUntrustedDirs();
+    const currentUntrustedDirs = getUntrustedTrustSubjects();
     if (trusted) {
         await applyTrustDecision(
             true,
@@ -276,7 +316,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
                 "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
                 "Trusting allows files in these folders, now and in the future, to:\n\n" +
                 "    •  Change Zowe Explorer settings\n" +
-                "    •  Define mainframe connections (Zowe team configuration)\n\n" +
+                "    •  Define mainframe connections\n\n" +
                 "If you select '{1}', Zowe Explorer stays disabled for this session.",
             args: [untrustedDirs.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
             comment: ["List of untrusted directories", "'Don't trust' button text"],
@@ -293,7 +333,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
 
 /** Handler for the zowe.reviewWorkspaceTrust command (tree banner link and command palette). */
 export async function reviewWorkspaceTrust(): Promise<void> {
-    const untrustedDirs = getUntrustedDirs();
+    const untrustedDirs = getUntrustedTrustSubjects();
     if (untrustedDirs.length === 0) {
         if (currentTrustState !== "trusted") {
             // The last untrusted folder was removed while restricted: enable Zowe Explorer.
@@ -316,7 +356,7 @@ export async function reviewWorkspaceTrust(): Promise<void> {
 export function enterRestrictedMode(context: vscode.ExtensionContext, deferredActivation: () => Promise<unknown>): void {
     pendingActivation = deferredActivation;
     registerRestrictedViews(context);
-    void showTrustNotification(getUntrustedDirs());
+    void showTrustNotification(getUntrustedTrustSubjects());
 }
 
 /**

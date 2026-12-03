@@ -29,6 +29,9 @@ import {
     reviewWorkspaceTrust,
     enterRestrictedMode,
     setSessionActive,
+    getUntrustedTrustSubjects,
+    applyTrustDecision,
+    initializeTrustStorage,
 } from "../../../src/configuration/WorkspaceTrust";
 import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
@@ -48,6 +51,14 @@ function createGlobalMocks(): { [key: string]: Mock } {
     const persistedTrustedDirs = ["/trusted/project"];
     const trustedList = vi.spyOn(TrustedConfigManager, "list").mockImplementation(() => [...persistedTrustedDirs]);
 
+    const trustStorageData: Record<string, unknown> = {};
+    initializeTrustStorage({
+        get: (key: string, defaultValue?: unknown) => trustStorageData[key] ?? defaultValue,
+        update: (key: string, value: unknown) => {
+            trustStorageData[key] = value;
+            return Promise.resolve();
+        },
+    } as unknown as vscode.Memento);
     const trustedConfigAdd = vi.spyOn(TrustedConfigManager, "add").mockImplementation((_home: string, dir: string) => {
         persistedTrustedDirs.push(dir);
     });
@@ -63,6 +74,7 @@ function createGlobalMocks(): { [key: string]: Mock } {
         createTreeView,
         trustedList,
         trustedConfigAdd,
+        trustStorageData,
         getZoweDir,
         warningMessage,
         infoMessage,
@@ -124,27 +136,40 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(getUntrustedDirs()).toEqual([]);
         });
 
-        it("includes the directory of a saved workspace file", () => {
+        it("lists a saved workspace file as its own trust subject, even with only virtual roots", () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([folder("/lpar.zosmf/SOME.DATASET", "zowe-ds")]);
             globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/shared/project/team.code-workspace" });
 
-            expect(getUntrustedDirs()).toEqual(["/shared/project"]);
+            expect(getUntrustedDirs()).toEqual([]);
+            expect(getUntrustedTrustSubjects()).toEqual(["/shared/project/team.code-workspace"]);
         });
 
         it("ignores untitled workspace files", () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFile.mockReturnValue({ scheme: "untitled", fsPath: "/Untitled-1.code-workspace" });
 
-            expect(getUntrustedDirs()).toEqual([]);
+            expect(getUntrustedTrustSubjects()).toEqual([]);
         });
 
-        it("does not list a directory twice when it is both a folder and the workspace file location", () => {
+        it("skips a workspace file that was explicitly trusted (consent in global state)", () => {
             const globalMocks = createGlobalMocks();
-            globalMocks.workspaceFolders.mockReturnValue([folder("/shared/project")]);
             globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/shared/project/team.code-workspace" });
+            globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"] = ["/shared/project/team.code-workspace"];
 
-            expect(getUntrustedDirs()).toEqual(["/shared/project"]);
+            expect(getUntrustedTrustSubjects()).toEqual([]);
+        });
+
+        it("records workspace-file consent in global state, not in trustedProjectDirs", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/shared/project/team.code-workspace" });
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+
+            await applyTrustDecision(true, ["/some/other/project", "/shared/project/team.code-workspace"]);
+
+            expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/some/other/project");
+            expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalledWith("/home/user/.zowe", "/shared/project/team.code-workspace");
+            expect(globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual(["/shared/project/team.code-workspace"]);
         });
     });
 

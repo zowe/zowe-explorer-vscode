@@ -28,7 +28,8 @@ import { FeatureFlags, Poller, Validation } from "@zowe/zowe-explorer-api";
 import {
     applyTrustDecision,
     enterRestrictedMode,
-    getUntrustedDirs,
+    getUntrustedTrustSubjects,
+    initializeTrustStorage,
     getWorkspaceTrustState,
     isSessionActive,
     markReloadRequired,
@@ -55,10 +56,11 @@ let trustDisposables: vscode.Disposable[] = [];
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
     // Decide trust before initializing the logger, so that a workspace-scoped log folder
     // setting is only honored once the workspace is trusted (see ZoweLogger).
-    const untrustedDirs = getUntrustedDirs();
+    const untrustedDirs = getUntrustedTrustSubjects();
     await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
 
+    initializeTrustStorage(context.globalState);
     disposeTrustDisposables();
     trustDisposables.push(
         // Must keep working after a trusted session is torn down (tree banner link).
@@ -102,7 +104,7 @@ function disposeTrustDisposables(): void {
  * Removing the last untrusted folder re-enables a restricted session.
  */
 export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext): Promise<void> {
-    const newUntrustedDirs = getUntrustedDirs();
+    const newUntrustedDirs = getUntrustedTrustSubjects();
     if (newUntrustedDirs.length === 0) {
         if (getWorkspaceTrustState() !== "trusted") {
             await applyTrustDecision(true, []);
