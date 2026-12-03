@@ -57,6 +57,7 @@ import { ZosConsoleViewProvider } from "../../zosconsole/ZosConsolePanel";
 import { ZoweUriHandler } from "../../utils/UriHandler";
 import { TroubleshootError } from "../../utils/TroubleshootError";
 import { ReleaseNotes } from "../../utils/ReleaseNotes";
+import { EnvironmentDetails } from "../../utils/EnvironmentDetails";
 import { JobFSProvider } from "../job/JobFSProvider";
 import { ZosmfRestClient } from "@zowe/core-for-zowe-sdk";
 import * as zowex from "zowex-for-zowe-explorer";
@@ -216,6 +217,8 @@ export class SharedInit {
                 ReleaseNotes.display(context, true); // Always display when command is run
             })
         );
+
+        context.subscriptions.push(vscode.commands.registerCommand("zowe.reportEnvironment", () => EnvironmentDetails.show(context)));
 
         // Display release notes on activation
         ReleaseNotes.display(context, false);

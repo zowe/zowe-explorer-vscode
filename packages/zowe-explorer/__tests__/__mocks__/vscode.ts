@@ -305,6 +305,10 @@ export namespace extensions {
         };
     }
 }
+// A getter, so that tests can stub it with `vi.spyOn(vscode.extensions, "all", "get")`.
+Object.defineProperty(extensions, "all", { get: (): unknown[] => [], configurable: true });
+
+export const version = "1.101.0";
 export interface TreeViewExpansionEvent<T> {
     /**
      * Element that is expanded or collapsed.

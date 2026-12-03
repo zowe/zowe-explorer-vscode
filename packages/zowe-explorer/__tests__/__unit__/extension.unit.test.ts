@@ -15,8 +15,6 @@ import * as os from "os";
 import * as fs from "fs";
 import * as fsextra from "fs-extra";
 import * as extension from "../../src/extension";
-import * as zosfiles from "@zowe/zos-files-for-zowe-sdk";
-import * as zosmf from "@zowe/zosmf-for-zowe-sdk";
 import { imperative, Gui, Validation, ProfilesCache, FileManagement, ZoweVsCodeExtension, Sorting } from "@zowe/zowe-explorer-api";
 import { createGetConfigMock, createInstanceOfProfileInfo, createIProfile, createTreeView } from "../__mocks__/mockCreators/shared";
 import { Constants } from "../../src/configuration/Constants";
@@ -82,8 +80,9 @@ vi.mock("@zowe/zos-files-for-zowe-sdk", async (importOriginal) => {
 vi.mock("../../src/utils/LoggerUtils");
 vi.mock("../../src/tools/ZoweLogger");
 vi.mock("../../src/utils/ReleaseNotes");
+vi.mock("fs");
 
-async function createGlobalMocks() {
+function createGlobalMocks() {
     const mockReadProfilesFromDisk = vi.fn().mockReturnValue(Promise.resolve());
     const globalMocks = {
         mockLoadNamedProfile: vi.fn(),
@@ -283,6 +282,7 @@ async function createGlobalMocks() {
             "zowe.zowex.uninstall",
             "zowe.editHistory",
             "zowe.displayReleaseNotes",
+            "zowe.reportEnvironment",
             "zowe.promptCredentials",
             "zowe.profileManagement",
             "zowe.all.config.exportRedacted",
@@ -495,7 +495,7 @@ describe("Extension Unit Tests", () => {
     const allCommands: Array<{ cmd: string; fun: () => void; toMock: () => void }> = [];
     let globalMocks;
     beforeAll(async () => {
-        globalMocks = await createGlobalMocks();
+        globalMocks = createGlobalMocks();
         vi.spyOn(fs, "readFileSync").mockReturnValue(Buffer.from(JSON.stringify({ overrides: { credentialManager: "@zowe/cli" } }), "utf-8"));
         globalMocks.mockReadFileSync.mockReturnValueOnce('{ "overrides": { "CredentialManager": "Managed by ANO" }}');
         globalMocks.mockExistsSync.mockReturnValueOnce(false);
