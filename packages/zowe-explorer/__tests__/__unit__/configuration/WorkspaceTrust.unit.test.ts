@@ -407,3 +407,48 @@ describe("Profiles restricted instance (workspace trust)", () => {
         }
     });
 });
+
+describe("blocked feature access while trust is pending", () => {
+    it("restricted Profiles blocks data reads and credentialed ops with an attributable error", async () => {
+        const globalMocks = createGlobalMocks();
+        const { Profiles } = await import("../../../src/configuration/Profiles");
+        vi.spyOn(Profiles.prototype, "refresh").mockResolvedValue(undefined);
+        const restricted = await Profiles.createRestrictedInstance({} as any);
+
+        for (const call of [
+            () => restricted.getProfiles("endevor"),
+            () => restricted.getDefaultProfile("endevor"),
+            () => restricted.loadNamedProfile("lpar.zosmf"),
+        ]) {
+            expect(call).toThrow(/Zowe Explorer has not started/);
+        }
+        await expect(restricted.fetchAllProfiles()).rejects.toThrow(/have not been trusted/);
+        await expect(restricted.ssoLogin(undefined, "lpar.zosmf")).rejects.toThrow(/have not been trusted/);
+        // the user is notified once (not once per blocked call)
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+        expect(globalMocks.warningMessage.mock.calls[0][0]).toContain("Zowe Explorer has not started");
+    });
+
+    it("activation-path members keep working on the restricted cache", async () => {
+        createGlobalMocks();
+        const { Profiles } = await import("../../../src/configuration/Profiles");
+        vi.spyOn(Profiles.prototype, "refresh").mockResolvedValue(undefined);
+        const restricted = await Profiles.createRestrictedInstance({} as any);
+        expect(() => restricted.registerCustomProfilesType("endevor" as any)).not.toThrow();
+    });
+
+    it("re-notifies after the trust state changes", async () => {
+        const globalMocks = createGlobalMocks();
+        const { blockedFeatureError } = await import("../../../src/configuration/WorkspaceTrust");
+        await setWorkspaceTrustState("pending");
+        globalMocks.warningMessage.mockClear();
+        blockedFeatureError("featureA");
+        blockedFeatureError("featureB");
+        await Promise.resolve();
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+        await setWorkspaceTrustState("untrusted");
+        blockedFeatureError("featureC");
+        await Promise.resolve();
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
+    });
+});

@@ -31,6 +31,7 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
+import { blockedFeatureError } from "./WorkspaceTrust";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
@@ -104,6 +105,44 @@ export class Profiles extends ProfilesCache {
      */
     protected getProjectDirForRead(): string | false | undefined {
         return this.restrictedMode ? false : super.getProjectDirForRead();
+    }
+
+    /**
+     * Profile data reads and credentialed operations are unavailable while the workspace
+     * trust decision is pending: they throw a consistent, attributable error (and raise a
+     * one-time notification) so dependent extensions fail clearly instead of operating on
+     * partial data. Activation-path members (getProfileInfo, registerCustomProfilesType,
+     * event subscriptions, registration) intentionally remain functional.
+     */
+    private checkNotRestricted(member: string): void {
+        if (this.restrictedMode) {
+            throw blockedFeatureError(member);
+        }
+    }
+
+    public loadNamedProfile(name: string, type?: string, optional = false): imperative.IProfileLoaded {
+        this.checkNotRestricted("loadNamedProfile");
+        return super.loadNamedProfile(name, type, optional);
+    }
+
+    public getProfiles(type = "zosmf"): imperative.IProfileLoaded[] {
+        this.checkNotRestricted("getProfiles");
+        return super.getProfiles(type);
+    }
+
+    public getDefaultProfile(type = "zosmf"): imperative.IProfileLoaded {
+        this.checkNotRestricted("getDefaultProfile");
+        return super.getDefaultProfile(type);
+    }
+
+    public async fetchAllProfiles(): Promise<imperative.IProfileLoaded[]> {
+        this.checkNotRestricted("fetchAllProfiles");
+        return super.fetchAllProfiles();
+    }
+
+    public async fetchAllProfilesByType(type: string): Promise<imperative.IProfileLoaded[]> {
+        this.checkNotRestricted("fetchAllProfilesByType");
+        return super.fetchAllProfilesByType(type);
     }
 
     public static getInstance(): Profiles {
@@ -1019,6 +1058,7 @@ export class Profiles extends ProfilesCache {
     }
 
     public async ssoLogin(node?: Types.IZoweNodeType, label?: string): Promise<boolean> {
+        this.checkNotRestricted("ssoLogin");
         ZoweLogger.trace("Profiles.ssoLogin called.");
         let loginTokenType: string;
         let serviceProfile: imperative.IProfileLoaded;
@@ -1278,6 +1318,7 @@ export class Profiles extends ProfilesCache {
     }
 
     public async ssoLogout(node?: Types.IZoweNodeType, label?: string): Promise<boolean> {
+        this.checkNotRestricted("ssoLogout");
         ZoweLogger.trace("Profiles.ssoLogout called.");
         const serviceProfile = node ? node.getProfile() : this.loadNamedProfile(label.trim());
         try {

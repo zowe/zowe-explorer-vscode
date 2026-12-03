@@ -48,6 +48,14 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      * @param errorDetails Details of the error (to be parsed for config name and path)
      */
     public static showZoweConfigError(errorDetails: string): void {
+        if (!WorkspaceTrustFlag.isTrusted) {
+            // While the trust decision is pending, config reads happen before the profile
+            // subsystem is fully initialized (e.g. an extender's initForZowe runs first), so
+            // errors here may be transient. Log instead of toasting; full activation re-reads
+            // the config after trust is granted and raises this error again if it is real.
+            ZoweLogger.warn(`Zowe config error while workspace trust is pending: ${errorDetails}`);
+            return;
+        }
         Gui.errorMessage(vscode.l10n.t('Error encountered when loading your Zowe config. Click "Show Config" for more details.'), {
             items: ["Show Config"],
         }).then((selection) => {

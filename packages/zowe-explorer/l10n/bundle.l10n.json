@@ -24,6 +24,8 @@
       "Directory path"
     ]
   },
+  "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.",
+  "Enable Zowe Explorer": "Enable Zowe Explorer",
   "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
   "(default)": "(default)",
   "(unknown)": "(unknown)",
@@ -2653,8 +2655,8 @@
   },
   "Zowe Console Command": "Zowe Console Command",
   "Zowe Explorer": "Zowe Explorer",
-  "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Folder Trust' command./API member name": {
-    "message": "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Folder Trust' command.",
+  "Zowe Explorer API member '{0}'/API member name": {
+    "message": "Zowe Explorer API member '{0}'",
     "comment": [
       "API member name"
     ]
@@ -2800,6 +2802,12 @@
     "message": "{0} is read-only.",
     "comment": [
       "Data set, member or USS path"
+    ]
+  },
+  "{0} is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'./Name of the unavailable feature or API member": {
+    "message": "{0} is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
+    "comment": [
+      "Name of the unavailable feature or API member"
     ]
   },
   "{0} location/Node type": {

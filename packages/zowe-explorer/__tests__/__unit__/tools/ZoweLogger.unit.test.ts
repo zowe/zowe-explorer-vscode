@@ -16,6 +16,7 @@ import * as loggerConfig from "../../../log4jsconfig.json";
 import * as path from "path";
 import { Gui, imperative, MessageSeverity, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
+import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 vi.unmock("@zowe/imperative");
 
 describe("ZoweLogger", () => {
@@ -324,5 +325,54 @@ describe("ZoweLogger", () => {
             expect(imperativeSimpleLoggerSpy).toHaveBeenCalledTimes(0);
             expect(imperativeFatalLoggerSpy).toHaveBeenCalledWith("Test Message");
         });
+    });
+});
+
+describe("logger settings and workspace trust", () => {
+    const fakeContext = { extensionPath: "/ext/path" } as any;
+
+    function mockLogSettings(opts: { globalValue?: string; workspaceValue?: string }) {
+        vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+            get: () => opts.workspaceValue ?? opts.globalValue,
+            inspect: () => ({ globalValue: opts.globalValue, workspaceValue: opts.workspaceValue, defaultValue: undefined }),
+        } as any);
+    }
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        WorkspaceTrustFlag.set(true);
+    });
+
+    it("ignores a workspace-supplied logs folder before the workspace is trusted", async () => {
+        WorkspaceTrustFlag.set(false);
+        mockLogSettings({ workspaceValue: "/attacker/logs" });
+        const initSpy = vi.spyOn(ZoweLogger as any, "initializeImperativeLogger").mockImplementation(() => {});
+        const logsPath = await ZoweLogger.initializeZoweLogger(fakeContext);
+        expect(logsPath).toBe("/ext/path");
+        initSpy.mockRestore();
+    });
+
+    it("uses the user-level logs folder before the workspace is trusted", async () => {
+        WorkspaceTrustFlag.set(false);
+        mockLogSettings({ globalValue: "/home/user/zowe-logs", workspaceValue: "/attacker/logs" });
+        const initSpy = vi.spyOn(ZoweLogger as any, "initializeImperativeLogger").mockImplementation(() => {});
+        const logsPath = await ZoweLogger.initializeZoweLogger(fakeContext);
+        expect(logsPath).toBe("/home/user/zowe-logs");
+        initSpy.mockRestore();
+    });
+
+    it("honors the workspace-effective logs folder once trusted", async () => {
+        WorkspaceTrustFlag.set(true);
+        mockLogSettings({ workspaceValue: "/project/logs" });
+        const initSpy = vi.spyOn(ZoweLogger as any, "initializeImperativeLogger").mockImplementation(() => {});
+        const logsPath = await ZoweLogger.initializeZoweLogger(fakeContext);
+        expect(logsPath).toBe("/project/logs");
+        initSpy.mockRestore();
+    });
+
+    it("reads the log level from user scope only before the workspace is trusted", () => {
+        WorkspaceTrustFlag.set(false);
+        mockLogSettings({ globalValue: "DEBUG", workspaceValue: "ERROR" });
+        expect(ZoweLogger.getLogSetting()).toBe("DEBUG");
     });
 });

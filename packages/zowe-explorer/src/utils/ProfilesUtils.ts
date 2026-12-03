@@ -972,7 +972,14 @@ export class ProfilesUtils {
     }
 
     public static async resolveTypePromise(extenderType: string, profCache: ProfilesCache): Promise<void> {
-        for (const profile of profCache?.getProfiles(extenderType) ?? []) {
+        let profiles: IProfileLoaded[] = [];
+        try {
+            profiles = profCache?.getProfiles(extenderType) ?? [];
+        } catch (err) {
+            // Profile reads are blocked while the workspace trust decision is pending
+            ZoweLogger.debug(`resolveTypePromise: profiles unavailable for ${extenderType}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        for (const profile of profiles) {
             if (ProfilesUtils.extenderProfileReady.has(profile.name)) {
                 ProfilesUtils.extenderProfileReady.get(profile.name).resolve();
             }

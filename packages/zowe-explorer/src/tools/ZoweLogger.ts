@@ -103,7 +103,11 @@ export class ZoweLogger {
     }
 
     public static getLogSetting(): string {
-        this.zeLogLevel = vscode.workspace.getConfiguration("zowe").get("logger");
+        // Until the workspace is trusted, only the user-level log level is honored, so that
+        // workspace settings cannot suppress the pre-trust diagnostic trail.
+        this.zeLogLevel = WorkspaceTrustFlag.isTrusted
+            ? vscode.workspace.getConfiguration("zowe").get("logger")
+            : vscode.workspace.getConfiguration("zowe").inspect<string>("logger")?.globalValue;
         return this.zeLogLevel ?? this.defaultLogLevel;
     }
 
