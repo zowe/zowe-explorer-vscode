@@ -25,9 +25,26 @@ export class ZoweLogger {
 
     private static impLogger: imperative.Logger;
 
+    /**
+     * Reads a setting from user scope only (ignores workspace/folder values). Implemented
+     * locally because importing SettingsConfig here would create a circular dependency
+     * (SettingsConfig -> ZoweLocalStorage -> ZoweLogger).
+     */
+    private static userScopedSetting<T>(section: string, key: string): T | undefined {
+        const info = vscode.workspace.getConfiguration(section).inspect<T>(key);
+        return info?.globalValue ?? info?.defaultValue;
+    }
+
     public static async initializeZoweLogger(context: vscode.ExtensionContext): Promise<string> {
         try {
-            const logsPath: string = ZoweVsCodeExtension.customLoggingPath ?? context.extensionPath;
+            // Until the workspace is trusted, only user-level settings may decide where logs
+            // are written; activateFully re-initializes the logger with workspace-effective
+            // values once trust is granted.
+            const customPath =
+                ZoweVsCodeExtension.isWorkspaceTrusted === true
+                    ? ZoweVsCodeExtension.customLoggingPath
+                    : ZoweLogger.userScopedSetting<string>("zowe", "files.logsFolder.path") || undefined;
+            const logsPath: string = customPath ?? context.extensionPath;
             this.initializeImperativeLogger(logsPath);
             return logsPath;
         } catch (err) {
@@ -91,7 +108,10 @@ export class ZoweLogger {
     }
 
     public static getLogSetting(): string {
-        this.zeLogLevel = vscode.workspace.getConfiguration("zowe").get("logger");
+        this.zeLogLevel =
+            ZoweVsCodeExtension.isWorkspaceTrusted === true
+                ? vscode.workspace.getConfiguration("zowe").get("logger")
+                : ZoweLogger.userScopedSetting<string>("zowe", "logger");
         return this.zeLogLevel ?? this.defaultLogLevel;
     }
 

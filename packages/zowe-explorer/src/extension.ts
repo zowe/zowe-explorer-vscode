@@ -97,6 +97,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
  * trust notification / tree banner when the user grants trust.
  */
 async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
+    // The logger starts with user-scope settings only (it initializes before the trust
+    // decision); re-initialize it here so a trusted workspace's custom log path and level
+    // take effect for the full session.
+    await ZoweLogger.initializeZoweLogger(context);
     context.subscriptions.push(
         vscode.workspace.onDidChangeWorkspaceFolders(async (_event: vscode.WorkspaceFoldersChangeEvent) => {
             const newUntrustedDirs = getUntrustedDirs();
