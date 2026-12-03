@@ -480,3 +480,47 @@ describe("blocked feature access while trust is pending", () => {
         expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
     });
 });
+
+describe("promptForUntrustedConfigDir (SDK trust callback)", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("persists the directory when the user trusts it", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockClear();
+        globalMocks.trustedConfigAdd.mockClear();
+        globalMocks.warningMessage.mockResolvedValue("Trust");
+        const { promptForUntrustedConfigDir } = await import("../../../src/configuration/WorkspaceTrust");
+
+        await expect(promptForUntrustedConfigDir("/outside/team-config")).resolves.toBe(true);
+        expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/outside/team-config");
+        expect(globalMocks.warningMessage.mock.calls[0][1].vsCodeOpts.modal).toBe(true);
+    });
+
+    it("declines are remembered for the session without re-prompting", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockClear();
+        globalMocks.trustedConfigAdd.mockClear();
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        const { promptForUntrustedConfigDir } = await import("../../../src/configuration/WorkspaceTrust");
+
+        await expect(promptForUntrustedConfigDir("/declined/dir")).resolves.toBe(false);
+        const promptCount = globalMocks.warningMessage.mock.calls.length;
+        await expect(promptForUntrustedConfigDir("/declined/dir")).resolves.toBe(false);
+        expect(globalMocks.warningMessage.mock.calls.length).toBe(promptCount);
+        expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+    });
+
+    it("deduplicates concurrent prompts for the same directory", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockClear();
+        globalMocks.warningMessage.mockResolvedValue("Trust");
+        const { promptForUntrustedConfigDir } = await import("../../../src/configuration/WorkspaceTrust");
+
+        const [first, second] = await Promise.all([promptForUntrustedConfigDir("/concurrent/dir"), promptForUntrustedConfigDir("/concurrent/dir")]);
+        expect(first).toBe(true);
+        expect(second).toBe(true);
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+    });
+});

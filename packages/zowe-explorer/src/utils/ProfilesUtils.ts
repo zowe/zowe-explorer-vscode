@@ -31,6 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { SettingsConfig } from "../configuration/SettingsConfig";
 import { ZoweLogger } from "../tools/ZoweLogger";
+import { promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
 import { AuthUtils } from "./AuthUtils";
 import { ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { Definitions } from "../configuration/Definitions";
@@ -394,9 +395,13 @@ export class ProfilesUtils {
             await profInfo.readProfilesFromDisk({
                 homeDir: FileManagement.getZoweDir(),
                 projectDir: FileManagement.getFullPath(rootPath),
+                trustPromptFn: promptForUntrustedConfigDir,
             });
         } else {
-            await profInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: undefined });
+            // projectDir: false (not undefined): with no workspace open there is no project
+            // to discover config for, and undefined would make Imperative search upward from
+            // the extension host's working directory.
+            await profInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: false });
         }
         ProfilesUtils.mProfileInfo = profInfo;
         if (profInfo.getTeamConfig().exists) {
@@ -911,7 +916,7 @@ export class ProfilesUtils {
                 successMsg.push(`Converted ${k} profile: ${v.join(", ")}`);
             }
             ZoweLogger.info(successMsg.join("\n"));
-            await profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: undefined });
+            await profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: false });
             const document = await vscode.workspace.openTextDocument(path.join(FileManagement.getZoweDir(), profileInfo.getTeamConfig().configName));
             if (document) {
                 await Gui.showTextDocument(document);

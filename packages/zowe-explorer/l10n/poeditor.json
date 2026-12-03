@@ -1,4 +1,5 @@
 {
+  "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Use this configuration?": "",
   "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "",
   "Enable Zowe Explorer": "",
   "Trust decisions are stored in Zowe's global settings.": "",

@@ -466,6 +466,48 @@ async function completeDeferredActivation(): Promise<void> {
     });
 }
 
+// Per-session decisions for ancestor config directories, deduplicating concurrent reads
+// (declines are remembered for the session; accepts persist via TrustedConfigManager).
+const ancestorDirDecisions = new Map<string, Promise<boolean>>();
+
+/**
+ * SDK trust callback: invoked by Imperative when its upward search for team configuration
+ * reaches a config file in a directory that is not on the trusted list. Prompts once per
+ * directory per session; trusting persists the directory, declining skips that config layer
+ * while the rest of the session keeps working with the trusted workspace configuration.
+ */
+export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
+    const dir = canonicalPath(dirPath);
+    let decision = ancestorDirDecisions.get(dir);
+    if (decision == null) {
+        decision = (async (): Promise<boolean> => {
+            const trustButton = vscode.l10n.t("Trust");
+            const choice = await Gui.warningMessage(
+                vscode.l10n.t({
+                    message:
+                        "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\n" +
+                        "Its files can define mainframe connections. Use this configuration?",
+                    args: [dir],
+                    comment: ["Directory path"],
+                }),
+                { items: [trustButton], vsCodeOpts: { modal: true } }
+            );
+            if (choice === trustButton) {
+                try {
+                    TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
+                } catch (err) {
+                    ZoweLogger.warn(`Unable to persist trust for ${dir}: ${err instanceof Error ? err.message : String(err)}`);
+                }
+                return true;
+            }
+            ZoweLogger.info(`Declined team configuration from untrusted directory: ${dir}`);
+            return false;
+        })();
+        ancestorDirDecisions.set(dir, decision);
+    }
+    return decision;
+}
+
 /** Offers the window reload needed to re-enable Zowe Explorer after a torn-down session. */
 export async function promptReload(): Promise<void> {
     const reloadButton = vscode.l10n.t("Reload Window");

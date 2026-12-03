@@ -31,6 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
+import { promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -209,7 +210,12 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         let profileInfo: imperative.ProfileInfo;
         try {
             profileInfo = await ProfilesUtils.setupProfileInfo();
-            await profileInfo.readProfilesFromDisk({ homeDir: zoweDir, projectDir });
+            await profileInfo.readProfilesFromDisk({
+                homeDir: zoweDir,
+                projectDir,
+                // No prompting while restricted: project discovery is disabled then anyway
+                trustPromptFn: WorkspaceTrustFlag.isTrusted ? promptForUntrustedConfigDir : undefined,
+            });
         } catch (error) {
             ZoweLogger.warn(error);
             ZoweExplorerExtender.showZoweConfigError(error.message);

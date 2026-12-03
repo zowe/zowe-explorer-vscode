@@ -162,6 +162,15 @@ export class ProfilesCache {
      * Subclasses can return `false` to disable project config discovery entirely
      * (`undefined` makes Imperative search upward from the process working directory).
      */
+    /**
+     * Callback passed to Imperative's trusted-config check: asks the user whether a team
+     * configuration found in an untrusted directory (e.g. an ancestor of the project
+     * directory) may be used. Defaults to undefined (untrusted directories are skipped).
+     */
+    protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
+        return undefined;
+    }
+
     protected getProjectDirForRead(): string | false | undefined {
         return this.cwd;
     }
@@ -182,7 +191,11 @@ export class ProfilesCache {
                 credMgrOverride: defaultCredentialManager,
             });
         }
-        await this.profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: this.getProjectDirForRead() });
+        await this.profileInfo.readProfilesFromDisk({
+            homeDir: FileManagement.getZoweDir(),
+            projectDir: this.getProjectDirForRead(),
+            trustPromptFn: this.getTrustPromptFn(),
+        });
         this.checkForEnvVarAndUpdate();
         return this.profileInfo;
     }

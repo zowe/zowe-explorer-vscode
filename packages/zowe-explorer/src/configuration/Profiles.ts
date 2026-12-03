@@ -31,7 +31,7 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
-import { blockedFeatureError } from "./WorkspaceTrust";
+import { blockedFeatureError, promptForUntrustedConfigDir } from "./WorkspaceTrust";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
@@ -105,6 +105,12 @@ export class Profiles extends ProfilesCache {
      */
     protected getProjectDirForRead(): string | false | undefined {
         return this.restrictedMode ? false : super.getProjectDirForRead();
+    }
+
+    /** Asks the user about team config found in untrusted directories (e.g. ancestors of the
+     * project directory); no prompting while restricted, where project discovery is off. */
+    protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
+        return this.restrictedMode ? undefined : promptForUntrustedConfigDir;
     }
 
     /**
