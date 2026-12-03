@@ -2,6 +2,8 @@
   "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Use this configuration?": "",
   "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "",
   "Enable Zowe Explorer": "",
+  "Keep Trusting": "",
+  "Revoke Trust": "",
   "Trust decisions are stored in Zowe's global settings.": "",
   "All workspace folders are trusted Zowe project directories.": "",
   "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link.": "",
@@ -22,6 +24,7 @@
     "Zowe Resources": ""
   },
   "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.": "",
+  "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload.": "",
   "Zowe Explorer failed to start after trust was granted: {0}": "",
   "zowe.zosconsole": {
     "z/OS Console": ""

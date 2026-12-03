@@ -286,15 +286,19 @@ describe("WorkspaceTrust Unit Tests", () => {
     });
 
     describe("reviewWorkspaceTrust", () => {
-        it("shows an informational message when all workspace folders are already trusted", async () => {
+        it("offers trust management when all workspace folders are already trusted", async () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
             await setWorkspaceTrustState("trusted");
+            globalMocks.warningMessage.mockResolvedValue(undefined); // Esc = Keep Trusting
 
             await reviewWorkspaceTrust();
 
-            expect(globalMocks.infoMessage).toHaveBeenCalled();
-            expect(globalMocks.warningMessage).not.toHaveBeenCalled();
+            expect(globalMocks.warningMessage).toHaveBeenCalledWith(
+                expect.stringContaining("/trusted/project"),
+                expect.objectContaining({ vsCodeOpts: expect.objectContaining({ modal: true }) })
+            );
+            expect(getWorkspaceTrustState()).toBe("trusted");
         });
 
         it("completes deferred activation when the last untrusted folder was removed while restricted", async () => {
@@ -522,5 +526,69 @@ describe("promptForUntrustedConfigDir (SDK trust callback)", () => {
         expect(first).toBe(true);
         expect(second).toBe(true);
         expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("reviewWorkspaceTrust full re-review", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("re-prompts previously declined ancestor config dirs after a review", async () => {
+        const globalMocks = createGlobalMocks();
+        const { promptForUntrustedConfigDir, resetAncestorDecisions } = await import("../../../src/configuration/WorkspaceTrust");
+        globalMocks.warningMessage.mockClear();
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        await promptForUntrustedConfigDir("/review/ancestor");
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+        // without a reset the decline is cached...
+        await promptForUntrustedConfigDir("/review/ancestor");
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
+        // ...a review clears it, so the user is asked again
+        resetAncestorDecisions();
+        await promptForUntrustedConfigDir("/review/ancestor");
+        expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeping trust refreshes configuration without disabling Zowe Explorer", async () => {
+        const globalMocks = createGlobalMocks();
+        const { reviewWorkspaceTrust, setWorkspaceTrustState, getWorkspaceTrustState } = await import("../../../src/configuration/WorkspaceTrust");
+        const { Constants } = await import("../../../src/configuration/Constants");
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
+        await setWorkspaceTrustState("trusted");
+        const refresh = vi.fn().mockResolvedValue(undefined);
+        const cacheBackup = Constants.PROFILES_CACHE;
+        Object.defineProperty(Constants, "PROFILES_CACHE", { value: { refresh }, configurable: true, writable: true });
+        // Esc / "Keep Trusting" is the close affordance
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+
+        try {
+            await reviewWorkspaceTrust();
+            expect(refresh).toHaveBeenCalledTimes(1);
+            expect(getWorkspaceTrustState()).toBe("trusted");
+        } finally {
+            Object.defineProperty(Constants, "PROFILES_CACHE", { value: cacheBackup, configurable: true, writable: true });
+        }
+    });
+
+    it("revoking trust removes persisted decisions and disables the session", async () => {
+        const globalMocks = createGlobalMocks();
+        const { reviewWorkspaceTrust, setWorkspaceTrustState, getWorkspaceTrustState } = await import("../../../src/configuration/WorkspaceTrust");
+        const removeSpy = vi.spyOn(TrustedConfigManager, "remove").mockImplementation(() => {});
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/trusted/team.code-workspace" });
+        globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"] = ["/trusted/team.code-workspace"];
+        globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
+        await setWorkspaceTrustState("trusted");
+        globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
+            Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
+        );
+
+        await reviewWorkspaceTrust();
+
+        expect(removeSpy).toHaveBeenCalledWith("/home/user/.zowe", "/trusted/project");
+        expect(globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([]);
+        expect(getWorkspaceTrustState()).toBe("untrusted");
     });
 });

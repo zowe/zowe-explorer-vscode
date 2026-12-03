@@ -32,6 +32,8 @@
   },
   "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.",
   "Enable Zowe Explorer": "Enable Zowe Explorer",
+  "Keep Trusting": "Keep Trusting",
+  "Revoke Trust": "Revoke Trust",
   "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
   "(default)": "(default)",
   "(unknown)": "(unknown)",
@@ -2668,6 +2670,12 @@
     ]
   },
   "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.": "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.",
+  "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload./List of trusted folders and workspace files": {
+    "message": "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload.",
+    "comment": [
+      "List of trusted folders and workspace files"
+    ]
+  },
   "Zowe Explorer failed to start after trust was granted: {0}/Error message": {
     "message": "Zowe Explorer failed to start after trust was granted: {0}",
     "comment": [

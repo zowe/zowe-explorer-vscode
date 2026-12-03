@@ -14,6 +14,7 @@ import { FileManagement, Gui } from "@zowe/zowe-explorer-api";
 import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
+import { Constants } from "./Constants";
 
 /**
  * Trust is tri-state: "pending" means the user has not yet answered the trust notification.
@@ -380,6 +381,9 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
 
 /** Handler for the zowe.reviewWorkspaceTrust command (tree banner link and command palette). */
 export async function reviewWorkspaceTrust(): Promise<void> {
+    // A review re-opens every trust decision: ancestor-config directories declined earlier
+    // in this session are re-prompted on the next configuration read.
+    resetAncestorDecisions();
     const untrustedDirs = getUntrustedTrustSubjects();
     if (untrustedDirs.length === 0) {
         if (currentTrustState !== "trusted") {
@@ -392,7 +396,7 @@ export async function reviewWorkspaceTrust(): Promise<void> {
             await promptReload();
             return;
         }
-        Gui.infoMessage(vscode.l10n.t("All workspace folders are trusted Zowe project directories."));
+        await reviewTrustedSubjects();
         return;
     }
     const result = await raiseTrustPrompt(untrustedDirs);
@@ -506,6 +510,74 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
         ancestorDirDecisions.set(dir, decision);
     }
     return decision;
+}
+
+/**
+ * Trust management for a fully trusted workspace: offers to keep or revoke the current
+ * decisions, then re-reads configuration so that team config in untrusted ancestor
+ * directories is prompted for again. A declined ancestor only skips that configuration
+ * layer; it never disables Zowe Explorer while the workspace subjects remain trusted.
+ */
+async function reviewTrustedSubjects(): Promise<void> {
+    const subjects = getAllTrustSubjects();
+    const keepButton: vscode.MessageItem = { title: vscode.l10n.t("Keep Trusting"), isCloseAffordance: true };
+    const revokeButton: vscode.MessageItem = { title: vscode.l10n.t("Revoke Trust") };
+    const choice =
+        subjects.length === 0
+            ? keepButton
+            : await Gui.warningMessage(
+                  vscode.l10n.t({
+                      message:
+                          "Zowe Explorer currently trusts:\n\n{0}\n\n" +
+                          "Revoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload.",
+                      args: [subjects.join("\n")],
+                      comment: ["List of trusted folders and workspace files"],
+                  }),
+                  { items: [keepButton, revokeButton], vsCodeOpts: { modal: true } }
+              );
+    if (choice === revokeButton) {
+        const workspaceFilePath = currentWorkspaceFilePath();
+        for (const subject of subjects) {
+            if (subject === workspaceFilePath) {
+                const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
+                await trustStorage?.update(
+                    TRUSTED_WORKSPACE_FILES_KEY,
+                    trustedFiles.filter((file) => file !== subject)
+                );
+            } else {
+                try {
+                    TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
+                } catch (err) {
+                    ZoweLogger.warn(`Unable to remove trusted directory ${subject}: ${err instanceof Error ? err.message : String(err)}`);
+                }
+            }
+        }
+        await applyTrustDecision(false, subjects);
+        return;
+    }
+    // Kept: re-read configuration so untrusted ancestor config directories prompt again.
+    try {
+        await Constants.PROFILES_CACHE?.refresh();
+    } catch (err) {
+        ZoweLogger.warn(`Trust review refresh failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+}
+
+/** Clears per-session ancestor-config decisions so a trust review can re-prompt them. */
+export function resetAncestorDecisions(): void {
+    ancestorDirDecisions.clear();
+}
+
+/** Every current trust subject regardless of trust state: local folders plus the workspace file. */
+function getAllTrustSubjects(): string[] {
+    const candidates = (vscode.workspace.workspaceFolders ?? [])
+        .filter((folder) => folder.uri.scheme === "file")
+        .map((folder) => canonicalPath(folder.uri.fsPath));
+    const filePath = currentWorkspaceFilePath();
+    if (filePath != null) {
+        candidates.push(filePath);
+    }
+    return [...new Set(candidates)];
 }
 
 /** Offers the window reload needed to re-enable Zowe Explorer after a torn-down session. */
