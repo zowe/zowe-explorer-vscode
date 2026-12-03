@@ -91,6 +91,75 @@ describe("stat", () => {
         });
         lookupMock.mockRestore();
     });
+
+    describe("when the entry is not in the tree yet", () => {
+        // A spool URI that an extension opens before the user expands the job in the Jobs tree (#4610)
+        const profile = { ...createIProfile(), name: "lpar4610" };
+        const spoolUri = Uri.from({ scheme: ZoweScheme.Jobs, path: "/lpar4610/JOB1234/TESTJOB.JOB1234.STEP.STDOUT.101" });
+        // Not-found cases must fail the same way before and after the fix, so a synchronous throw counts as a rejection
+        const statAsync = (uri: Uri): Promise<vscode.FileStat> => Promise.resolve().then(() => JobFSProvider.instance.stat(uri));
+        let jesApi: { getJobsByParameters: ReturnType<typeof vi.fn>; getSpoolFiles: ReturnType<typeof vi.fn> };
+        let getInfoFromUriMock: ReturnType<typeof vi.spyOn>;
+
+        beforeEach(() => {
+            vi.restoreAllMocks();
+            jesApi = {
+                getJobsByParameters: vi.fn().mockResolvedValue([createIJobObject()]),
+                getSpoolFiles: vi.fn().mockResolvedValue([createIJobFile()]),
+            };
+            getInfoFromUriMock = vi.spyOn(JobFSProvider.instance as any, "_getInfoFromUri").mockReturnValue({
+                profile,
+                path: "/JOB1234/TESTJOB.JOB1234.STEP.STDOUT.101",
+            });
+            vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
+                getJesApi: vi.fn().mockReturnValue(jesApi),
+                registeredJesApiTypes: vi.fn().mockReturnValue(["zosmf"]),
+            } as any);
+            vi.spyOn(AuthUtils, "ensureAuthNotCancelled").mockResolvedValue(undefined);
+            vi.spyOn(AuthHandler, "waitForUnlock").mockResolvedValue(undefined);
+        });
+
+        afterEach(() => {
+            (JobFSProvider.instance as any).root.entries.delete(profile.name);
+            vi.restoreAllMocks();
+        });
+
+        it("creates the job and spool entries from the URI and returns the spool as read-only", async () => {
+            expect(await JobFSProvider.instance.stat(spoolUri)).toMatchObject({
+                name: "TESTJOB.JOB1234.STEP.STDOUT.101",
+                type: FileType.File,
+                permissions: FilePermission.Readonly,
+            });
+            expect(jesApi.getJobsByParameters).toHaveBeenCalledWith({ jobid: "JOB1234" });
+            expect(jesApi.getSpoolFiles).toHaveBeenCalledWith("TESTJOB", "JOB1234");
+        });
+
+        it("finds the new entries in the tree on the next call without asking the host again", async () => {
+            await JobFSProvider.instance.stat(spoolUri);
+            await JobFSProvider.instance.stat(spoolUri);
+            expect(jesApi.getJobsByParameters).toHaveBeenCalledTimes(1);
+            expect(jesApi.getSpoolFiles).toHaveBeenCalledTimes(1);
+        });
+
+        it("rejects with FileNotFound when the job is not on the host", async () => {
+            jesApi.getJobsByParameters.mockResolvedValue([]);
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when the job has no spool file with that name", async () => {
+            const otherSpoolUri = spoolUri.with({ path: "/lpar4610/JOB1234/TESTJOB.JOB1234.STEP.SYSOUT.999" });
+            getInfoFromUriMock.mockReturnValue({ profile, path: "/JOB1234/TESTJOB.JOB1234.STEP.SYSOUT.999" });
+            await expect(statAsync(otherSpoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+        });
+
+        it("rejects with FileNotFound for a job folder URI without asking the host", async () => {
+            const jobUri = spoolUri.with({ path: "/lpar4610/JOB1234" });
+            getInfoFromUriMock.mockReturnValue({ profile, path: "/JOB1234" });
+            await expect(statAsync(jobUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getJobsByParameters).not.toHaveBeenCalled();
+        });
+    });
 });
 
 describe("refreshSpool", () => {

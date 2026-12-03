@@ -18,6 +18,7 @@ import {
     EntryMetadata,
     FilterEntry,
     Gui,
+    IFileSystemEntry,
     IZoweJobTreeNode,
     JobEntry,
     JobFilter,
@@ -88,11 +89,21 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
 
     /**
      * Returns file statistics about a given URI.
-     * @param uri A URI that must exist as an entry in the provider
+     * If the URI is not in the provider yet (for example, a spool file opened before its job was expanded
+     * in the Jobs tree), the job and spool entries are created from the URI first, as `readFile` does.
+     * @param uri A URI for a profile, job or spool file
      * @returns A structure containing file type, time, size and other metrics
      */
     public stat(uri: vscode.Uri): vscode.FileStat | Thenable<vscode.FileStat> {
-        const entry = this.lookup(uri, false);
+        const entry = this.lookup(uri, true);
+        if (entry == null) {
+            return this._createEntriesFromUri(uri).then(() => this._statForEntry(this.lookup(uri, false)));
+        }
+
+        return this._statForEntry(entry);
+    }
+
+    private _statForEntry(entry: IFileSystemEntry): vscode.FileStat {
         if (FsJobsUtils.isSpoolEntry(entry)) {
             return { ...entry, permissions: vscode.FilePermission.Readonly };
         }
