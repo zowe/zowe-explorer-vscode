@@ -10,6 +10,7 @@
  */
 
 import * as vscode from "vscode";
+import { blockedFeatureError } from "../configuration/WorkspaceTrust";
 
 /**
  * Stand-in returned by the API register while the workspace is not trusted.
@@ -25,15 +26,7 @@ export const ZoweDisabledApiProxy: unknown = new Proxy({} as Record<string | sym
             return undefined;
         }
         return (..._args: unknown[]): never => {
-            throw new Error(
-                vscode.l10n.t({
-                    message:
-                        "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. " +
-                        "Grant trust using the 'Zowe Explorer: Review Folder Trust' command.",
-                    args: [String(name)],
-                    comment: ["API member name"],
-                })
-            );
+            throw blockedFeatureError(vscode.l10n.t("Zowe Explorer API member '{0}'", String(name)));
         };
     },
 });

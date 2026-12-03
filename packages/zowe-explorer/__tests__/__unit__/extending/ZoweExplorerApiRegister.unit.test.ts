@@ -137,7 +137,7 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             const defaultProfile = globalMocks.profiles.getDefaultProfile();
             withTrustState(false, () => {
                 const api = globalMocks.registry.getUssApi(defaultProfile);
-                expect(() => api.getContents("/u/user/file", {} as zosfiles.IDownloadSingleOptions)).toThrow(/workspace has not been trusted/);
+                expect(() => api.getContents("/u/user/file", {} as zosfiles.IDownloadSingleOptions)).toThrow(/have not been trusted/);
             });
         });
 
@@ -147,7 +147,7 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             withTrustState(undefined, () => {
                 for (const getter of ["getUssApi", "getMvsApi", "getJesApi", "getCommandApi", "getCommonApi"] as const) {
                     const api = globalMocks.registry[getter](defaultProfile);
-                    expect(() => api.getSession()).toThrow(/workspace has not been trusted/);
+                    expect(() => api.getSession()).toThrow(/have not been trusted/);
                 }
             });
         });

@@ -51,6 +51,44 @@ export function getWorkspaceTrustState(): WorkspaceTrustState | undefined {
     return currentTrustState;
 }
 
+let notifiedBlockedAccess = false;
+
+/**
+ * Builds the error thrown by every Zowe Explorer surface that is unavailable while the
+ * workspace trust decision is pending, and raises a once-per-decision notification so the
+ * user learns why dependent extensions are failing even if those extensions swallow the
+ * error. Gives extenders one consistent, attributable failure mode.
+ */
+export function blockedFeatureError(member: string): Error {
+    void notifyZoweNotStarted();
+    return new Error(
+        vscode.l10n.t({
+            message:
+                "{0} is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. " +
+                "Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
+            args: [member],
+            comment: ["Name of the unavailable feature or API member"],
+        })
+    );
+}
+
+async function notifyZoweNotStarted(): Promise<void> {
+    if (notifiedBlockedAccess || currentTrustState === "trusted") {
+        return;
+    }
+    notifiedBlockedAccess = true;
+    const enableButton: vscode.MessageItem = { title: vscode.l10n.t("Enable Zowe Explorer") };
+    const choice = await Gui.warningMessage(
+        vscode.l10n.t(
+            "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted."
+        ),
+        { items: [enableButton] }
+    );
+    if (choice === enableButton) {
+        await reviewWorkspaceTrust();
+    }
+}
+
 /**
  * Call when a previously trusted session had to be torn down (e.g. an untrusted folder was
  * added and the user declined trust). Granting trust afterwards requires a window reload,
@@ -61,6 +99,9 @@ export function markReloadRequired(): void {
 }
 
 export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
+    if (state !== currentTrustState) {
+        notifiedBlockedAccess = false;
+    }
     currentTrustState = state;
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
     // "pending" counts as untrusted for the boolean context that gates commands, panel views and extender APIs.
