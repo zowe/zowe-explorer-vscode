@@ -10,7 +10,9 @@
  */
 
 import type { EditorRuntime } from "./types";
-import { mapProfilePath } from "../utils/profilePaths";
+import { mapProfilePath, splitProfilePath } from "../utils/profilePaths";
+import { getEffectiveProfileKeys } from "../utils/profileConflicts";
+import { getAllQualifiedProfileKeys } from "../utils/profileRenames";
 import { selectFlattenedConfig, selectFlattenedDefaults } from "./selectors";
 import { createUtilityHelpers } from "./utilityHelpers";
 import {
@@ -206,6 +208,9 @@ export function createPropertyActions(state: EditorRuntime) {
 
     const handleUnlinkMergedProperty = (propertyKey: string | undefined, fullKey: string) => {
         if (!propertyKey) return;
+        const config = selectedTab === null ? undefined : configurations[selectedTab];
+        if (!config) return;
+        state.setNewProfileConfigPath(config.configPath);
         // Cancel any pending property deletion when user unlinks merged property
         setPendingPropertyDeletion(null);
         setNewProfileKey(propertyKey);
@@ -218,16 +223,29 @@ export function createPropertyActions(state: EditorRuntime) {
     const handleAddNewProfileKey = () => {
         if (!isValidPropertyKey(newProfileKey) || !newProfileKeyPath) return;
 
-        const configPath = configurations[selectedTab!]!.configPath;
+        const targetTab = configurations.findIndex((config) => config.configPath === state.newProfileConfigPath);
+        const config = configurations[targetTab];
+        if (!config) return;
+        const configPath = config.configPath;
+        const targetProfile = splitProfilePath(newProfileKeyPath)?.profileKey;
+        if (targetProfile) {
+            const profiles = getEffectiveProfileKeys(
+                getAllQualifiedProfileKeys(config.properties.profiles),
+                Object.values(pendingChanges[configPath] || {}).map((entry) => entry.profile),
+                renames[configPath] || {},
+                deletions[configPath]
+            );
+            if (!profiles.some((key) => key === targetProfile || key.startsWith(targetProfile + "."))) return;
+        }
         const path = [...newProfileKeyPath, newProfileKey.trim()];
         const fullKey = isSecure ? path.join(".").replace("secure", "properties") : path.join(".");
         const profileKey = extractProfileKeyFromPath(path);
 
         const propertyType = getPropertyTypeForAddProfile({
             propertyKey: newProfileKey.trim(),
-            selectedTab: selectedTab!,
+            selectedTab: targetTab,
             configurations,
-            selectedProfileKey,
+            selectedProfileKey: targetProfile ?? null,
             schemaValidations,
             pendingChanges,
             renames,
@@ -270,6 +288,7 @@ export function createPropertyActions(state: EditorRuntime) {
         setNewProfileKey("");
         setNewProfileValue("");
         setNewProfileKeyPath(null);
+        state.setNewProfileConfigPath(null);
         setNewProfileModalOpen(false);
         setIsSecure(false);
         setFocusValueInput(false);

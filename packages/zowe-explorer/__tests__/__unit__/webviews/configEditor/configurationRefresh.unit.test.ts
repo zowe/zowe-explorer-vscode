@@ -9,6 +9,7 @@
  *
  */
 
+import { it } from "vitest";
 import { createEditorStore } from "../../../../src/webviews/src/config-editor/store/editorStore";
 import { handleMessage } from "../../../../src/webviews/src/config-editor/handlers/messageHandlers";
 import { listenForConfigurationRefresh } from "../../../../src/webviews/src/config-editor/utils/extensionRequests";
@@ -16,6 +17,7 @@ import { createWebviewConfiguration } from "../../../__mocks__/mockCreators/conf
 
 describe("configuration refresh", () => {
     const config = createWebviewConfiguration();
+    const configurationDialogs = ["newProfileModalOpen", "wizardModalOpen", "renameProfileModalOpen", "newLayerModalOpen"] as const;
     let store: ReturnType<typeof createEditorStore>;
     let view: EventTarget;
     let document: EventTarget & { hidden: boolean };
@@ -79,6 +81,114 @@ describe("configuration refresh", () => {
     it("checks current draft state when a scheduled refresh runs", () => {
         view.dispatchEvent(new Event("focus"));
         store.getState().handleDefaultsChange("zosmf", "edited");
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+    });
+
+    it.each(configurationDialogs)("defers a focus refresh while %s and retries on close", (dialog) => {
+        store.setState({ [dialog]: true });
+        focus();
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+        expect(store.getState().configurationRefreshDeferred).toBe(true);
+
+        store.setState({ [dialog]: false });
+        vi.runAllTimers();
+
+        expect(store.getState().vscodeApi.postMessage).toHaveBeenCalledWith({ command: "GET_PROFILES", configurationRequestId: 1 });
+        expect(store.getState().configurationRefreshDeferred).toBe(false);
+    });
+
+    it.each(configurationDialogs)("discards an in-flight response during %s and fetches a new snapshot on close", (dialog) => {
+        store.setState({ selectedProfileKey: "real" });
+        focus();
+        store.setState({ [dialog]: true });
+        const before = store.getState();
+        const replacement = createWebviewConfiguration({ configPath: "/fixture/user.json" });
+
+        receive({ command: "CONFIGURATIONS", contents: [replacement], configurationRequestId: 1 });
+
+        expect(store.getState().configurations).toBe(before.configurations);
+        expect(store.getState()).toMatchObject({ selectedTab: 0, selectedProfileKey: "real", pendingConfigurationsRequestId: null });
+        store.setState({ [dialog]: false });
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBe(2);
+        refreshed("stale", 1);
+        expect(store.getState().configurations).toBe(before.configurations);
+        refreshed("latest", 2);
+        expect(store.getState().configurations[0].revision).toBe("latest");
+    });
+
+    it("defers unsolicited configuration snapshots as well as direct read requests", () => {
+        store.getState().setNewProfileModalOpen(true);
+        store.getState().requestConfigurations();
+        receive({ command: "CONFIGURATIONS", contents: [] });
+        expect(store.getState().configurations).toEqual([config]);
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+
+        store.getState().setNewProfileModalOpen(false);
+        vi.runAllTimers();
+        expect(store.getState().vscodeApi.postMessage).toHaveBeenCalledWith({ command: "GET_PROFILES", configurationRequestId: 1 });
+    });
+
+    it.each(["REFRESH", "RELOAD"])("defers %s without clearing a dialog or the existing draft", (command) => {
+        store.getState().handleDefaultsChange("zosmf", "edited");
+        store.getState().openAddProfileModalAtPath(["profiles", "real", "properties"], "port", "443");
+        const before = store.getState();
+
+        receive({ command });
+
+        expect(store.getState().configurations).toBe(before.configurations);
+        expect(store.getState().pendingDefaults).toBe(before.pendingDefaults);
+        expect(store.getState().newProfileModalOpen).toBe(true);
+        store.getState().setNewProfileModalOpen(false);
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+
+        store.getState().undo();
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBe(1);
+    });
+
+    it("retains the base revision after adding a property until the draft is undone", () => {
+        store.getState().setSelectedTab(0);
+        store.getState().openAddProfileModalAtPath(["profiles", "real", "properties"], "port", "443");
+        focus();
+        store.getState().handleAddNewProfileKey();
+        vi.runAllTimers();
+        receive({ command: "CONFIGURATIONS", contents: [{ ...config, revision: "external" }] });
+        expect(store.getState().configurations[0]).toBe(config);
+        expect(store.getState().configurationRefreshDeferred).toBe(true);
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+
+        store.getState().undo();
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBe(1);
+        refreshed();
+        expect(store.getState().configurations[0].revision).toBe("external");
+    });
+
+    it("waits for visibility and every target dialog to close before retrying", () => {
+        store.setState({ newProfileModalOpen: true, wizardModalOpen: true });
+        focus();
+        store.getState().setNewProfileModalOpen(false);
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+        document.hidden = true;
+        store.getState().setWizardModalOpen(false);
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBeNull();
+
+        document.hidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+        vi.runAllTimers();
+        expect(store.getState().pendingConfigurationsRequestId).toBe(1);
+    });
+
+    it("stops retrying deferred refreshes when disposed", () => {
+        store.getState().setNewProfileModalOpen(true);
+        focus();
+        stop();
+        store.getState().setNewProfileModalOpen(false);
         vi.runAllTimers();
         expect(store.getState().pendingConfigurationsRequestId).toBeNull();
     });

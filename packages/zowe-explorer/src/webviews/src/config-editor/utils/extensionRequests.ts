@@ -10,6 +10,7 @@
  */
 
 import type { EditorStore } from "../store/editorStore";
+import { selectHasConfigurationDialog } from "../store/selectors";
 
 /** Refresh on return to a visible, clean editor, regardless of which profile is selected. */
 export function listenForConfigurationRefresh(
@@ -22,6 +23,10 @@ export function listenForConfigurationRefresh(
         clearTimeout(timer);
         timer = setTimeout(() => {
             const state = store.getState();
+            if (selectHasConfigurationDialog(state)) {
+                state.setConfigurationRefreshDeferred(true);
+                return;
+            }
             // The constructor supplies the first snapshot. Drafts keep their original save revision.
             if (
                 document.hidden ||
@@ -39,9 +44,22 @@ export function listenForConfigurationRefresh(
         store.getState().vscodeApi.postMessage({ command: "GET_KEYBINDS" });
         schedule();
     };
+    const unsubscribe = store.subscribe((state) => {
+        if (
+            state.configurationRefreshDeferred &&
+            !selectHasConfigurationDialog(state) &&
+            !document.hidden &&
+            !state.isSaving &&
+            !state.hasPendingChanges() &&
+            state.pendingConfigurationsRequestId === null
+        ) {
+            schedule();
+        }
+    });
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", schedule);
     return () => {
+        unsubscribe();
         clearTimeout(timer);
         window.removeEventListener("focus", onFocus);
         document.removeEventListener("visibilitychange", schedule);

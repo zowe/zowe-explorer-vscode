@@ -42,11 +42,8 @@ describe("editorStore", () => {
 
     it.each(["custom.key", ".key", "key.", ".", "", "   "])("rejects invalid property key %j in Add Property", (key) => {
         const { store } = makeEditor();
+        store.getState().openAddProfileModalAtPath(["profiles", "base", "properties"], key, "value");
         store.setState({
-            newProfileModalOpen: true,
-            newProfileKey: key,
-            newProfileValue: "value",
-            newProfileKeyPath: ["profiles", "base", "properties"],
             isSecure: true,
         });
 
@@ -68,11 +65,8 @@ describe("editorStore", () => {
 
     it.each([false, true])("adds a valid custom property through Add Property (secure: %j)", (secure) => {
         const { store, team } = makeEditor();
+        store.getState().openAddProfileModalAtPath(["profiles", "base", "properties"], "custom-key_1", "example.com");
         store.setState({
-            newProfileModalOpen: true,
-            newProfileKey: "custom-key_1",
-            newProfileValue: "example.com",
-            newProfileKeyPath: ["profiles", "base", "properties"],
             isSecure: secure,
         });
 
@@ -82,6 +76,66 @@ describe("editorStore", () => {
             value: "example.com",
             secure,
         });
+        expect(store.getState().newProfileModalOpen).toBe(false);
+    });
+
+    it("stages a property against the file captured at dialog open after layers and selection change", () => {
+        const { store, team } = makeEditor();
+        store.getState().openAddProfileModalAtPath(["profiles", "base", "properties"], "port", "443");
+        store.setState({
+            configurations: [{ ...team, configPath: "/mock/user.json" }, team],
+            selectedTab: 0,
+            selectedProfileKey: null,
+            schemaValidations: { [team.configPath]: { validDefaults: ["base"], propertySchema: { base: { port: { type: "number" } } } } },
+        });
+
+        store.getState().handleAddNewProfileKey();
+
+        expect(store.getState().pendingChanges).toEqual({
+            [team.configPath]: { "profiles.base.properties.port": { value: 443, path: ["port"], profile: "base", secure: false } },
+        });
+        expect(store.getState().newProfileModalOpen).toBe(false);
+    });
+
+    it.each(["missing layer", "missing profile", "deleted profile"])("keeps Add Property open with its input when targeting a %s", (target) => {
+        const { store, team } = makeEditor();
+        store.getState().openAddProfileModalAtPath(["profiles", "base", "properties"], "port", "443");
+        if (target === "missing layer") store.setState({ configurations: [], selectedTab: null });
+        if (target === "missing profile") store.setState({ configurations: [{ ...team, properties: { profiles: {} } }] });
+        if (target === "deleted profile") store.getState().confirmDeleteProfile("base");
+        const before = store.getState();
+
+        expect(() => store.getState().handleAddNewProfileKey()).not.toThrow();
+
+        expect(store.getState().pendingChanges).toBe(before.pendingChanges);
+        expect(store.getState().undoStack).toBe(before.undoStack);
+        expect(store.getState()).toMatchObject({ newProfileModalOpen: true, newProfileKey: "port", newProfileValue: "443" });
+    });
+
+    it.each(["renamed", "pending"])("allows adding a property to a %s profile", (kind) => {
+        const { store, team } = makeEditor();
+        if (kind === "renamed") store.getState().handleRenameProfile("base", "target");
+        else {
+            store.setState({ wizardProfileName: "target", wizardRootProfile: "root" });
+            store.getState().handleWizardCreateProfile();
+        }
+        store.getState().openAddProfileModalAtPath(["profiles", "target", "properties"], "custom", "value");
+
+        store.getState().handleAddNewProfileKey();
+
+        expect(store.getState().pendingChanges[team.configPath]["profiles.target.properties.custom"].value).toBe("value");
+        expect(store.getState().newProfileModalOpen).toBe(false);
+    });
+
+    it("pins the target file when overriding an inherited property", () => {
+        const { store, team } = makeEditor();
+        store.getState().handleUnlinkMergedProperty("host", "profiles.base.properties.host");
+        store.getState().setNewProfileValue("overridden");
+        store.setState({ configurations: [{ ...team, configPath: "/mock/user.json" }, team], selectedTab: 0 });
+
+        store.getState().handleAddNewProfileKey();
+
+        expect(store.getState().pendingChanges[team.configPath]["profiles.base.properties.host"].value).toBe("overridden");
         expect(store.getState().newProfileModalOpen).toBe(false);
     });
 

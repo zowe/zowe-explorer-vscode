@@ -21,6 +21,7 @@ import type {
 import { CONFIG_EDITOR_SETTINGS_KEY, createDefaultEditorSettings } from "../store/initialization";
 import type { EditorStore } from "../store/editorStore";
 import { doesSavedProfileExist } from "../utils/profileKeyListing";
+import { selectHasConfigurationDialog } from "../store/selectors";
 
 /** Minimal VS Code webview API used by message handlers (postMessage to extension host). */
 export interface ConfigEditorWebviewApi {
@@ -41,6 +42,12 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
     if (data.configurationRequestId !== undefined && data.configurationRequestId !== props.pendingConfigurationsRequestId) return;
     // A background refresh cannot complete a save or replace the snapshot used by its draft.
     if (props.isSaving) return;
+    if (selectHasConfigurationDialog(props)) {
+        // A read started before the dialog opened must not change its target underneath it.
+        props.setPendingConfigurationsRequestId(null);
+        props.setConfigurationRefreshDeferred(true);
+        return;
+    }
     props.setPendingConfigurationsRequestId(null);
     props.setHasLoadedConfigurations(true);
     const {
@@ -63,6 +70,7 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
     const { secureValuesAllowed, parseErrors, tutorialSeen } = data;
     const previousConfigurations = props.configurations;
     const hasPendingChanges = props.hasPendingChanges();
+    if (!hasPendingChanges) props.setConfigurationRefreshDeferred(false);
     const contents = hasPendingChanges
         ? [
               ...previousConfigurations,
@@ -427,6 +435,10 @@ export const handleLocalStorageSetSuccessMessage = (_data: { key?: string }, _st
 // Handle RELOAD message
 export const handleReloadMessage = (store: EditorStore) => {
     const props = store.getState();
+    if (selectHasConfigurationDialog(props)) {
+        props.setConfigurationRefreshDeferred(true);
+        return;
+    }
     const {
         setConfigurations,
         setSelectedTab,

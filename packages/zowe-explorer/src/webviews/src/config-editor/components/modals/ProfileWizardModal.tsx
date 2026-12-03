@@ -364,7 +364,14 @@ export function ProfileWizardModal() {
             <label className="wizard-label" id="add-property-label">
               {l10n.t("Add Property")} {wizardSelectedType ? `(${wizardSelectedType})` : ""}
             </label>
-            <div className="wizard-property-form">
+            <div
+              className="wizard-property-form"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.stopPropagation();
+                }
+              }}
+            >
               <div className="wizard-property-input-container">
                 <div style={{ position: "relative" }}>
                   <input

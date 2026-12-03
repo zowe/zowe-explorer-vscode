@@ -13,6 +13,7 @@ import type { EditorRuntime } from "./types";
 import { buildFormattedPendingChanges } from "../utils/renameUtils";
 import { getOriginalProfileKeyWithNested } from "../utils/profileUtils";
 import { createProfileUtils } from "./profileUtils";
+import { selectHasConfigurationDialog } from "./selectors";
 
 export function createConfigurationActions(state: EditorRuntime) {
     const {
@@ -58,6 +59,11 @@ export function createConfigurationActions(state: EditorRuntime) {
 
     const requestConfigurations = () => {
         if (isSaving) return;
+        if (selectHasConfigurationDialog(state)) {
+            state.setConfigurationRefreshDeferred(true);
+            return;
+        }
+        state.setConfigurationRefreshDeferred(false);
         const configurationRequestId = state.configurationsRequestSeq + 1;
         state.setConfigurationsRequestSeq(configurationRequestId);
         state.setPendingConfigurationsRequestId(configurationRequestId);
@@ -115,6 +121,10 @@ export function createConfigurationActions(state: EditorRuntime) {
 
     const handleRefresh = () => {
         if (isSaving) return;
+        if (selectHasConfigurationDialog(state)) {
+            state.setConfigurationRefreshDeferred(true);
+            return;
+        }
         const currentSelectedTab = selectedTab;
         const currentSelectedProfileKey = selectedProfileKey;
 
