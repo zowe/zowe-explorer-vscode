@@ -32,7 +32,9 @@ import {
     getUntrustedDirs,
     getWorkspaceTrustState,
     markReloadRequired,
+    registerRestrictedViews,
     reviewWorkspaceTrust,
+    setTrustRevokedHandler,
     setWorkspaceTrustState,
     showTrustNotification,
     REVIEW_TRUST_COMMAND,
@@ -59,6 +61,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     // working even after a trusted session is torn down (see onDidChangeWorkspaceFolders below).
     // VS Code disposes it with the extension host on shutdown.
     vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust());
+
+    // When trust is revoked while a full session is running, tear the session down and
+    // return the tree views to the restricted state (Trust Workspace button) instead of
+    // leaving half-dead trees on screen. Re-enabling afterwards requires a window reload.
+    setTrustRevokedHandler(async () => {
+        await teardownSession(context);
+        registerRestrictedViews(context);
+        markReloadRequired();
+    });
 
     const untrustedDirs = getUntrustedDirs();
     if (untrustedDirs.length > 0) {
@@ -97,18 +108,13 @@ async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExpl
             // in the restricted state until the user answers the toast or the tree banner.
             await setWorkspaceTrustState("pending");
             await showTrustNotification(newUntrustedDirs);
-            if (getWorkspaceTrustState() !== "trusted") {
-                // Declined (or still undecided after dismissing the toast): tear down the
-                // session. Re-enabling after this point requires a window reload.
+            if (getWorkspaceTrustState() !== "trusted" && Constants.ACTIVATED) {
+                // Still undecided after dismissing the toast: fail closed the same way an
+                // explicit decline does (the decline path runs the revocation handler from
+                // applyTrustDecision, in which case ACTIVATED is already false here).
+                await teardownSession(context);
+                registerRestrictedViews(context);
                 markReloadRequired();
-                for (const subscription of context.subscriptions) {
-                    // disable all commands and filesystem providers
-                    subscription.dispose();
-                }
-                for (const reqId of Object.keys(Poller.pollRequests)) {
-                    Poller.removeRequest(reqId);
-                }
-                await deactivate();
             }
         })
     );
@@ -147,6 +153,29 @@ async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExpl
 
     return ZoweExplorerApiRegister.getInstance();
 }
+/**
+ * Tears down a fully activated session after trust is revoked: disposes commands, tree and
+ * filesystem providers, stops pollers and flushes the save queue. The logger stays alive so
+ * the continuing restricted session (trust banner, review command) can still log.
+ */
+async function teardownSession(context: vscode.ExtensionContext): Promise<void> {
+    if (!Constants.ACTIVATED) {
+        return;
+    }
+    Constants.ACTIVATED = false;
+    for (const subscription of context.subscriptions.splice(0)) {
+        try {
+            subscription.dispose();
+        } catch (err) {
+            ZoweLogger.debug(`Error disposing subscription during trust teardown: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    for (const reqId of Object.keys(Poller.pollRequests)) {
+        Poller.removeRequest(reqId);
+    }
+    await ZoweSaveQueue.all();
+}
+
 /**
  * Called by VSCode on shutdown
  *

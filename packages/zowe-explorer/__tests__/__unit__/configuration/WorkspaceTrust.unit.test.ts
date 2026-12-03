@@ -64,7 +64,7 @@ function createGlobalMocks(): { [key: string]: Mock } {
     } as unknown as { [key: string]: Mock };
 }
 
-const folder = (fsPath: string): vscode.WorkspaceFolder => ({ uri: { fsPath } as vscode.Uri, name: fsPath, index: 0 });
+const folder = (fsPath: string, scheme = "file"): vscode.WorkspaceFolder => ({ uri: { fsPath, scheme } as vscode.Uri, name: fsPath, index: 0 });
 
 describe("WorkspaceTrust Unit Tests", () => {
     afterEach(() => {
@@ -84,6 +84,17 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue(undefined);
 
             expect(getUntrustedDirs()).toEqual([]);
+        });
+
+        it("ignores virtual filesystem folders (e.g. Zowe Explorer's own mounts)", () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([
+                folder("/lpar.zosmf/SOME.DATASET", "zowe-ds"),
+                folder("/lpar.zosmf/u/user", "zowe-uss"),
+                folder("/some/other/project"),
+            ]);
+
+            expect(getUntrustedDirs()).toEqual(["/some/other/project"]);
         });
 
         it("canonicalizes symlinked paths before comparing against the trusted list", () => {
@@ -211,6 +222,43 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(context.subscriptions.length).toBe(3);
             expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
         });
+    });
+});
+
+describe("trust revocation while a session is running", () => {
+    it("runs the revocation handler when trust is declined and the extension is fully activated", async () => {
+        const globalMocks = createGlobalMocks();
+        const { setTrustRevokedHandler, applyTrustDecision } = await import("../../../src/configuration/WorkspaceTrust");
+        const { Constants } = await import("../../../src/configuration/Constants");
+        const handler = vi.fn().mockResolvedValue(undefined);
+        setTrustRevokedHandler(handler);
+        const previousActivated = Constants.ACTIVATED;
+        Constants.ACTIVATED = true;
+        try {
+            await applyTrustDecision(false, ["/some/other/project"]);
+            expect(handler).toHaveBeenCalledTimes(1);
+            expect(globalMocks.setIsWorkspaceTrusted).toHaveBeenCalledWith(false);
+        } finally {
+            Constants.ACTIVATED = previousActivated;
+            setTrustRevokedHandler(undefined);
+        }
+    });
+
+    it("does not run the revocation handler before full activation", async () => {
+        createGlobalMocks();
+        const { setTrustRevokedHandler, applyTrustDecision } = await import("../../../src/configuration/WorkspaceTrust");
+        const { Constants } = await import("../../../src/configuration/Constants");
+        const handler = vi.fn().mockResolvedValue(undefined);
+        setTrustRevokedHandler(handler);
+        const previousActivated = Constants.ACTIVATED;
+        Constants.ACTIVATED = false;
+        try {
+            await applyTrustDecision(false, ["/some/other/project"]);
+            expect(handler).not.toHaveBeenCalled();
+        } finally {
+            Constants.ACTIVATED = previousActivated;
+            setTrustRevokedHandler(undefined);
+        }
     });
 });
 

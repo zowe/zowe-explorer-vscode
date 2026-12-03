@@ -13,6 +13,7 @@ import * as vscode from "vscode";
 import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { AppSettings, TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
+import { Constants } from "./Constants";
 
 /**
  * Trust is tri-state: "pending" means the user has not yet answered the trust notification.
@@ -33,6 +34,15 @@ const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
 const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
 
 let currentTrustState: WorkspaceTrustState | undefined;
+let trustRevokedHandler: (() => Promise<void>) | undefined;
+
+/**
+ * Registers the callback invoked when trust is revoked while a fully activated session is
+ * running (set by extension.ts to tear the session down and restore the restricted views).
+ */
+export function setTrustRevokedHandler(handler: (() => Promise<void>) | undefined): void {
+    trustRevokedHandler = handler;
+}
 let restrictedViews: vscode.Disposable[] = [];
 let pendingActivation: (() => Promise<unknown>) | undefined;
 let reloadRequired = false;
@@ -71,10 +81,20 @@ function canonicalPath(fsPath: string): string {
     }
 }
 
-/** Workspace folders that are not in the persisted trustedProjectDirs list. */
+/**
+ * Workspace folders that are not in the persisted trustedProjectDirs list.
+ *
+ * Only local (file-scheme) folders participate in the directory trust model. Virtual
+ * filesystem folders — in particular Zowe Explorer's own zowe-ds/zowe-uss/zowe-jobs mounts
+ * added via "Add to Workspace" — are excluded: they cannot carry local project team config,
+ * they cannot be stored in trustedProjectDirs (no local realpath exists for them), and their
+ * content is fetched from the mainframe with the user's own credentials via an action the
+ * user initiated from an already-trusted session.
+ */
 export function getUntrustedDirs(): string[] {
     const trustedDirs: string[] = (AppSettings.instance.getSettings().trustedProjectDirs ?? []).map(canonicalPath);
     return (vscode.workspace.workspaceFolders ?? [])
+        .filter((folder) => folder.uri.scheme === "file")
         .map((folder) => canonicalPath(folder.uri.fsPath))
         .filter((fsPath) => !trustedDirs.includes(fsPath));
 }
@@ -107,6 +127,12 @@ export async function applyTrustDecision(trusted: boolean, dirs: string[]): Prom
             `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
         );
         await setWorkspaceTrustState("untrusted");
+        if (Constants.ACTIVATED && trustRevokedHandler != null) {
+            // Trust was revoked while a fully activated session was running (e.g. an
+            // untrusted folder was added and the user declined): tear the session down and
+            // return the tree views to the restricted state with the Trust Workspace button.
+            await trustRevokedHandler();
+        }
     }
 }
 
@@ -144,10 +170,12 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
     return Gui.warningMessage(
         vscode.l10n.t({
             message:
-                "The following directories have not been marked as trusted Zowe projects:\n\n{0}\n\n" +
-                "Opening a directory with Zowe Explorer can allow settings for the extension to be overridden, " +
-                "or result in downloading z/OS UNIX files or z/OS data sets that are added to the workspace." +
-                "\n\nDo you trust these directories? Selecting '{1}' will disable all functionality of Zowe Explorer for this session.",
+                "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
+                "Trusting allows files in these folders — including future changes, such as updates pulled from source control — to:\n\n" +
+                "    •  Change Zowe Explorer settings\n" +
+                "    •  Define mainframe connections (Zowe team configuration)\n" +
+                "    •  Mark local folders whose files upload to the mainframe when saved\n\n" +
+                "If you select '{1}', Zowe Explorer stays disabled for this session.",
             args: [untrustedDirs.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
             comment: ["List of untrusted directories", "'Don't trust' button text"],
         }),
@@ -156,8 +184,8 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
             vsCodeOpts: {
                 modal: true,
                 detail: vscode.l10n.t(
-                    "Selecting {0} will save the directories to the array 'trustedProjectDirs' " +
-                        "in the settings/imperative.json file under your ZOWE_CLI_HOME.",
+                    "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. " +
+                        "Review this decision anytime with the 'Zowe Explorer: Review Workspace Trust' command.",
                     TRUST_PROMPT_TRUST_BUTTON.title
                 ),
             },
@@ -184,6 +212,16 @@ export async function reviewWorkspaceTrust(): Promise<void> {
  */
 export function enterRestrictedMode(context: vscode.ExtensionContext, deferredActivation: () => Promise<unknown>): void {
     pendingActivation = deferredActivation;
+    registerRestrictedViews(context);
+    void showTrustNotification(getUntrustedDirs());
+}
+
+/**
+ * Registers empty tree data providers for the Zowe views so the viewsWelcome content (the
+ * explanation and "Trust Workspace" button) renders. Used at startup while the trust
+ * decision is pending, and again after trust is revoked mid-session.
+ */
+export function registerRestrictedViews(context: vscode.ExtensionContext): void {
     const emptyProvider: vscode.TreeDataProvider<vscode.TreeItem> = {
         getChildren: () => [],
         getTreeItem: (item: vscode.TreeItem) => item,
@@ -196,7 +234,6 @@ export function enterRestrictedMode(context: vscode.ExtensionContext, deferredAc
         restrictedViews.push(view);
         context.subscriptions.push(view);
     }
-    void showTrustNotification(getUntrustedDirs());
 }
 
 /** Dispose the restricted-mode views and run the deferred activation, if any. */
