@@ -8,9 +8,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ### New features and enhancements
 
+- Reduced the time that SSH profiles take to validate when connecting to an outdated version of `zo` server. [#4605](https://github.com/zowe/zowe-explorer-vscode/issues/4605)
 - Added support for deleting VSAM data sets. [#4556](https://github.com/zowe/zowe-explorer-vscode/pull/4556)
-
-### Bug fixes
 
 ## `3.6.1`
 
