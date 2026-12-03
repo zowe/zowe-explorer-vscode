@@ -68,6 +68,7 @@
     "test:packages": "pnpm run -r --sequential --color --reporter=append-only test",
     "test:parallel": "pnpm -r --parallel --color test",
     "package": "pnpm run -r --sequential package",
+    "sandbox": "node scripts/sandbox.js",
     "preinstall": "npx only-allow pnpm",
     "update-sdks": "pnpm -r update \"@zowe/*@zowe-v3-lts\" \"!@zowe/zowe-explorer-api\" \"!@zowe/zos-ftp-for-zowe-cli\" \"!@zowe/zowex-for-zowe-sdk\""
   }

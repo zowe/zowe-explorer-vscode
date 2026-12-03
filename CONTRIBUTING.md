@@ -23,6 +23,19 @@ The following guidelines apply specifically to the extension:
 
 Contributors are expected to respond to review feedback on their pull requests. If a contributor does not respond, maintainers will send three reminders, one per week. If the contributor still has not responded within one week after the third reminder, the pull request will be closed.
 
+### Testing builds in a sandbox
+
+`pnpm sandbox` opens a separate VS Code with only the given Zowe Explorer builds installed. The sandbox keeps its own settings, extensions and Zowe config (`ZOWE_CLI_HOME`) in `.vscode-test/sandbox`, so your own VS Code setup and `~/.zowe` stay untouched.
+
+```sh
+pnpm package && pnpm sandbox            # your local build (the VSIXes in dist/)
+pnpm sandbox --pr 1234                  # the CI build of a pull request
+pnpm sandbox --ref main                 # the CI build of a branch, tag or commit
+pnpm sandbox --pr 1234 --vscode 1.101.0 # a specific VS Code version
+```
+
+`--pr` and `--ref` need the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`. Run `pnpm sandbox --help` for all options.
+
 ### AI assistance for good first issues
 
 Issues labeled `good first issue` are intended to help new contributors learn the codebase and gain development experience. AI should not be used to completely implement these issues. AI may be used for guidance, explanations, or feedback, but contributors should develop the implementation themselves.
