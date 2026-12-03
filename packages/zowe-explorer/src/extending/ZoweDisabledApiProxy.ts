@@ -29,7 +29,7 @@ export const ZoweDisabledApiProxy: unknown = new Proxy({} as Record<string | sym
                 vscode.l10n.t({
                     message:
                         "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. " +
-                        "Grant trust using the 'Zowe Explorer: Review Workspace Trust' command.",
+                        "Grant trust using the 'Zowe Explorer: Review Folder Trust' command.",
                     args: [String(name)],
                     comment: ["API member name"],
                 })

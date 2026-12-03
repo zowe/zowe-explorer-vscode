@@ -199,7 +199,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
                 modal: true,
                 detail: vscode.l10n.t(
                     "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. " +
-                        "Review this decision anytime with the 'Zowe Explorer: Review Workspace Trust' command.",
+                        "Review this decision anytime with the 'Zowe Explorer: Review Folder Trust' command.",
                     TRUST_PROMPT_TRUST_BUTTON.title
                 ),
             },

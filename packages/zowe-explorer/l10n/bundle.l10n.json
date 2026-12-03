@@ -24,8 +24,8 @@
       "Directory path"
     ]
   },
-  "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. Review this decision anytime with the 'Zowe Explorer: Review Workspace Trust' command./'Trust' button text": {
-    "message": "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. Review this decision anytime with the 'Zowe Explorer: Review Workspace Trust' command.",
+  "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. Review this decision anytime with the 'Zowe Explorer: Review Folder Trust' command./'Trust' button text": {
+    "message": "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. Review this decision anytime with the 'Zowe Explorer: Review Folder Trust' command.",
     "comment": [
       "'Trust' button text"
     ]
@@ -2658,8 +2658,8 @@
   },
   "Zowe Console Command": "Zowe Console Command",
   "Zowe Explorer": "Zowe Explorer",
-  "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Workspace Trust' command./API member name": {
-    "message": "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Workspace Trust' command.",
+  "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Folder Trust' command./API member name": {
+    "message": "Zowe Explorer API member '{0}' is unavailable because the workspace has not been trusted. Grant trust using the 'Zowe Explorer: Review Folder Trust' command.",
     "comment": [
       "API member name"
     ]
