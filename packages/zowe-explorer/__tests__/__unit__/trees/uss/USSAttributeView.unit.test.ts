@@ -27,6 +27,7 @@ describe("AttributeView unit tests", () => {
     const context = { extensionPath: "some/fake/ext/path" } as unknown as vscode.ExtensionContext;
     const treeProvider = { refreshElement: vi.fn(), refresh: vi.fn() } as unknown as IZoweTree<IZoweUSSTreeNode>;
     const createDirMock = vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation((() => undefined) as any);
+    const createLocalDirMock = vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation((() => undefined) as any);
     const node = new ZoweUSSNode({
         label: "example_node",
         collapsibleState: vscode.TreeItemCollapsibleState.None,
@@ -53,6 +54,7 @@ describe("AttributeView unit tests", () => {
 
     afterAll(() => {
         createDirMock.mockRestore();
+        createLocalDirMock.mockRestore();
         onUpdateMocked[Symbol.dispose]();
     });
 
@@ -160,5 +162,59 @@ describe("AttributeView unit tests", () => {
         Object.defineProperty(fs, "readFile", { value: spyReadFile, configurable: true });
         await (view as any).onDidReceiveMessage({ command: "GET_LOCALIZATION" });
         expect(spyReadFile).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("AttributeView unit tests - read-only files", () => {
+    const context = { extensionPath: "some/fake/ext/path" } as unknown as vscode.ExtensionContext;
+    const treeProvider = { refreshElement: vi.fn(), refresh: vi.fn() } as unknown as IZoweTree<IZoweUSSTreeNode>;
+    let view: USSAttributeView;
+    let node: ZoweUSSNode;
+    let ussApi: { updateAttributes: MockInstance; getTag: () => Promise<string> };
+
+    beforeEach(() => {
+        vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation((() => undefined) as any);
+        vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation((() => undefined) as any);
+        node = new ZoweUSSNode({
+            label: "profile",
+            collapsibleState: vscode.TreeItemCollapsibleState.None,
+            parentPath: "/etc",
+            profile: { name: "zosmf", type: "zosmf", message: "", failNotFound: false },
+        });
+        ussApi = { updateAttributes: vi.fn(), getTag: () => Promise.resolve("ISO8859-1") };
+        vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValue(ussApi as unknown as MainframeInteraction.IUss);
+        vi.spyOn(SharedContext, "isUssDirectory").mockReturnValue(false);
+        view = new USSAttributeView(context, treeProvider, node);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("tells the webview the attributes are read-only for a read-only file", async () => {
+        vi.spyOn(ReadOnlyManagement, "isReadOnly").mockImplementation((uri: vscode.Uri) => uri?.path === node.resourceUri.path);
+        vi.spyOn(ZoweUSSNode.prototype, "getAttributes").mockResolvedValue({ perms: "-rw-r--r--" } as any);
+        await (view as any).onDidReceiveMessage({ command: "ready" });
+        expect(view.panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ readonly: true }));
+    });
+
+    it("tells the webview the attributes are editable for a writable file", async () => {
+        vi.spyOn(ReadOnlyManagement, "isReadOnly").mockReturnValue(false);
+        vi.spyOn(ZoweUSSNode.prototype, "getAttributes").mockResolvedValue({ perms: "-rw-r--r--" } as any);
+        await (view as any).onDidReceiveMessage({ command: "ready" });
+        expect(view.panel.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ readonly: false }));
+    });
+
+    it("does not update the attributes of a read-only file", async () => {
+        vi.spyOn(ReadOnlyManagement, "isReadOnly").mockImplementation((uri: vscode.Uri) => uri?.path === node.resourceUri.path);
+        const errorMessageSpy = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
+        const setAttributesSpy = vi.spyOn(node, "setAttributes").mockImplementation((() => undefined) as any);
+        vi.spyOn(ZoweUSSNode.prototype, "getAttributes").mockResolvedValue({ owner: "IBMUSER", group: "SYS1", perms: "-rw-r--r--" } as any);
+
+        await (view as any).onDidReceiveMessage({ command: "update-attributes", attrs: { perms: "-rwxrwxrwx" } });
+
+        expect(errorMessageSpy).toHaveBeenCalledWith("/etc/profile is read-only.");
+        expect(ussApi.updateAttributes).not.toHaveBeenCalled();
+        expect(setAttributesSpy).not.toHaveBeenCalled();
     });
 });
