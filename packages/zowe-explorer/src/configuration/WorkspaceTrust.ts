@@ -185,7 +185,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
         vscode.l10n.t({
             message:
                 "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
-                "Trusting allows files in the folders to:\n\n" +
+                "Trusting allows files in these folders, now and in the future, to:\n\n" +
                 "    •  Change Zowe Explorer settings\n" +
                 "    •  Define mainframe connections (Zowe team configuration)\n\n" +
                 "If you select '{1}', Zowe Explorer stays disabled for this session.",

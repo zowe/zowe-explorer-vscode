@@ -579,8 +579,8 @@
   "Disabled": "Disabled",
   "Display release notes after an update": "Display release notes after an update",
   "Display the data set in the **DATA SETS** tree": "Display the data set in the **DATA SETS** tree",
-  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in the folders to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session./List of untrusted directories'Don't trust' button text": {
-    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in the folders to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.",
+  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session./List of untrusted directories'Don't trust' button text": {
+    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.",
     "comment": [
       "List of untrusted directories",
       "'Don't trust' button text"
