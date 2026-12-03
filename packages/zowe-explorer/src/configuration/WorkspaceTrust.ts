@@ -245,7 +245,13 @@ export function getUntrustedDirs(): string[] {
     // file from activation time, so it misses directories trusted during this session
     // (TrustedConfigManager writes the file directly), which made later prompts re-list
     // already-trusted folders as untrusted.
-    const trustedDirs: string[] = TrustedConfigManager.list(FileManagement.getZoweDir()).map(canonicalPath);
+    let trustedDirs: string[] = [];
+    try {
+        trustedDirs = TrustedConfigManager.list(FileManagement.getZoweDir()).map(canonicalPath);
+    } catch (err) {
+        // Fail closed: an unreadable trust store means nothing is trusted
+        ZoweLogger.warn(`Unable to read trusted directories: ${err instanceof Error ? err.message : String(err)}`);
+    }
     const candidates = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === "file")
         .map((folder) => canonicalPath(folder.uri.fsPath));

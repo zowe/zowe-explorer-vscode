@@ -245,6 +245,8 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     it("should load profiles from both home directory and current directory", async () => {
         const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
+        // The SDK no longer auto-trusts the working directory; trust the fixture explicitly
+        vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([__dirname]);
         const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).toContain(__dirname);
@@ -257,6 +259,9 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     it("should not load project profiles from same directory as global profiles", async () => {
         const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
+        // The SDK no longer auto-trusts the home directory; this fixture resolves project
+        // config from above the Zowe home, so trust both locations explicitly
+        vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([zoweDir, (require("os") as typeof import("os")).homedir()]);
         const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).not.toContain(zoweDir);
