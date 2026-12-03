@@ -187,8 +187,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
                 "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
                 "Trusting allows files in these folders — including future changes, such as updates pulled from source control — to:\n\n" +
                 "    •  Change Zowe Explorer settings\n" +
-                "    •  Define mainframe connections (Zowe team configuration)\n" +
-                "    •  Mark local folders whose files upload to the mainframe when saved\n\n" +
+                "    •  Define mainframe connections (Zowe team configuration)\n\n" +
                 "If you select '{1}', Zowe Explorer stays disabled for this session.",
             args: [untrustedDirs.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
             comment: ["List of untrusted directories", "'Don't trust' button text"],
@@ -197,11 +196,7 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
             items: TRUST_PROMPT_BUTTONS,
             vsCodeOpts: {
                 modal: true,
-                detail: vscode.l10n.t(
-                    "'{0}' saves these folders to 'trustedProjectDirs' in settings/imperative.json under your Zowe home directory. " +
-                        "Review this decision anytime with the 'Zowe Explorer: Review Folder Trust' command.",
-                    TRUST_PROMPT_TRUST_BUTTON.title
-                ),
+                detail: vscode.l10n.t("Trust decisions are stored in Zowe's global settings."),
             },
         }
     );
