@@ -561,6 +561,8 @@ describe("showZoweConfigError while trust is pending", () => {
         ZoweVsCodeExtension.isWorkspaceTrusted = false;
         const errorMessage = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
         const loggerWarn = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
+        errorMessage.mockClear();
+        loggerWarn.mockClear();
         try {
             ZoweExplorerExtender.showZoweConfigError("Error parsing JSON in the file '/some/config'");
             expect(errorMessage).not.toHaveBeenCalled();
