@@ -83,6 +83,7 @@ function createGlobalMocks() {
         basePath: vi.fn(),
         FileSystemProvider: {
             createDirectory: vi.fn(),
+            createLocalDirectory: vi.fn(),
         },
         loggerError: vi.spyOn(ZoweLogger, "error").mockImplementation((() => undefined) as any),
     };
@@ -92,6 +93,7 @@ function createGlobalMocks() {
     globalMocks["readTextMock"] = new MockedProperty(vscode.env.clipboard, "readText", undefined, globalMocks.readText);
 
     vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation(globalMocks.FileSystemProvider.createDirectory);
+    vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(globalMocks.FileSystemProvider.createLocalDirectory);
     vi.spyOn(UssFSProvider.instance, "createEntry").mockImplementation((() => undefined) as any);
 
     globalMocks.textDocumentsArray.push(globalMocks.mockTextDocument);
@@ -250,7 +252,7 @@ describe("ZoweUSSNode Unit Tests - Initialization of class", () => {
         const globalMocks = createGlobalMocks();
 
         const placeholderNode = new ZoweUSSNode({
-            label: vscode.l10n.t("Use the Search button to list USS files"),
+            label: vscode.l10n.t("Use the search button 🔎 to list USS files"),
             collapsibleState: vscode.TreeItemCollapsibleState.None,
             parentNode: {} as any,
             contextOverride: Constants.INFORMATION_CONTEXT,
@@ -258,7 +260,7 @@ describe("ZoweUSSNode Unit Tests - Initialization of class", () => {
             profile: globalMocks.profileOne,
         });
         expect(placeholderNode.contextValue).toBe(Constants.INFORMATION_CONTEXT);
-        expect(placeholderNode.tooltip).toBe("Use the Search button to list USS files");
+        expect(placeholderNode.tooltip).toBe("Use the search button 🔎 to list USS files");
         expect(placeholderNode.command?.command).toBe("zowe.placeholderCommand");
     });
 
@@ -1195,7 +1197,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
         await parentNode.getChildren();
 
         expect(getUssFilesMock).toHaveBeenCalledTimes(1);
-        expect(globalMocks.FileSystemProvider.createDirectory).toHaveBeenCalled();
+        expect(globalMocks.FileSystemProvider.createLocalDirectory).toHaveBeenCalled();
         expect(fsCreateDirectorySpy).not.toHaveBeenCalled();
         expect(providerStatSpy).not.toHaveBeenCalled();
 
@@ -1243,7 +1245,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
         expect(children[1].label).toBe("subDir");
         expect(children[1].fullPath).toBe("/u/testDir/subDir");
 
-        expect(globalMocks.FileSystemProvider.createDirectory).toHaveBeenCalled();
+        expect(globalMocks.FileSystemProvider.createLocalDirectory).toHaveBeenCalled();
         expect(createEntrySpy).toHaveBeenCalled();
 
         createEntrySpy.mockRestore();
@@ -1306,7 +1308,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
 
         const response = await sessionNode.getChildren();
         expect(response.length).toBe(1);
-        expect(response[0].label).toBe("Use the Search button to list USS files");
+        expect(response[0].label).toBe("Use the search button 🔎 to list USS files");
         expect(sessionNode.fullPath).toBeUndefined();
         expect(sessionNode.description).toBeUndefined();
         expect(sessionNode.tooltip).toContain("Profile: mySession");
@@ -1334,7 +1336,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
 
         const response = await nonSessionNode.getChildren();
         expect(response.length).toBe(1);
-        expect(response[0].label).toBe("Use the Search button to list USS files");
+        expect(response[0].label).toBe("Use the search button 🔎 to list USS files");
         expect(nonSessionNode.fullPath).toBeUndefined();
         expect(nonSessionNode.description).toBeUndefined();
         expect(nonSessionNode.tooltip).toBe("Some Tooltip");
@@ -1357,7 +1359,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
 
         blockMocks.rootNode.contextValue = Constants.USS_SESSION_CONTEXT;
         const expectedNode = new ZoweUSSNode({
-            label: "Use the Search button to list USS files",
+            label: "Use the search button 🔎 to list USS files",
             collapsibleState: vscode.TreeItemCollapsibleState.None,
             parentNode: blockMocks.rootNode,
             contextOverride: Constants.INFORMATION_CONTEXT,
@@ -2326,6 +2328,7 @@ describe("ZoweUSSNode Unit Tests - getChildren() remote change detection", () =>
         vi.spyOn(UssFSProvider.instance, "exists").mockReturnValue(false);
         vi.spyOn(UssFSProvider.instance, "createParentDirectories").mockImplementation((() => undefined) as any);
         vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation((() => undefined) as any);
+        vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation((() => undefined) as any);
         vi.spyOn(UssFSProvider.instance, "createEntry").mockImplementation((() => undefined) as any);
 
         return {
