@@ -554,3 +554,21 @@ describe("ZoweExplorerExtender unit tests", () => {
         });
     });
 });
+
+describe("showZoweConfigError while trust is pending", () => {
+    it("logs instead of toasting when the workspace is not trusted", () => {
+        const previousTrust = ZoweVsCodeExtension.isWorkspaceTrusted;
+        ZoweVsCodeExtension.isWorkspaceTrusted = false;
+        const errorMessage = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
+        const loggerWarn = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
+        try {
+            ZoweExplorerExtender.showZoweConfigError("Error parsing JSON in the file '/some/config'");
+            expect(errorMessage).not.toHaveBeenCalled();
+            expect(loggerWarn).toHaveBeenCalledWith(expect.stringContaining("trust is pending"));
+        } finally {
+            errorMessage.mockRestore();
+            loggerWarn.mockRestore();
+            ZoweVsCodeExtension.isWorkspaceTrusted = previousTrust;
+        }
+    });
+});
