@@ -972,6 +972,13 @@ export class ProfilesUtils {
     }
 
     public static async resolveTypePromise(extenderType: string, profCache: ProfilesCache): Promise<void> {
+        if ((profCache as unknown as { restrictedMode?: boolean })?.restrictedMode) {
+            // Full activation is deferred until the workspace trust decision; do not read
+            // profiles here (it would raise the blocked-feature notification for an internal
+            // call) - ZoweExplorerExtender.replayPendingReloads re-runs this after activation.
+            ZoweLogger.debug(`resolveTypePromise: deferred for ${extenderType} until the workspace is trusted`);
+            return;
+        }
         let profiles: IProfileLoaded[] = [];
         try {
             profiles = profCache?.getProfiles(extenderType) ?? [];

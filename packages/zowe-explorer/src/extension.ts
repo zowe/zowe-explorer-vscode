@@ -29,7 +29,9 @@ import {
     applyTrustDecision,
     enterRestrictedMode,
     getUntrustedTrustSubjects,
-    initializeTrustStorage,
+    hasNewUntrustedSubjects,
+    initializeWorkspaceTrust,
+    runExclusive,
     getWorkspaceTrustState,
     isSessionActive,
     markReloadRequired,
@@ -60,7 +62,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
 
-    initializeTrustStorage(context.globalState);
+    initializeWorkspaceTrust(context);
     disposeTrustDisposables();
     trustDisposables.push(
         // Must keep working after a trusted session is torn down (tree banner link).
@@ -104,19 +106,28 @@ function disposeTrustDisposables(): void {
  * Removing the last untrusted folder re-enables a restricted session.
  */
 export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext): Promise<void> {
-    const newUntrustedDirs = getUntrustedTrustSubjects();
-    if (newUntrustedDirs.length === 0) {
-        if (getWorkspaceTrustState() !== "trusted") {
-            await applyTrustDecision(true, []);
+    // Serialized with activation/teardown: a folder change during a deferred activation or a
+    // teardown must not interleave with it; the folder set is re-read once the lock is held.
+    await runExclusive(async () => {
+        const newUntrustedDirs = getUntrustedTrustSubjects();
+        if (newUntrustedDirs.length === 0) {
+            if (getWorkspaceTrustState() !== "trusted") {
+                await applyTrustDecision(true, []);
+            }
+            return;
         }
-        return;
-    }
-    await setWorkspaceTrustState("pending");
-    if (isSessionActive()) {
-        await revokeSession(context);
-    }
-    // Not awaited: the toast settles only when answered or explicitly dismissed.
-    void showTrustNotification(newUntrustedDirs);
+        if (getWorkspaceTrustState() === "untrusted" && !hasNewUntrustedSubjects(newUntrustedDirs)) {
+            // The user already declined exactly these subjects; an unrelated folder change
+            // should not re-prompt or flip the state back to pending.
+            return;
+        }
+        await setWorkspaceTrustState("pending");
+        if (isSessionActive()) {
+            await revokeSession(context);
+        }
+        // Not awaited: the toast settles only when answered or explicitly dismissed.
+        void showTrustNotification(newUntrustedDirs);
+    });
 }
 
 async function revokeSession(context: vscode.ExtensionContext): Promise<void> {
@@ -156,6 +167,9 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
     // eslint-disable-next-line deprecation/deprecation
     SharedInit.registerZosConsoleView(context);
     ZoweExplorerExtender.createInstance(providers.ds, providers.uss, providers.job);
+    // Replay type-specific profile reloads that extenders requested while activation was
+    // deferred (their addSession/favorites calls were skipped when no providers existed)
+    await ZoweExplorerExtender.replayPendingReloads();
 
     // Initialize table view context management
     await TableViewUtils.initialize(context);

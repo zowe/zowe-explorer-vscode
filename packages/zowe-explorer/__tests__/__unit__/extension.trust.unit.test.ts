@@ -17,7 +17,9 @@ const trustMocks = vi.hoisted(() => {
         applyTrustDecision: vi.fn().mockResolvedValue(undefined),
         getUntrustedDirs: vi.fn().mockReturnValue([]),
         getUntrustedTrustSubjects: vi.fn().mockReturnValue([]),
-        initializeTrustStorage: vi.fn(),
+        initializeWorkspaceTrust: vi.fn(),
+        runExclusive: vi.fn((fn: () => Promise<unknown>) => fn()),
+        hasNewUntrustedSubjects: vi.fn().mockReturnValue(true),
         getWorkspaceTrustState: vi.fn().mockReturnValue("trusted"),
         isSessionActive: vi.fn(() => active),
         setSessionActive: vi.fn((value: boolean) => {

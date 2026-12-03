@@ -581,8 +581,8 @@
   "Disabled": "Disabled",
   "Display release notes after an update": "Display release notes after an update",
   "Display the data set in the **DATA SETS** tree": "Display the data set in the **DATA SETS** tree",
-  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session./List of untrusted directories'Don't trust' button text": {
-    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.",
+  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session./List of untrusted directories'Don't trust' button text": {
+    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.",
     "comment": [
       "List of untrusted directories",
       "'Don't trust' button text"
@@ -2655,13 +2655,19 @@
   },
   "Zowe Console Command": "Zowe Console Command",
   "Zowe Explorer": "Zowe Explorer",
-  "Zowe Explorer API member '{0}'/API member name": {
-    "message": "Zowe Explorer API member '{0}'",
+  "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'./API member name": {
+    "message": "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
     "comment": [
       "API member name"
     ]
   },
   "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.": "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.",
+  "Zowe Explorer failed to start after trust was granted: {0}/Error message": {
+    "message": "Zowe Explorer failed to start after trust was granted: {0}",
+    "comment": [
+      "Error message"
+    ]
+  },
   "Zowe Explorer has activated successfully.": "Zowe Explorer has activated successfully.",
   "Zowe Explorer log level: {0}/Log setting": {
     "message": "Zowe Explorer log level: {0}",

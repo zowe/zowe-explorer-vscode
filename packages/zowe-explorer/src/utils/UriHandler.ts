@@ -131,11 +131,19 @@ export class ZoweUriHandler implements UriHandler {
      * pattern or USS search path given in the query, if any.
      */
     private static effectiveResource(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): string {
+        const query = new URLSearchParams(parsedUri.query);
+        if (parsedUri.scheme === (ZoweScheme.USS as string)) {
+            // Mirrors UssFSProvider.listFiles: a searchPath query wins at ANY depth, so the
+            // confirmation must describe it even when the URI path is below the profile root.
+            const searchPath = query.get("searchPath");
+            if (searchPath) {
+                return searchPath;
+            }
+        }
         if (!uriInfo.isRoot) {
             return parsedUri.path.substring(uriInfo.slashAfterProfilePos);
         }
-        const query = new URLSearchParams(parsedUri.query);
-        const selector = parsedUri.scheme === (ZoweScheme.DS as string) ? query.get("pattern") : query.get("searchPath");
+        const selector = parsedUri.scheme === (ZoweScheme.DS as string) ? query.get("pattern") : undefined;
         return selector || "/";
     }
 }

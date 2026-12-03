@@ -10,7 +10,7 @@
   "description": {
     "VS Code extension, powered by Zowe CLI, that streamlines interaction with mainframe Data Sets, USS files, and Jobs": ""
   },
-  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections (Zowe team configuration)\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.": "",
+  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.": "",
   "Reload the window to re-enable Zowe Explorer.": "",
   "Review": "",
   "Unable to mark directory as trusted: {0}": "",
@@ -20,7 +20,8 @@
   "viewsContainers.panel.tableView": {
     "Zowe Resources": ""
   },
-  "Zowe Explorer API member '{0}'": "",
+  "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.": "",
+  "Zowe Explorer failed to start after trust was granted: {0}": "",
   "zowe.zosconsole": {
     "z/OS Console": ""
   },

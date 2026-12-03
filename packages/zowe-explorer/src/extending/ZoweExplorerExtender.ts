@@ -286,7 +286,25 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      * @implements IApiExplorerExtender.reloadProfiles()
      * @param profileType optional profile type that the extender can specify
      */
+    // Profile types whose reloadProfiles ran while activation was deferred (no tree
+    // providers existed); replayed by replayPendingReloads once activation completes.
+    private static pendingReloadTypes = new Set<string>();
+
+    /** Re-runs reloadProfiles for types requested while the trust decision was pending. */
+    public static async replayPendingReloads(): Promise<void> {
+        const types = [...ZoweExplorerExtender.pendingReloadTypes];
+        ZoweExplorerExtender.pendingReloadTypes.clear();
+        for (const profileType of types) {
+            await ZoweExplorerExtender.getInstance().reloadProfiles(profileType);
+        }
+    }
+
     public async reloadProfiles(profileType?: string): Promise<void> {
+        if ((this.getProfilesCache() as unknown as { restrictedMode?: boolean })?.restrictedMode && profileType != null) {
+            // Tree providers do not exist yet; replayed after deferred activation so that
+            // extender sessions (e.g. the FTP default profile) still populate the trees.
+            ZoweExplorerExtender.pendingReloadTypes.add(profileType);
+        }
         // sequentially reload the internal profiles cache to satisfy all the newly added profile types
         await ZoweExplorerExtender.refreshProfilesQueue.add(async (): Promise<void> => {
             await this.getProfilesCache()?.refresh();

@@ -31,7 +31,7 @@ import {
     setSessionActive,
     getUntrustedTrustSubjects,
     applyTrustDecision,
-    initializeTrustStorage,
+    initializeWorkspaceTrust,
 } from "../../../src/configuration/WorkspaceTrust";
 import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
@@ -52,13 +52,16 @@ function createGlobalMocks(): { [key: string]: Mock } {
     const trustedList = vi.spyOn(TrustedConfigManager, "list").mockImplementation(() => [...persistedTrustedDirs]);
 
     const trustStorageData: Record<string, unknown> = {};
-    initializeTrustStorage({
-        get: (key: string, defaultValue?: unknown) => trustStorageData[key] ?? defaultValue,
-        update: (key: string, value: unknown) => {
-            trustStorageData[key] = value;
-            return Promise.resolve();
+    initializeWorkspaceTrust({
+        globalState: {
+            get: (key: string, defaultValue?: unknown) => trustStorageData[key] ?? defaultValue,
+            update: (key: string, value: unknown) => {
+                trustStorageData[key] = value;
+                return Promise.resolve();
+            },
         },
-    } as unknown as vscode.Memento);
+        subscriptions: [],
+    } as unknown as vscode.ExtensionContext);
     const trustedConfigAdd = vi.spyOn(TrustedConfigManager, "add").mockImplementation((_home: string, dir: string) => {
         persistedTrustedDirs.push(dir);
     });

@@ -36,11 +36,32 @@ const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.
 
 let currentTrustState: WorkspaceTrustState | undefined;
 let trustStorage: vscode.Memento | undefined;
+let trustContext: vscode.ExtensionContext | undefined;
+let declinedSubjects = new Set<string>();
 const TRUSTED_WORKSPACE_FILES_KEY = "zowe.trustedWorkspaceFiles";
 
-/** Provides the global-state memento used to record trusted workspace (.code-workspace) files. */
-export function initializeTrustStorage(storage: vscode.Memento): void {
-    trustStorage = storage;
+/** Captures the extension context (global-state memento for trusted workspace files, and the
+ * context used to re-register restricted views if a deferred activation fails). */
+export function initializeWorkspaceTrust(context: vscode.ExtensionContext): void {
+    trustContext = context;
+    trustStorage = context.globalState;
+}
+
+// Trust lifecycle transitions (activation, teardown, folder changes) must not interleave:
+// e.g. removing the last untrusted folder while a revocation teardown is in flight, or adding
+// a folder while deferred activation is still registering subscriptions.
+let lifecycleChain: Promise<unknown> = Promise.resolve();
+
+/** Serializes trust lifecycle transitions. */
+export function runExclusive<T>(task: () => Promise<T>): Promise<T> {
+    const next = lifecycleChain.then(task, task);
+    lifecycleChain = next.catch(() => undefined);
+    return next;
+}
+
+/** True when `subjects` contains anything beyond what the user already declined. */
+export function hasNewUntrustedSubjects(subjects: string[]): boolean {
+    return subjects.some((subject) => !declinedSubjects.has(subject));
 }
 let trustRevokedHandler: (() => Promise<void>) | undefined;
 // True while a fully activated session (commands, tree and FS providers) is registered.
@@ -80,6 +101,12 @@ let notifiedBlockedAccess = false;
  */
 export function blockedFeatureError(member: string): Error {
     void notifyZoweNotStarted();
+    return createBlockedFeatureError(member);
+}
+
+/** Same error as {@link blockedFeatureError} but without raising the user notification; for
+ * internal callers that handle the restricted state themselves. */
+export function createBlockedFeatureError(member: string): Error {
     return new Error(
         vscode.l10n.t({
             message:
@@ -87,6 +114,20 @@ export function blockedFeatureError(member: string): Error {
                 "Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
             args: [member],
             comment: ["Name of the unavailable feature or API member"],
+        })
+    );
+}
+
+/** Blocked-access error for extender API members (single localized sentence), with notification. */
+export function blockedApiMemberError(memberName: string): Error {
+    void notifyZoweNotStarted();
+    return new Error(
+        vscode.l10n.t({
+            message:
+                "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer has not started because the opened folders " +
+                "have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
+            args: [memberName],
+            comment: ["API member name"],
         })
     );
 }
@@ -123,7 +164,12 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     }
     currentTrustState = state;
     // "pending" counts as untrusted for the boolean flag and context that gate commands, panel views and extender APIs.
-    WorkspaceTrustFlag.set(state === "trusted");
+    // After a teardown, full functionality requires a window reload even once trust is
+    // granted again; keep the internal flag off so gated surfaces stay disabled until then.
+    WorkspaceTrustFlag.set(state === "trusted" && !reloadRequired);
+    if (state === "trusted") {
+        declinedSubjects = new Set<string>();
+    }
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, state === "trusted");
 }
@@ -243,6 +289,7 @@ export async function applyTrustDecision(trusted: boolean, subjects: string[]): 
         await setWorkspaceTrustState("trusted");
         await completeDeferredActivation();
     } else {
+        declinedSubjects = new Set(getUntrustedTrustSubjects());
         ZoweLogger.warn(
             `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
         );
@@ -340,6 +387,11 @@ export async function reviewWorkspaceTrust(): Promise<void> {
             await applyTrustDecision(true, []);
             return;
         }
+        if (reloadRequired) {
+            // Trust was restored after a teardown, but the user dismissed the reload offer.
+            await promptReload();
+            return;
+        }
         Gui.infoMessage(vscode.l10n.t("All workspace folders are trusted Zowe project directories."));
         return;
     }
@@ -381,19 +433,44 @@ export function registerRestrictedViews(context: vscode.ExtensionContext): void 
 
 /** Dispose the restricted-mode views and run the deferred activation, if any. */
 async function completeDeferredActivation(): Promise<void> {
-    for (const view of restrictedViews) {
-        view.dispose();
-    }
-    restrictedViews = [];
-    if (pendingActivation != null) {
-        const run = pendingActivation;
-        pendingActivation = undefined;
-        await run();
-    } else if (reloadRequired) {
-        const reloadButton = vscode.l10n.t("Reload Window");
-        const choice = await Gui.infoMessage(vscode.l10n.t("Reload the window to re-enable Zowe Explorer."), { items: [reloadButton] });
-        if (choice === reloadButton) {
-            await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    await runExclusive(async () => {
+        for (const view of restrictedViews) {
+            view.dispose();
         }
+        restrictedViews = [];
+        if (pendingActivation != null) {
+            const run = pendingActivation;
+            pendingActivation = undefined;
+            try {
+                await run();
+            } catch (err) {
+                // Activation failed after trust was granted: return to a recoverable
+                // restricted state instead of a session that is marked active but empty.
+                ZoweLogger.error(`Activation after trust failed: ${err instanceof Error ? err.message : String(err)}`);
+                pendingActivation = run;
+                await setWorkspaceTrustState("pending");
+                if (trustContext != null) {
+                    registerRestrictedViews(trustContext);
+                }
+                Gui.errorMessage(
+                    vscode.l10n.t({
+                        message: "Zowe Explorer failed to start after trust was granted: {0}",
+                        args: [err instanceof Error ? err.message : String(err)],
+                        comment: ["Error message"],
+                    })
+                );
+            }
+        } else if (reloadRequired) {
+            await promptReload();
+        }
+    });
+}
+
+/** Offers the window reload needed to re-enable Zowe Explorer after a torn-down session. */
+export async function promptReload(): Promise<void> {
+    const reloadButton = vscode.l10n.t("Reload Window");
+    const choice = await Gui.infoMessage(vscode.l10n.t("Reload the window to re-enable Zowe Explorer."), { items: [reloadButton] });
+    if (choice === reloadButton) {
+        await vscode.commands.executeCommand("workbench.action.reloadWindow");
     }
 }

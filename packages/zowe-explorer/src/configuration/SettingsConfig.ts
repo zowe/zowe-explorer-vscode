@@ -24,18 +24,6 @@ export class SettingsConfig {
      * @param {string} key - The config property that needs retrieving
      * @param {T} defaultValue - Default value if config property is undefined
      */
-    /**
-     * Retrieves a setting from user scope only: workspace and folder values are ignored.
-     * Use for settings that must not be influenced by an untrusted workspace.
-     * @param {string} key - The config property that needs retrieving
-     * @param {T} defaultValue - Default value if the user has not configured the property
-     */
-    public static getUserScopedValue<T>(key: string, defaultValue?: T): T {
-        const [first, ...rest] = key.split(".");
-        const info = vscode.workspace.getConfiguration(first)?.inspect<T>(rest.join("."));
-        return info?.globalValue ?? info?.defaultValue ?? defaultValue;
-    }
-
     public static getDirectValue<T>(key: string, defaultValue?: T): T {
         const [first, ...rest] = key.split(".");
         return vscode.workspace.getConfiguration(first)?.get(rest.join("."), defaultValue);

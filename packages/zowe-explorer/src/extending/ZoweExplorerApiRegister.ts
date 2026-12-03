@@ -142,16 +142,37 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * Non-function members (such as `profile`) are passed through unchanged.
      */
     private static gateUntilTrusted<T extends object>(api: T, apiName: string): T {
-        return new Proxy(api, {
+        // One wrapper per underlying function so method identity is stable across reads and
+        // properties on the original function (e.g. test mock helpers) remain reachable.
+        const wrappers = new WeakMap<object, unknown>();
+        const proxy = new Proxy(api, {
             get(target, name, receiver): unknown {
                 const value = Reflect.get(target, name, receiver);
-                if (WorkspaceTrustFlag.isTrusted || typeof value !== "function") {
+                if (typeof value !== "function") {
                     return value;
                 }
-                ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
-                return Reflect.get(ZoweDisabledApiProxy as object, name);
+                if (!wrappers.has(value)) {
+                    // Trust is checked when the method is INVOKED, not when it is read: an
+                    // extender can obtain and retain a method reference while trusted, and
+                    // the reference must stop working if trust is later revoked.
+                    wrappers.set(
+                        value,
+                        new Proxy(value as object, {
+                            apply(fn, thisArg, args: unknown[]): unknown {
+                                if (!WorkspaceTrustFlag.isTrusted) {
+                                    ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
+                                    const disabled = Reflect.get(ZoweDisabledApiProxy as object, name) as (...fnArgs: unknown[]) => unknown;
+                                    return disabled(...args);
+                                }
+                                return Reflect.apply(fn as (...fnArgs: unknown[]) => unknown, thisArg === proxy ? target : thisArg, args);
+                            },
+                        })
+                    );
+                }
+                return wrappers.get(value);
             },
         });
+        return proxy;
     }
 
     // These are the different API registries currently available to extenders

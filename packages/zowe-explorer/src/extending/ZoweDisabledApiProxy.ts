@@ -9,8 +9,7 @@
  *
  */
 
-import * as vscode from "vscode";
-import { blockedFeatureError } from "../configuration/WorkspaceTrust";
+import { blockedApiMemberError } from "../configuration/WorkspaceTrust";
 
 /**
  * Stand-in returned by the API register while the workspace is not trusted.
@@ -26,7 +25,7 @@ export const ZoweDisabledApiProxy: unknown = new Proxy({} as Record<string | sym
             return undefined;
         }
         return (..._args: unknown[]): never => {
-            throw blockedFeatureError(vscode.l10n.t("Zowe Explorer API member '{0}'", String(name)));
+            throw blockedApiMemberError(String(name));
         };
     },
 });
