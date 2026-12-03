@@ -85,6 +85,7 @@ function createGlobalMocks(): { [key: string]: Mock } {
     } as unknown as { [key: string]: Mock };
 }
 
+const decisionSet = (workspace: string[], ancestors: string[] = []) => ({ workspace, ancestors, all: [...workspace, ...ancestors] });
 const folder = (fsPath: string, scheme = "file"): vscode.WorkspaceFolder => ({ uri: { fsPath, scheme } as vscode.Uri, name: fsPath, index: 0 });
 
 describe("WorkspaceTrust Unit Tests", () => {
@@ -198,7 +199,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
 
-            await showTrustNotification(["/some/other/project"]);
+            await showTrustNotification(decisionSet(["/some/other/project"]));
 
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/some/other/project");
             expect(getWorkspaceTrustState()).toBe("trusted");
@@ -210,7 +211,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/tmp/zowe-trust-test")]);
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
 
-            await showTrustNotification(getUntrustedDirs());
+            await showTrustNotification(decisionSet(getUntrustedDirs()));
 
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/private/tmp/zowe-trust-test");
             expect(getWorkspaceTrustState()).toBe("trusted");
@@ -222,7 +223,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_DONT_TRUST_BUTTON);
             await setWorkspaceTrustState("pending");
 
-            await showTrustNotification(["/some/other/project"]);
+            await showTrustNotification(decisionSet(["/some/other/project"]));
 
             expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
             expect(globalMocks.loggerWarn).toHaveBeenCalled();
@@ -234,7 +235,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.warningMessage.mockResolvedValue(undefined);
             await setWorkspaceTrustState("pending");
 
-            await showTrustNotification(["/some/other/project"]);
+            await showTrustNotification(decisionSet(["/some/other/project"]));
 
             expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
             expect(getWorkspaceTrustState()).toBe("pending");
@@ -247,7 +248,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/first"), folder("/second")]);
             globalMocks.warningMessage.mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON).mockResolvedValueOnce(undefined);
 
-            await showTrustNotification(["/first"]);
+            await showTrustNotification(decisionSet(["/first"]));
 
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledTimes(1);
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/first");
@@ -264,7 +265,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/kept")]);
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
 
-            await showTrustNotification(["/kept", "/removed"]);
+            await showTrustNotification(decisionSet(["/kept", "/removed"]));
 
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledTimes(1);
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/kept");
@@ -277,7 +278,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             // First call resolves the toast with Review; second call is the modal dialog.
             globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
 
-            await showTrustNotification(["/some/other/project"]);
+            await showTrustNotification(decisionSet(["/some/other/project"]));
 
             expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
             expect(globalMocks.warningMessage.mock.calls[1][1].vsCodeOpts.modal).toBe(true);
@@ -306,7 +307,11 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             const deferredActivation = vi.fn().mockResolvedValue(undefined);
             await setWorkspaceTrustState("pending");
-            enterRestrictedMode({ subscriptions: [] } as unknown as vscode.ExtensionContext, deferredActivation);
+            enterRestrictedMode(
+                { subscriptions: [] } as unknown as vscode.ExtensionContext,
+                deferredActivation,
+                decisionSet(["/some/other/project"])
+            );
             // The untrusted folder is removed; only trusted folders remain.
             globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
 
@@ -336,7 +341,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
 
-            enterRestrictedMode(context, vi.fn().mockResolvedValue(undefined));
+            enterRestrictedMode(context, vi.fn().mockResolvedValue(undefined), decisionSet(["/some/other/project"]));
 
             expect(globalMocks.createTreeView.mock.calls.map((call) => call[0])).toEqual([
                 "zowe.ds.explorer",

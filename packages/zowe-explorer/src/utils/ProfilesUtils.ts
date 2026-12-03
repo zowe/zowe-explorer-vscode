@@ -976,6 +976,35 @@ export class ProfilesUtils {
         }
     }
 
+    /**
+     * Enumerates the untrusted directories the SDK would load team configuration from, for
+     * the combined trust prompt. Uses the SDK itself as the oracle: Imperative invokes the
+     * trust callback only for a directory in which its search actually FOUND a team config
+     * file, so ancestor directories without team configs are never listed. The collecting
+     * callback returns false, so nothing is loaded from (or persisted for) these directories.
+     */
+    public static async discoverUntrustedConfigDirs(): Promise<string[]> {
+        const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
+        if (workspacePath == null) {
+            return [];
+        }
+        const found = new Set<string>();
+        try {
+            const profInfo = await ProfilesUtils.setupProfileInfo();
+            await profInfo.readProfilesFromDisk({
+                homeDir: FileManagement.getZoweDir(),
+                projectDir: FileManagement.getFullPath(workspacePath),
+                trustPromptFn: (dirPath: string): boolean => {
+                    found.add(dirPath);
+                    return false;
+                },
+            });
+        } catch (err) {
+            ZoweLogger.warn(`Config discovery for the trust prompt failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return [...found];
+    }
+
     public static async resolveTypePromise(extenderType: string, profCache: ProfilesCache): Promise<void> {
         if ((profCache as unknown as { restrictedMode?: boolean })?.restrictedMode) {
             // Full activation is deferred until the workspace trust decision; do not read

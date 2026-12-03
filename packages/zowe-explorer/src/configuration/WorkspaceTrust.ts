@@ -60,6 +60,44 @@ export function runExclusive<T>(task: () => Promise<T>): Promise<T> {
     return next;
 }
 
+/** The complete set of locations the trust decision must cover. */
+export interface TrustDecisionSet {
+    /** Untrusted workspace folders plus the saved workspace file. */
+    workspace: string[];
+    /** Untrusted ancestor directories the SDK would load team configuration from. */
+    ancestors: string[];
+    /** Union of the above; Zowe Explorer requires trust for all of it. */
+    all: string[];
+}
+
+let ancestorConfigDiscovery: (() => Promise<string[]>) | undefined;
+
+/** Injects the SDK-based discovery of ancestor team-config directories (set by extension.ts). */
+export function setAncestorConfigDiscovery(discovery?: () => Promise<string[]>): void {
+    ancestorConfigDiscovery = discovery;
+}
+
+/**
+ * Computes everything the single trust prompt must list: untrusted workspace subjects plus
+ * every untrusted ancestor directory from which the SDK would load team configuration.
+ * Zowe Explorer requires complete trust for the whole set.
+ */
+export async function getTrustDecisionSet(): Promise<TrustDecisionSet> {
+    const workspace = getUntrustedTrustSubjects();
+    let ancestors: string[] = [];
+    if (ancestorConfigDiscovery != null) {
+        try {
+            const trustedDirs = TrustedConfigManager.list(FileManagement.getZoweDir()).map(canonicalPath);
+            ancestors = [...new Set((await ancestorConfigDiscovery()).map(canonicalPath))].filter(
+                (dir) => !trustedDirs.includes(dir) && !workspace.includes(dir)
+            );
+        } catch (err) {
+            ZoweLogger.warn(`Ancestor config discovery failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    return { workspace, ancestors, all: [...workspace, ...ancestors] };
+}
+
 /** True when `subjects` contains anything beyond what the user already declined. */
 export function hasNewUntrustedSubjects(subjects: string[]): boolean {
     return subjects.some((subject) => !declinedSubjects.has(subject));
@@ -279,18 +317,18 @@ export async function applyTrustDecision(trusted: boolean, subjects: string[]): 
             );
             return;
         }
-        const remainingDirs = getUntrustedTrustSubjects();
-        if (remainingDirs.length > 0) {
-            // Folders were added after the prompt was shown: they were not part of the consent.
-            ZoweLogger.info(`Workspace folders still require a trust decision: ${remainingDirs.join(",")}`);
+        const remaining = await getTrustDecisionSet();
+        if (remaining.all.length > 0) {
+            // Locations appeared after the prompt was shown: they were not part of the consent.
+            ZoweLogger.info(`Locations still require a trust decision: ${remaining.all.join(",")}`);
             await setWorkspaceTrustState("pending");
-            void showTrustNotification(remainingDirs);
+            void showTrustNotification(remaining);
             return;
         }
         await setWorkspaceTrustState("trusted");
         await completeDeferredActivation();
     } else {
-        declinedSubjects = new Set(getUntrustedTrustSubjects());
+        declinedSubjects = new Set((await getTrustDecisionSet()).all);
         ZoweLogger.warn(
             `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
         );
@@ -309,14 +347,14 @@ export async function applyTrustDecision(trusted: boolean, subjects: string[]): 
  * without blocking the window. Dismissing it leaves the current state unchanged — the banner
  * in the Zowe tree views remains as the persistent affordance to decide later.
  */
-export async function showTrustNotification(untrustedDirs: string[]): Promise<void> {
+export async function showTrustNotification(decisionSet: TrustDecisionSet): Promise<void> {
     const choice = await Gui.warningMessage(
         vscode.l10n.t({
             message:
-                "{0} workspace folder(s) have not been trusted as Zowe project directories. " +
-                "Zowe Explorer features are unavailable until you make a trust decision.",
-            args: [untrustedDirs.length],
-            comment: ["Number of untrusted workspace folders"],
+                "{0} location(s) require a trust decision before Zowe Explorer can start " +
+                "(workspace folders and any directories supplying Zowe team configuration).",
+            args: [decisionSet.all.length],
+            comment: ["Number of locations requiring a trust decision"],
         }),
         { items: [TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON, TRUST_TOAST_REVIEW_BUTTON] }
     );
@@ -325,7 +363,7 @@ export async function showTrustNotification(untrustedDirs: string[]): Promise<vo
         return;
     }
     if (choice === TRUST_PROMPT_TRUST_BUTTON || choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
-        await applyPromptChoice(choice === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
+        await applyPromptChoice(choice === TRUST_PROMPT_TRUST_BUTTON, decisionSet.all);
     }
 }
 
@@ -337,7 +375,7 @@ export async function showTrustNotification(untrustedDirs: string[]): Promise<vo
  * every currently untrusted folder (fail closed).
  */
 async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise<void> {
-    const currentUntrustedDirs = getUntrustedTrustSubjects();
+    const currentUntrustedDirs = (await getTrustDecisionSet()).all;
     if (trusted) {
         await applyTrustDecision(
             true,
@@ -357,26 +395,41 @@ async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise
  * gesture (the "Review" button on the toast, the tree banner link, or the command palette),
  * never unprompted. Returns the selected button without applying it.
  */
-export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.MessageItem | undefined> {
-    return Gui.warningMessage(
-        vscode.l10n.t({
-            message:
-                "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
-                "Trusting allows files in these folders, now and in the future, to:\n\n" +
-                "    •  Change Zowe Explorer settings\n" +
-                "    •  Define mainframe connections\n\n" +
-                "If you select '{1}', Zowe Explorer stays disabled for this session.",
-            args: [untrustedDirs.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
-            comment: ["List of untrusted directories", "'Don't trust' button text"],
-        }),
-        {
-            items: TRUST_PROMPT_BUTTONS,
-            vsCodeOpts: {
-                modal: true,
-                detail: vscode.l10n.t("Trust decisions are stored in Zowe's global settings."),
-            },
-        }
-    );
+export async function raiseTrustPrompt(decisionSet: TrustDecisionSet): Promise<vscode.MessageItem | undefined> {
+    const message =
+        decisionSet.ancestors.length > 0
+            ? vscode.l10n.t({
+                  message:
+                      "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
+                      "Zowe team configuration will also load from:\n\n{1}\n\n" +
+                      "Trusting allows files in all of these locations, now and in the future, to:\n\n" +
+                      "    •  Change Zowe Explorer settings\n" +
+                      "    •  Define mainframe connections\n\n" +
+                      "Zowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session.",
+                  args: [
+                      decisionSet.workspace.length > 0 ? decisionSet.workspace.join("\n") : vscode.l10n.t("(no untrusted workspace folders)"),
+                      decisionSet.ancestors.join("\n"),
+                      TRUST_PROMPT_DONT_TRUST_BUTTON.title,
+                  ],
+                  comment: ["List of untrusted directories", "List of ancestor config directories", "'Don't trust' button text"],
+              })
+            : vscode.l10n.t({
+                  message:
+                      "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
+                      "Trusting allows files in these folders, now and in the future, to:\n\n" +
+                      "    •  Change Zowe Explorer settings\n" +
+                      "    •  Define mainframe connections\n\n" +
+                      "If you select '{1}', Zowe Explorer stays disabled for this session.",
+                  args: [decisionSet.workspace.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
+                  comment: ["List of untrusted directories", "'Don't trust' button text"],
+              });
+    return Gui.warningMessage(message, {
+        items: TRUST_PROMPT_BUTTONS,
+        vsCodeOpts: {
+            modal: true,
+            detail: vscode.l10n.t("Trust decisions are stored in Zowe's global settings."),
+        },
+    });
 }
 
 /** Handler for the zowe.reviewWorkspaceTrust command (tree banner link and command palette). */
@@ -384,8 +437,8 @@ export async function reviewWorkspaceTrust(): Promise<void> {
     // A review re-opens every trust decision: ancestor-config directories declined earlier
     // in this session are re-prompted on the next configuration read.
     resetAncestorDecisions();
-    const untrustedDirs = getUntrustedTrustSubjects();
-    if (untrustedDirs.length === 0) {
+    const decisionSet = await getTrustDecisionSet();
+    if (decisionSet.all.length === 0) {
         if (currentTrustState !== "trusted") {
             // The last untrusted folder was removed while restricted: enable Zowe Explorer.
             await applyTrustDecision(true, []);
@@ -399,9 +452,9 @@ export async function reviewWorkspaceTrust(): Promise<void> {
         await reviewTrustedSubjects();
         return;
     }
-    const result = await raiseTrustPrompt(untrustedDirs);
+    const result = await raiseTrustPrompt(decisionSet);
     // In a modal dialog, cancelling (Esc) returns the close-affordance item ("Don't Trust").
-    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
+    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet.all);
 }
 
 /**
@@ -409,10 +462,14 @@ export async function reviewWorkspaceTrust(): Promise<void> {
  * viewsWelcome banner renders, set a short message above each tree, and raise the non-modal
  * trust notification. Full activation is deferred until the user grants trust.
  */
-export function enterRestrictedMode(context: vscode.ExtensionContext, deferredActivation: () => Promise<unknown>): void {
+export function enterRestrictedMode(
+    context: vscode.ExtensionContext,
+    deferredActivation: () => Promise<unknown>,
+    decisionSet: TrustDecisionSet
+): void {
     pendingActivation = deferredActivation;
     registerRestrictedViews(context);
-    void showTrustNotification(getUntrustedTrustSubjects());
+    void showTrustNotification(decisionSet);
 }
 
 /**
@@ -490,7 +547,8 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                 vscode.l10n.t({
                     message:
                         "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\n" +
-                        "Its files can define mainframe connections. Use this configuration?",
+                        "Its files can define mainframe connections. Zowe Explorer requires trust for every configuration source; " +
+                        "declining disables Zowe Explorer for this session.",
                     args: [dir],
                     comment: ["Directory path"],
                 }),
@@ -504,7 +562,12 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                 }
                 return true;
             }
-            ZoweLogger.info(`Declined team configuration from untrusted directory: ${dir}`);
+            ZoweLogger.warn(`Declined team configuration from untrusted directory: ${dir}`);
+            if (sessionActive) {
+                // Zowe Explorer requires complete trust for every configuration source; a
+                // declined source that appears mid-session disables the extension.
+                void applyTrustDecision(false, []);
+            }
             return false;
         })();
         ancestorDirDecisions.set(dir, decision);

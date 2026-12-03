@@ -24,13 +24,22 @@
       "Directory path"
     ]
   },
-  "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Use this configuration?/Directory path": {
-    "message": "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Use this configuration?",
+  "(no untrusted workspace folders)": "(no untrusted workspace folders)",
+  "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Zowe Explorer requires trust for every configuration source; declining disables Zowe Explorer for this session./Directory path": {
+    "message": "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Zowe Explorer requires trust for every configuration source; declining disables Zowe Explorer for this session.",
     "comment": [
       "Directory path"
     ]
   },
   "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.",
+  "Do you trust the authors of the files in these folders?\n\n{0}\n\nZowe team configuration will also load from:\n\n{1}\n\nTrusting allows files in all of these locations, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nZowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session./List of untrusted directoriesList of ancestor config directories'Don't trust' button text": {
+    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nZowe team configuration will also load from:\n\n{1}\n\nTrusting allows files in all of these locations, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nZowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session.",
+    "comment": [
+      "List of untrusted directories",
+      "List of ancestor config directories",
+      "'Don't trust' button text"
+    ]
+  },
   "Enable Zowe Explorer": "Enable Zowe Explorer",
   "Keep Trusting": "Keep Trusting",
   "Revoke Trust": "Revoke Trust",
@@ -2860,10 +2869,10 @@
   },
   "{0} was not deleted because some of its contents could not be moved.": "{0} was not deleted because some of its contents could not be moved.",
   "{0} was not deleted because some of its members could not be moved.": "{0} was not deleted because some of its members could not be moved.",
-  "{0} workspace folder(s) have not been trusted as Zowe project directories. Zowe Explorer features are unavailable until you make a trust decision./Number of untrusted workspace folders": {
-    "message": "{0} workspace folder(s) have not been trusted as Zowe project directories. Zowe Explorer features are unavailable until you make a trust decision.",
+  "{0} location(s) require a trust decision before Zowe Explorer can start (workspace folders and any directories supplying Zowe team configuration)./Number of locations requiring a trust decision": {
+    "message": "{0} location(s) require a trust decision before Zowe Explorer can start (workspace folders and any directories supplying Zowe team configuration).",
     "comment": [
-      "Number of untrusted workspace folders"
+      "Number of locations requiring a trust decision"
     ]
   },
   "{0} {1}": "{0} {1}",

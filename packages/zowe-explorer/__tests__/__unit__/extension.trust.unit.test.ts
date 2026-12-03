@@ -17,6 +17,8 @@ const trustMocks = vi.hoisted(() => {
         applyTrustDecision: vi.fn().mockResolvedValue(undefined),
         getUntrustedDirs: vi.fn().mockReturnValue([]),
         getUntrustedTrustSubjects: vi.fn().mockReturnValue([]),
+        getTrustDecisionSet: vi.fn().mockResolvedValue({ workspace: [], ancestors: [], all: [] }),
+        setAncestorConfigDiscovery: vi.fn(),
         initializeWorkspaceTrust: vi.fn(),
         runExclusive: vi.fn((fn: () => Promise<unknown>) => fn()),
         hasNewUntrustedSubjects: vi.fn().mockReturnValue(true),
@@ -41,7 +43,23 @@ import { Profiles } from "../../src/configuration/Profiles";
 import { ZoweSaveQueue } from "../../src/tools/ZoweSaveQueue";
 
 describe("extension workspace folder trust listener", () => {
-    afterEach(() => {
+    beforeEach(() => {
+        // vi.restoreAllMocks() in afterEach resets plain vi.fn implementations too;
+        // re-prime the module-mock defaults so late continuations never see undefined.
+        trustMocks.applyTrustDecision.mockResolvedValue(undefined);
+        trustMocks.getUntrustedDirs.mockReturnValue([]);
+        trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
+        trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
+        trustMocks.runExclusive.mockImplementation((fn: () => Promise<unknown>) => fn());
+        trustMocks.hasNewUntrustedSubjects.mockReturnValue(true);
+        trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
+        trustMocks.setWorkspaceTrustState.mockResolvedValue(undefined);
+        trustMocks.showTrustNotification.mockResolvedValue(undefined);
+    });
+
+    afterEach(async () => {
+        // Let any not-awaited listener continuations settle before mocks are restored
+        await new Promise((resolve) => setImmediate(resolve));
         trustMocks.setSessionActive(false);
         vi.clearAllMocks();
         vi.restoreAllMocks();
@@ -57,6 +75,7 @@ describe("extension workspace folder trust listener", () => {
         const downgrade = vi.fn().mockResolvedValue(undefined);
         vi.spyOn(Profiles, "getInstance").mockReturnValue({ downgradeToRestricted: downgrade } as any);
         trustMocks.getUntrustedTrustSubjects.mockReturnValue(["/untrusted"]);
+        trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: ["/untrusted"], ancestors: [], all: ["/untrusted"] });
         trustMocks.setSessionActive(true);
 
         await onWorkspaceFoldersChanged(context);
@@ -68,11 +87,12 @@ describe("extension workspace folder trust listener", () => {
         expect(trustMocks.isSessionActive()).toBe(false);
         expect(trustMocks.registerRestrictedViews).toHaveBeenCalledWith(context);
         expect(trustMocks.markReloadRequired).toHaveBeenCalled();
-        expect(trustMocks.showTrustNotification).toHaveBeenCalledWith(["/untrusted"]);
+        expect(trustMocks.showTrustNotification).toHaveBeenCalledWith({ workspace: ["/untrusted"], ancestors: [], all: ["/untrusted"] });
     });
 
     it("re-enables a restricted session once the last untrusted folder is removed", async () => {
         trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
+        trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
         trustMocks.getWorkspaceTrustState.mockReturnValue("pending");
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);
@@ -83,6 +103,7 @@ describe("extension workspace folder trust listener", () => {
 
     it("does nothing when all folders are trusted and the session is already trusted", async () => {
         trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
+        trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);

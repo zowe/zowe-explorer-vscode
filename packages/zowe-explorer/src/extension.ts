@@ -42,6 +42,8 @@ import {
     setWorkspaceTrustState,
     showTrustNotification,
     REVIEW_TRUST_COMMAND,
+    getTrustDecisionSet,
+    setAncestorConfigDiscovery,
 } from "./configuration/WorkspaceTrust";
 
 // Disposables that must outlive a torn-down session (trust review command, workspace folder
@@ -75,7 +77,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     // leaving half-dead trees on screen. Re-enabling afterwards requires a window reload.
     setTrustRevokedHandler(() => revokeSession(context));
 
-    if (untrustedDirs.length > 0) {
+    // SDK-backed discovery of ancestor directories containing team configuration, so the
+    // single trust prompt can list every location a decision is required for.
+    setAncestorConfigDiscovery(() => ProfilesUtils.discoverUntrustedConfigDirs());
+
+    const trustSet = await getTrustDecisionSet();
+    if (trustSet.all.length > 0) {
+        // The early state above only considers workspace subjects; ancestor config
+        // directories discovered via the SDK also require a decision.
+        await setWorkspaceTrustState("pending");
         // Fail closed while the user decides: instead of a blocking modal, defer activation,
         // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
         ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
@@ -83,7 +93,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
         // It is upgraded in place (same object) when trust completes activation.
         await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
-        enterRestrictedMode(context, () => activateFully(context, true));
+        enterRestrictedMode(context, () => activateFully(context, true), trustSet);
         // Still hand extenders the API register: registration methods (registerUssApi, ...)
         // and the extender API work so extenders can register during their own activation,
         // while the profile API getters return the disabled proxy until trust is granted.
@@ -125,8 +135,9 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
         if (isSessionActive()) {
             await revokeSession(context);
         }
+        const decisionSet = await getTrustDecisionSet();
         // Not awaited: the toast settles only when answered or explicitly dismissed.
-        void showTrustNotification(newUntrustedDirs);
+        void showTrustNotification(decisionSet);
     });
 }
 
