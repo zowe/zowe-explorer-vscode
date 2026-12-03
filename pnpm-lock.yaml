@@ -196,6 +196,9 @@ importers:
       '@zowe/core-for-zowe-sdk':
         specifier: ^8.43.0
         version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+      '@zowe/imperative':
+        specifier: ^8.43.0
+        version: 8.43.0(supports-color@8.1.1)
       '@zowe/secrets-for-zowe-sdk':
         specifier: ^8.39.1
         version: 8.39.1

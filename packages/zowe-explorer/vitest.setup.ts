@@ -112,8 +112,11 @@ process.on("unhandledRejection", (reason) => {
 });
 
 // Unit tests run as if the workspace trust decision was granted; suites that exercise the
-// untrusted/pending states set ZoweVsCodeExtension.isWorkspaceTrusted explicitly.
-import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+// untrusted/pending states call WorkspaceTrustFlag.set(false) explicitly. Set at top level too,
+// so that fixtures acquiring API objects during suite collection see a trusted workspace.
+// The flag module is dependency-free, so importing it here does not preload any SDK modules.
+import { WorkspaceTrustFlag } from "./src/configuration/WorkspaceTrustFlag";
+WorkspaceTrustFlag.set(true);
 beforeEach(() => {
-    ZoweVsCodeExtension.isWorkspaceTrusted = true;
+    WorkspaceTrustFlag.set(true);
 });

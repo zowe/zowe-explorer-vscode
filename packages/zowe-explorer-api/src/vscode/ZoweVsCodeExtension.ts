@@ -32,15 +32,6 @@ export class ZoweVsCodeExtension {
     private static mWorkspaceRootInitialized = false;
     private static mWorkspaceListener: vscode.Disposable | undefined = undefined;
 
-    private static readonly WORKSPACE_TRUSTED_CONTEXT = "zowe.workspaceTrusted";
-    public static isWorkspaceTrusted: boolean | undefined = undefined;
-
-    public static async setIsWorkspaceTrusted(trusted: boolean): Promise<void> {
-        if (trusted != this.isWorkspaceTrusted) {
-            await vscode.commands.executeCommand("setContext", ZoweVsCodeExtension.WORKSPACE_TRUSTED_CONTEXT, trusted);
-            this.isWorkspaceTrusted = trusted;
-        }
-    }
     public static get workspaceRoot(): vscode.WorkspaceFolder | undefined {
         if (!this.mWorkspaceRootInitialized) {
             this.mWorkspaceRootInitialized = true;
@@ -202,8 +193,8 @@ export class ZoweVsCodeExtension {
         if (baseProfile == null) {
             Gui.errorMessage(
                 `Login failed: No base or parent profile found to store SSO token for profile "${serviceProfile.name}". ` +
-                "To fix this, either convert this profile to a nested profile under a parent profile, " +
-                "or add a default base profile to your team configuration."
+                    "To fix this, either convert this profile to a nested profile under a parent profile, " +
+                    "or add a default base profile to your team configuration."
             );
             return false;
         }
@@ -211,7 +202,7 @@ export class ZoweVsCodeExtension {
         const secondaryProfile = opts.preferBaseToken ? serviceProfile : baseProfile;
         let tokenType: string | undefined =
             allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_BASIC ||
-                allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_CERT_PEM
+            allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_CERT_PEM
                 ? imperative.SessConstants.TOKEN_TYPE_APIML
                 : undefined;
 
@@ -404,8 +395,8 @@ export class ZoweVsCodeExtension {
         if (!baseProfile) {
             Gui.errorMessage(
                 `Logout failed: No base or parent profile found to remove SSO token for profile "${serviceProfile.name}". ` +
-                "To fix this, either convert this profile to a nested profile under a parent profile, " +
-                "or add a default base profile to your team configuration."
+                    "To fix this, either convert this profile to a nested profile under a parent profile, " +
+                    "or add a default base profile to your team configuration."
             );
             return false;
         }
@@ -612,8 +603,8 @@ export class ZoweVsCodeExtension {
         if (!newUser || options.rePrompt) {
             const fallbackValidateInput = options.userInputBoxOptions?.validateInput
                 ? (value: string): ReturnType<NonNullable<vscode.InputBoxOptions["validateInput"]>> => {
-                    return options.userInputBoxOptions?.validateInput?.(value);
-                }
+                      return options.userInputBoxOptions?.validateInput?.(value);
+                  }
                 : undefined;
             newUser = await Gui.showInputBox({
                 placeHolder: "User Name",

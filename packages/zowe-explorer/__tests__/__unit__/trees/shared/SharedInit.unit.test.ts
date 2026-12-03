@@ -878,6 +878,21 @@ describe("Test src/shared/extension", () => {
             added,
             removed: [],
         });
+        it("does not read restored remote workspace folders while the workspace is not trusted", async () => {
+            const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+            const getInstanceSpy = vi.spyOn(Profiles, "getInstance");
+            const readDirMock = vi.spyOn(vscode.workspace.fs, "readDirectory");
+            WorkspaceTrustFlag.set(false);
+            try {
+                await SharedInit.setupRemoteWorkspaceFolders(getFakeEventInfo([{ uri: { scheme: "zowe-ds", path: "/lpar/A.B" } }]));
+                expect(getInstanceSpy).not.toHaveBeenCalled();
+                expect(readDirMock).not.toHaveBeenCalled();
+            } finally {
+                WorkspaceTrustFlag.set(true);
+                getInstanceSpy.mockRestore();
+                readDirMock.mockRestore();
+            }
+        });
         describe("extender types", () => {
             let mockGetSession: Mock;
             let mockGetCommonApi: Mock;

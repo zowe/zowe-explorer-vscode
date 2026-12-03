@@ -16,6 +16,7 @@ import * as loggerConfig from "../../log4jsconfig.json";
 import * as path from "path";
 import { Gui, handleError, imperative, MessageSeverity, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import type { Config, LayoutFunction, LayoutsParam, LoggingEvent } from "log4js";
+import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
 
 export class ZoweLogger {
     public static zeOutputChannel: vscode.OutputChannel;
@@ -27,7 +28,7 @@ export class ZoweLogger {
 
     public static async initializeZoweLogger(context: vscode.ExtensionContext): Promise<string> {
         try {
-            const logsPath: string = ZoweVsCodeExtension.customLoggingPath ?? context.extensionPath;
+            const logsPath: string = ZoweLogger.getCustomLoggingPath() ?? context.extensionPath;
             this.initializeImperativeLogger(logsPath);
             return logsPath;
         } catch (err) {
@@ -37,6 +38,17 @@ export class ZoweLogger {
                 await Gui.errorMessage(`${errorMessage}: ${error.message}`);
             });
         }
+    }
+
+    /**
+     * The custom log folder setting. Until the workspace is trusted, only the user-level value
+     * is honored, so that workspace settings cannot direct where Zowe Explorer writes logs.
+     */
+    private static getCustomLoggingPath(): string | undefined {
+        if (WorkspaceTrustFlag.isTrusted) {
+            return ZoweVsCodeExtension.customLoggingPath;
+        }
+        return vscode.workspace.getConfiguration("zowe").inspect<string>("files.logsFolder.path")?.globalValue || undefined;
     }
 
     /**

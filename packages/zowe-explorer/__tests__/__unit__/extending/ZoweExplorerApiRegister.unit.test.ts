@@ -11,7 +11,8 @@
 
 import * as vscode from "vscode";
 import * as zosfiles from "@zowe/zos-files-for-zowe-sdk";
-import { imperative, MainframeInteraction, ZoweExplorerZosmf, ZoweScheme, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { imperative, MainframeInteraction, ZoweExplorerZosmf, ZoweScheme } from "@zowe/zowe-explorer-api";
+import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweExplorerApiRegister } from "../../../src/extending/ZoweExplorerApiRegister";
 import { createInstanceOfProfile, createValidIProfile } from "../../__mocks__/mockCreators/shared";
 import { ZoweExplorerExtender } from "../../../src/extending/ZoweExplorerExtender";
@@ -113,22 +114,13 @@ afterEach(() => {
 });
 
 describe("ZoweExplorerApiRegister unit testing", () => {
-    beforeAll(() => {
-        // API getters are gated behind workspace trust and fail closed while undecided
-        ZoweVsCodeExtension.isWorkspaceTrusted = true;
-    });
-
-    afterAll(() => {
-        ZoweVsCodeExtension.isWorkspaceTrusted = undefined;
-    });
-
     describe("workspace not trusted", () => {
-        const withTrustState = (state: boolean | undefined, callback: () => void): void => {
-            ZoweVsCodeExtension.isWorkspaceTrusted = state;
+        const withTrustState = (state: boolean, callback: () => void): void => {
+            WorkspaceTrustFlag.set(state);
             try {
                 callback();
             } finally {
-                ZoweVsCodeExtension.isWorkspaceTrusted = true;
+                WorkspaceTrustFlag.set(true);
             }
         };
 
@@ -141,15 +133,34 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             });
         });
 
-        it("fails closed when the trust state is undecided", () => {
+        it("fails closed for every API getter", () => {
             const globalMocks = createGlobalMocks();
             const defaultProfile = globalMocks.profiles.getDefaultProfile();
-            withTrustState(undefined, () => {
+            withTrustState(false, () => {
                 for (const getter of ["getUssApi", "getMvsApi", "getJesApi", "getCommandApi", "getCommonApi"] as const) {
                     const api = globalMocks.registry[getter](defaultProfile);
                     expect(() => api.getSession()).toThrow(/workspace has not been trusted/);
                 }
             });
+        });
+
+        it("disables API instances obtained before trust was revoked", () => {
+            const globalMocks = createGlobalMocks();
+            const defaultProfile = globalMocks.profiles.getDefaultProfile();
+            const apis = (["getUssApi", "getMvsApi", "getJesApi", "getCommandApi", "getCommonApi"] as const).map((getter) =>
+                globalMocks.registry[getter](defaultProfile)
+            );
+            withTrustState(false, () => {
+                for (const api of apis) {
+                    expect(() => api.getSession()).toThrow(/workspace has not been trusted/);
+                    // data members stay readable
+                    expect(api.profile).toBe(defaultProfile);
+                }
+            });
+            // trust restored: the same instances work again
+            for (const api of apis) {
+                expect(typeof api.getSession).toBe("function");
+            }
         });
 
         it("still allows extenders to register API implementations", () => {

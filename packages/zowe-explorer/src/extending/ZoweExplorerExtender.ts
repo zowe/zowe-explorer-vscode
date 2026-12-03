@@ -30,6 +30,7 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
+import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -181,11 +182,15 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         // will be created with the appropriate meta data. If not called the user will
         // see errors when creating a profile of any type.
         const zoweDir = FileManagement.getZoweDir();
-        // Until the workspace is trusted, read user-level configuration only: imperative
-        // auto-trusts a caller-supplied projectDir, so passing the workspace folder here
-        // would load project team config from an untrusted workspace.
-        const workspaceDir = ZoweVsCodeExtension.isWorkspaceTrusted === true ? ZoweVsCodeExtension.workspaceRoot?.uri : undefined;
-        const projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : undefined;
+        // Until the workspace is trusted, read user-level configuration only. Imperative
+        // auto-trusts both a caller-supplied projectDir and an omitted one (which falls back to
+        // the extension host's working directory), so pass `false` to disable project config
+        // discovery entirely.
+        let projectDir: string | false | undefined = false;
+        if (WorkspaceTrustFlag.isTrusted) {
+            const workspaceDir = ZoweVsCodeExtension.workspaceRoot?.uri;
+            projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : undefined;
+        }
 
         /**
          * This should create initialize the loadedConfig if it is not already

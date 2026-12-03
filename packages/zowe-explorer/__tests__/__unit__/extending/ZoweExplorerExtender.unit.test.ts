@@ -24,6 +24,7 @@ import { ZoweLogger } from "../../../src/tools/ZoweLogger";
 import { UssFSProvider } from "../../../src/trees/uss/UssFSProvider";
 import { ProfilesUtils } from "../../../src/utils/ProfilesUtils";
 import { ErrorCorrelator, FileManagement, Gui, ProfilesCache, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { DatasetTree } from "../../../src/trees/dataset/DatasetTree";
 import { USSTree } from "../../../src/trees/uss/USSTree";
 import { JobTree } from "../../../src/trees/job/JobTree";
@@ -254,8 +255,7 @@ describe("ZoweExplorerExtender unit tests", () => {
 
     it("initForZowe reads user-level config only and queues profile configs while the workspace is not trusted", async () => {
         const blockMocks = await createBlockMocks();
-        const previousTrust = ZoweVsCodeExtension.isWorkspaceTrusted;
-        ZoweVsCodeExtension.isWorkspaceTrusted = false;
+        WorkspaceTrustFlag.set(false);
         Object.defineProperty(vscode.workspace, "workspaceFolders", {
             value: [{ uri: { fsPath: "test" } }],
             configurable: true,
@@ -272,7 +272,8 @@ describe("ZoweExplorerExtender unit tests", () => {
             await expect(blockMocks.instTest.initForZowe("test-type", [typeConfig])).resolves.not.toThrow();
 
             // no project config is read from the untrusted workspace
-            expect(readProfilesFromDiskSpy).toHaveBeenCalledWith(expect.objectContaining({ projectDir: undefined }));
+            // projectDir: false disables project config discovery; undefined would search from the process cwd
+            expect(readProfilesFromDiskSpy).toHaveBeenCalledWith(expect.objectContaining({ projectDir: false }));
             // schema contribution (user-level) still happens
             expect(updateSchemaSpy).toHaveBeenCalled();
 
@@ -287,7 +288,7 @@ describe("ZoweExplorerExtender unit tests", () => {
             setupProfileInfoSpy.mockRestore();
             updateSchemaSpy.mockRestore();
             getProfilesCacheSpy.mockRestore();
-            ZoweVsCodeExtension.isWorkspaceTrusted = previousTrust;
+            WorkspaceTrustFlag.set(true);
         }
     });
 

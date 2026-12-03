@@ -60,6 +60,7 @@ import { ReleaseNotes } from "../../utils/ReleaseNotes";
 import { JobFSProvider } from "../job/JobFSProvider";
 import { ZosmfRestClient } from "@zowe/core-for-zowe-sdk";
 import * as zowex from "zowex-for-zowe-explorer";
+import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
 
 export class SharedInit {
     public static lastFocusedNode: { provider: IZoweTree<IZoweTreeNode>; node: IZoweTreeNode };
@@ -649,6 +650,11 @@ export class SharedInit {
     }
 
     public static async setupRemoteWorkspaceFolders(e?: vscode.WorkspaceFoldersChangeEvent, profileType?: string): Promise<void> {
+        // Restored zowe-ds/zowe-uss mounts are read with the user's credentials: never do so
+        // automatically before the workspace (including a saved workspace file) is trusted.
+        if (!WorkspaceTrustFlag.isTrusted) {
+            return;
+        }
         const profInfo = Profiles.getInstance();
         const uriMap = new Map<string, UriFsInfo>();
         const profileNames = new Set<string>(profInfo.getProfiles(profileType).map((prof) => prof.name));

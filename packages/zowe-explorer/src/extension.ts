@@ -24,21 +24,26 @@ import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
-import { FeatureFlags, FileManagement, Poller, Validation } from "@zowe/zowe-explorer-api";
-import { AppSettings } from "@zowe/imperative";
-import { join } from "path";
+import { FeatureFlags, Poller, Validation } from "@zowe/zowe-explorer-api";
 import {
+    applyTrustDecision,
     enterRestrictedMode,
     getUntrustedDirs,
     getWorkspaceTrustState,
+    isSessionActive,
     markReloadRequired,
     registerRestrictedViews,
     reviewWorkspaceTrust,
+    setSessionActive,
     setTrustRevokedHandler,
     setWorkspaceTrustState,
     showTrustNotification,
     REVIEW_TRUST_COMMAND,
 } from "./configuration/WorkspaceTrust";
+
+// Disposables that must outlive a torn-down session (trust review command, workspace folder
+// listener), so they are kept out of context.subscriptions and disposed in deactivate().
+let trustDisposables: vscode.Disposable[] = [];
 
 /**
  * The function that runs when the extension is loaded
@@ -48,47 +53,74 @@ import {
  * @returns {Promise<ZoweExplorerApiRegister>}
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
-    if (!AppSettings.initialized) {
-        AppSettings.initialize(join(FileManagement.getZoweDir(), "settings", "imperative.json"), {
-            overrides: undefined,
-        });
-    }
-
-    // todo don't enable logging until after trust? But then can't log trust failure message.
+    // Decide trust before initializing the logger, so that a workspace-scoped log folder
+    // setting is only honored once the workspace is trusted (see ZoweLogger).
+    const untrustedDirs = getUntrustedDirs();
+    await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
 
-    // Registered outside context.subscriptions on purpose: the tree banner link must keep
-    // working even after a trusted session is torn down (see onDidChangeWorkspaceFolders below).
-    // VS Code disposes it with the extension host on shutdown.
-    vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust());
+    disposeTrustDisposables();
+    trustDisposables.push(
+        // Must keep working after a trusted session is torn down (tree banner link).
+        vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust()),
+        vscode.workspace.onDidChangeWorkspaceFolders(() => onWorkspaceFoldersChanged(context))
+    );
 
     // When trust is revoked while a full session is running, tear the session down and
     // return the tree views to the restricted state (Trust Workspace button) instead of
     // leaving half-dead trees on screen. Re-enabling afterwards requires a window reload.
-    setTrustRevokedHandler(async () => {
-        await teardownSession(context);
-        registerRestrictedViews(context);
-        markReloadRequired();
-    });
+    setTrustRevokedHandler(() => revokeSession(context));
 
-    const untrustedDirs = getUntrustedDirs();
     if (untrustedDirs.length > 0) {
         // Fail closed while the user decides: instead of a blocking modal, defer activation,
         // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
-        await setWorkspaceTrustState("pending");
         ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
         // User-level-only profiles cache so that extenders activating before the trust
         // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
         // It is upgraded in place (same object) when trust completes activation.
         await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
-        enterRestrictedMode(context, () => activateFully(context));
+        enterRestrictedMode(context, () => activateFully(context, true));
         // Still hand extenders the API register: registration methods (registerUssApi, ...)
         // and the extender API work so extenders can register during their own activation,
         // while the profile API getters return the disabled proxy until trust is granted.
         return ZoweExplorerApiRegister.getInstance();
     }
-    await setWorkspaceTrustState("trusted");
-    return activateFully(context);
+    return activateFully(context, false);
+}
+
+function disposeTrustDisposables(): void {
+    for (const disposable of trustDisposables) {
+        disposable?.dispose();
+    }
+    trustDisposables = [];
+}
+
+/**
+ * Re-evaluates trust whenever workspace folders change. Adding an untrusted folder fails
+ * closed immediately: a running session is torn down before the user is asked, so no
+ * command, provider or previously obtained API client keeps working while trust is pending.
+ * Removing the last untrusted folder re-enables a restricted session.
+ */
+export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext): Promise<void> {
+    const newUntrustedDirs = getUntrustedDirs();
+    if (newUntrustedDirs.length === 0) {
+        if (getWorkspaceTrustState() !== "trusted") {
+            await applyTrustDecision(true, []);
+        }
+        return;
+    }
+    await setWorkspaceTrustState("pending");
+    if (isSessionActive()) {
+        await revokeSession(context);
+    }
+    // Not awaited: the toast settles only when answered or explicitly dismissed.
+    void showTrustNotification(newUntrustedDirs);
+}
+
+async function revokeSession(context: vscode.ExtensionContext): Promise<void> {
+    await teardownSession(context);
+    registerRestrictedViews(context);
+    markReloadRequired();
 }
 
 /**
@@ -96,28 +128,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
  * Runs immediately when all workspace folders are already trusted, or later from the
  * trust notification / tree banner when the user grants trust.
  */
-async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
-    context.subscriptions.push(
-        vscode.workspace.onDidChangeWorkspaceFolders(async (_event: vscode.WorkspaceFoldersChangeEvent) => {
-            const newUntrustedDirs = getUntrustedDirs();
-            if (newUntrustedDirs.length === 0) {
-                return;
-            }
-            // Fail closed immediately (disables contributed commands, panel views and extender
-            // APIs), then ask. Unlike at startup there is no modal: the session keeps running
-            // in the restricted state until the user answers the toast or the tree banner.
-            await setWorkspaceTrustState("pending");
-            await showTrustNotification(newUntrustedDirs);
-            if (getWorkspaceTrustState() !== "trusted" && Constants.ACTIVATED) {
-                // Still undecided after dismissing the toast: fail closed the same way an
-                // explicit decline does (the decline path runs the revocation handler from
-                // applyTrustDecision, in which case ACTIVATED is already false here).
-                await teardownSession(context);
-                registerRestrictedViews(context);
-                markReloadRequired();
-            }
-        })
-    );
+async function activateFully(context: vscode.ExtensionContext, startedRestricted: boolean): Promise<ZoweExplorerApiRegister> {
+    setSessionActive(true);
+    if (startedRestricted) {
+        // The logger was initialized with user-level settings only; apply workspace settings now.
+        await SharedInit.initZoweLogger(context);
+    }
     ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
 
     await FeatureFlags.init();
@@ -153,16 +169,21 @@ async function activateFully(context: vscode.ExtensionContext): Promise<ZoweExpl
 
     return ZoweExplorerApiRegister.getInstance();
 }
+
 /**
- * Tears down a fully activated session after trust is revoked: disposes commands, tree and
- * filesystem providers, stops pollers and flushes the save queue. The logger stays alive so
- * the continuing restricted session (trust banner, review command) can still log.
+ * Tears down a fully activated session after trust is revoked: flushes the save queue,
+ * disposes commands, tree and filesystem providers, stops pollers and downgrades the shared
+ * profiles cache to user-level configuration. The logger stays alive so the continuing
+ * restricted session (trust banner, review command) can still log.
  */
 async function teardownSession(context: vscode.ExtensionContext): Promise<void> {
-    if (!Constants.ACTIVATED) {
+    if (!isSessionActive()) {
         return;
     }
+    setSessionActive(false);
     Constants.ACTIVATED = false;
+    // Flush pending saves while the filesystem providers are still registered.
+    await ZoweSaveQueue.all();
     for (const subscription of context.subscriptions.splice(0)) {
         try {
             subscription.dispose();
@@ -173,7 +194,7 @@ async function teardownSession(context: vscode.ExtensionContext): Promise<void> 
     for (const reqId of Object.keys(Poller.pollRequests)) {
         Poller.removeRequest(reqId);
     }
-    await ZoweSaveQueue.all();
+    await Profiles.getInstance()?.downgradeToRestricted();
 }
 
 /**
@@ -183,6 +204,8 @@ async function teardownSession(context: vscode.ExtensionContext): Promise<void> 
  */
 export async function deactivate(): Promise<void> {
     await ZoweSaveQueue.all();
+    disposeTrustDisposables();
+    setSessionActive(false);
     Constants.ACTIVATED = false;
     ZoweLogger.disposeZoweLogger();
 }

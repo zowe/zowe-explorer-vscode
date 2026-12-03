@@ -21,13 +21,13 @@ import {
     ZosEncoding,
     ZoweExplorerZosmf,
     ZoweScheme,
-    ZoweVsCodeExtension,
     imperative,
 } from "@zowe/zowe-explorer-api";
 import { ZoweExplorerExtender } from "./ZoweExplorerExtender";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { ZoweDisabledApiProxy } from "./ZoweDisabledApiProxy";
+import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
 
 /**
  * The Zowe Explorer API Register singleton that gets exposed to other VS Code
@@ -121,14 +121,37 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * failures are diagnosable from the Zowe Explorer log.
      */
     private static disabledApiIfUntrusted<T>(apiName: string): T | undefined {
-        if (ZoweVsCodeExtension.isWorkspaceTrusted === true) {
+        if (WorkspaceTrustFlag.isTrusted) {
             return undefined;
         }
+        ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
+        return ZoweDisabledApiProxy as T;
+    }
+
+    private static warnUntrustedOnce(apiName: string): void {
         if (!ZoweExplorerApiRegister.warnedUntrustedApis.has(apiName)) {
             ZoweExplorerApiRegister.warnedUntrustedApis.add(apiName);
             ZoweLogger.warn(`Returning disabled API for ${apiName}: the workspace has not been trusted.`);
         }
-        return ZoweDisabledApiProxy as T;
+    }
+
+    /**
+     * Wraps an API instance handed out while the workspace is trusted so that trust is
+     * re-checked on every method access. If trust is revoked later (e.g. an untrusted folder
+     * is added), clients obtained earlier stop working too instead of remaining usable.
+     * Non-function members (such as `profile`) are passed through unchanged.
+     */
+    private static gateUntilTrusted<T extends object>(api: T, apiName: string): T {
+        return new Proxy(api, {
+            get(target, name, receiver): unknown {
+                const value = Reflect.get(target, name, receiver);
+                if (WorkspaceTrustFlag.isTrusted || typeof value !== "function") {
+                    return value;
+                }
+                ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
+                return Reflect.get(ZoweDisabledApiProxy as object, name);
+            },
+        });
     }
 
     // These are the different API registries currently available to extenders
@@ -281,7 +304,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.ussApiImplementations.get(profile.type)) as MainframeInteraction.IUss;
             api.profile = profile;
-            return api;
+            return ZoweExplorerApiRegister.gateUntilTrusted(api, "getUssApi");
         } else {
             throw new Error(
                 vscode.l10n.t({
@@ -307,7 +330,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.mvsApiImplementations.get(profile.type)) as MainframeInteraction.IMvs;
             api.profile = profile;
-            return api;
+            return ZoweExplorerApiRegister.gateUntilTrusted(api, "getMvsApi");
         } else {
             throw new Error(
                 vscode.l10n.t({
@@ -333,7 +356,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.jesApiImplementations.get(profile.type)) as MainframeInteraction.IJes;
             api.profile = profile;
-            return api;
+            return ZoweExplorerApiRegister.gateUntilTrusted(api, "getJesApi");
         } else {
             throw new Error(
                 vscode.l10n.t({
@@ -359,7 +382,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.commandApiImplementations.get(profile.type)) as MainframeInteraction.ICommand;
             api.profile = profile;
-            return api;
+            return ZoweExplorerApiRegister.gateUntilTrusted(api, "getCommandApi");
         } else {
             throw new Error(
                 vscode.l10n.t({

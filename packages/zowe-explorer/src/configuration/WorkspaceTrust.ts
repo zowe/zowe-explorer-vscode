@@ -10,10 +10,11 @@
  */
 
 import * as vscode from "vscode";
-import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import * as path from "path";
+import { FileManagement, Gui } from "@zowe/zowe-explorer-api";
 import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
-import { Constants } from "./Constants";
+import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
 
 /**
  * Trust is tri-state: "pending" means the user has not yet answered the trust notification.
@@ -31,10 +32,22 @@ export const TRUST_TOAST_REVIEW_BUTTON: vscode.MessageItem = { title: vscode.l10
 
 export const REVIEW_TRUST_COMMAND = "zowe.reviewWorkspaceTrust";
 const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
+const WORKSPACE_TRUSTED_CONTEXT = "zowe.workspaceTrusted";
 const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
 
 let currentTrustState: WorkspaceTrustState | undefined;
 let trustRevokedHandler: (() => Promise<void>) | undefined;
+// True while a fully activated session (commands, tree and FS providers) is registered.
+// Tracked here instead of Constants.ACTIVATED, which only flips once a Zowe tree is shown.
+let sessionActive = false;
+
+export function isSessionActive(): boolean {
+    return sessionActive;
+}
+
+export function setSessionActive(active: boolean): void {
+    sessionActive = active;
+}
 
 /**
  * Registers the callback invoked when trust is revoked while a fully activated session is
@@ -62,9 +75,10 @@ export function markReloadRequired(): void {
 
 export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
     currentTrustState = state;
+    // "pending" counts as untrusted for the boolean flag and context that gate commands, panel views and extender APIs.
+    WorkspaceTrustFlag.set(state === "trusted");
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
-    // "pending" counts as untrusted for the boolean context that gates commands, panel views and extender APIs.
-    await ZoweVsCodeExtension.setIsWorkspaceTrusted(state === "trusted");
+    await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, state === "trusted");
 }
 
 /**
@@ -90,6 +104,11 @@ function canonicalPath(fsPath: string): string {
  * they cannot be stored in trustedProjectDirs (no local realpath exists for them), and their
  * content is fetched from the mainframe with the user's own credentials via an action the
  * user initiated from an already-trusted session.
+ *
+ * A saved workspace file (.code-workspace) is also part of the decision: it can carry
+ * workspace-wide Zowe settings and restore virtual zowe-ds/zowe-uss mounts that are read
+ * automatically on activation, so the directory containing it must be trusted as well.
+ * Untitled workspaces are stored by VS Code itself and are not considered.
  */
 export function getUntrustedDirs(): string[] {
     // Read the trusted list fresh from disk on every check: AppSettings caches the settings
@@ -97,15 +116,23 @@ export function getUntrustedDirs(): string[] {
     // (TrustedConfigManager writes the file directly), which made later prompts re-list
     // already-trusted folders as untrusted.
     const trustedDirs: string[] = TrustedConfigManager.list(FileManagement.getZoweDir()).map(canonicalPath);
-    return (vscode.workspace.workspaceFolders ?? [])
+    const candidates = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === "file")
-        .map((folder) => canonicalPath(folder.uri.fsPath))
-        .filter((fsPath) => !trustedDirs.includes(fsPath));
+        .map((folder) => canonicalPath(folder.uri.fsPath));
+    const workspaceFile = vscode.workspace.workspaceFile;
+    if (workspaceFile?.scheme === "file") {
+        candidates.push(canonicalPath(path.dirname(workspaceFile.fsPath)));
+    }
+    return [...new Set(candidates)].filter((fsPath) => !trustedDirs.includes(fsPath));
 }
 
 /**
  * Persist and apply the user's trust decision. Trusting completes any deferred activation;
  * declining leaves (or puts) the extension in the restricted state with the tree banner visible.
+ *
+ * Trust is only granted for `dirs` (the folders the user was shown). The session is enabled
+ * only if no untrusted folder remains afterwards; otherwise the state stays pending and the
+ * user is asked about the remaining folders.
  */
 export async function applyTrustDecision(trusted: boolean, dirs: string[]): Promise<void> {
     if (trusted) {
@@ -124,6 +151,14 @@ export async function applyTrustDecision(trusted: boolean, dirs: string[]): Prom
             );
             return;
         }
+        const remainingDirs = getUntrustedDirs();
+        if (remainingDirs.length > 0) {
+            // Folders were added after the prompt was shown: they were not part of the consent.
+            ZoweLogger.info(`Workspace folders still require a trust decision: ${remainingDirs.join(",")}`);
+            await setWorkspaceTrustState("pending");
+            void showTrustNotification(remainingDirs);
+            return;
+        }
         await setWorkspaceTrustState("trusted");
         await completeDeferredActivation();
     } else {
@@ -131,7 +166,7 @@ export async function applyTrustDecision(trusted: boolean, dirs: string[]): Prom
             `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
         );
         await setWorkspaceTrustState("untrusted");
-        if (Constants.ACTIVATED && trustRevokedHandler != null) {
+        if (sessionActive && trustRevokedHandler != null) {
             // Trust was revoked while a fully activated session was running (e.g. an
             // untrusted folder was added and the user declined): tear the session down and
             // return the tree views to the restricted state with the Trust Workspace button.
@@ -161,17 +196,30 @@ export async function showTrustNotification(untrustedDirs: string[]): Promise<vo
         return;
     }
     if (choice === TRUST_PROMPT_TRUST_BUTTON || choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
-        // The toast can sit unanswered while the trust state moves on (folders added, or a
-        // decision made through the tree banner); apply the choice to the live state, not
-        // the list captured when the toast was shown.
-        const currentUntrustedDirs = getUntrustedDirs();
-        if (currentUntrustedDirs.length === 0) {
-            // Everything became trusted while the toast was open (e.g. through the tree
-            // banner); make sure any deferred activation still completes.
-            await applyTrustDecision(true, []);
-            return;
-        }
-        await applyTrustDecision(choice === TRUST_PROMPT_TRUST_BUTTON, currentUntrustedDirs);
+        await applyPromptChoice(choice === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
+    }
+}
+
+/**
+ * Applies a choice from a prompt that may have been answered after the folder set changed
+ * (the toast can sit unanswered while folders are added or trusted through the tree banner).
+ * Trust is granted only for folders that were shown in the prompt and are still untrusted;
+ * {@link applyTrustDecision} re-prompts for any folders added since. Declining applies to
+ * every currently untrusted folder (fail closed).
+ */
+async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise<void> {
+    const currentUntrustedDirs = getUntrustedDirs();
+    if (trusted) {
+        await applyTrustDecision(
+            true,
+            shownDirs.filter((dir) => currentUntrustedDirs.includes(dir))
+        );
+    } else if (currentUntrustedDirs.length === 0) {
+        // Everything became trusted while the prompt was open; make sure any deferred
+        // activation still completes.
+        await applyTrustDecision(true, []);
+    } else {
+        await applyTrustDecision(false, currentUntrustedDirs);
     }
 }
 
@@ -206,12 +254,17 @@ export async function raiseTrustPrompt(untrustedDirs: string[]): Promise<vscode.
 export async function reviewWorkspaceTrust(): Promise<void> {
     const untrustedDirs = getUntrustedDirs();
     if (untrustedDirs.length === 0) {
+        if (currentTrustState !== "trusted") {
+            // The last untrusted folder was removed while restricted: enable Zowe Explorer.
+            await applyTrustDecision(true, []);
+            return;
+        }
         Gui.infoMessage(vscode.l10n.t("All workspace folders are trusted Zowe project directories."));
         return;
     }
     const result = await raiseTrustPrompt(untrustedDirs);
     // In a modal dialog, cancelling (Esc) returns the close-affordance item ("Don't Trust").
-    await applyTrustDecision(result === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
+    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, untrustedDirs);
 }
 
 /**

@@ -157,6 +157,15 @@ export class ProfilesCache {
         }
     }
 
+    /**
+     * The project directory passed to Imperative when profiles are read from disk.
+     * Subclasses can return `false` to disable project config discovery entirely
+     * (`undefined` makes Imperative search upward from the process working directory).
+     */
+    protected getProjectDirForRead(): string | false | undefined {
+        return this.cwd;
+    }
+
     public async getProfileInfo(_envTheia = false): Promise<imperative.ProfileInfo> {
         if (this.profileInfo == null) {
             // Get credential manager options from imperative.json if available
@@ -173,7 +182,7 @@ export class ProfilesCache {
                 credMgrOverride: defaultCredentialManager,
             });
         }
-        await this.profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: this.cwd });
+        await this.profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: this.getProjectDirForRead() });
         this.checkForEnvVarAndUpdate();
         return this.profileInfo;
     }

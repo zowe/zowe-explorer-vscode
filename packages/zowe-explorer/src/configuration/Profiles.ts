@@ -82,6 +82,30 @@ export class Profiles extends ProfilesCache {
     /** True while this cache reads user-level configuration only (workspace trust pending). */
     public restrictedMode = false;
 
+    /**
+     * Downgrades the shared cache back to user-level configuration after trust is revoked.
+     * The same object is kept so that references already held by extenders stop seeing
+     * project-level profiles as well.
+     */
+    public async downgradeToRestricted(): Promise<void> {
+        this.restrictedMode = true;
+        this.cwd = undefined;
+        this.mProfileInfo = null;
+        try {
+            await this.refresh(ZoweExplorerApiRegister.getInstance());
+        } catch (err) {
+            ZoweLogger.error(err);
+        }
+    }
+
+    /**
+     * While restricted, pass `projectDir: false` so Imperative skips project config discovery.
+     * Passing `undefined` would make it search upward from the extension host's working directory.
+     */
+    protected getProjectDirForRead(): string | false | undefined {
+        return this.restrictedMode ? false : super.getProjectDirForRead();
+    }
+
     public static getInstance(): Profiles {
         ZoweLogger.trace("Profiles.getInstance called.");
         return Profiles.loader;
@@ -1369,7 +1393,7 @@ export class Profiles extends ProfilesCache {
         const existingLayers: imperative.IConfigLayer[] = [];
         const config = await imperative.Config.load("zowe", {
             homeDir: FileManagement.getZoweDir(),
-            projectDir: ZoweVsCodeExtension.workspaceRoot?.uri.fsPath,
+            projectDir: this.restrictedMode ? false : ZoweVsCodeExtension.workspaceRoot?.uri.fsPath,
         });
         const layers = config.layers;
         layers.forEach((layer) => {

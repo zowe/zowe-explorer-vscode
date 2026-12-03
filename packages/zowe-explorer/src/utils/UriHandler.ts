@@ -24,6 +24,8 @@ export class ZoweUriHandler implements UriHandler {
      */
     public static readonly CONFIRM_SETTING = "zowe.security.confirmExternalUriRequests";
 
+    private static readonly SUPPORTED_SCHEMES: string[] = [ZoweScheme.DS, ZoweScheme.USS];
+
     private static instance: ZoweUriHandler = null;
     private constructor() {}
 
@@ -51,7 +53,9 @@ export class ZoweUriHandler implements UriHandler {
             ZoweLogger.warn("Rejected external URI request: the provided URI is malformed.");
             return;
         }
-        if (uri.scheme === ZoweScheme.Jobs || !Object.values(ZoweScheme).some((scheme) => scheme === parsedUri.scheme)) {
+        // Only data set and USS resources can be opened from an external link.
+        if (!ZoweUriHandler.SUPPORTED_SCHEMES.includes(parsedUri.scheme)) {
+            ZoweLogger.warn(`Rejected external URI request: unsupported scheme "${parsedUri.scheme}".`);
             return;
         }
 
@@ -69,9 +73,25 @@ export class ZoweUriHandler implements UriHandler {
             return;
         }
 
-        if (SettingsConfig.getDirectValue<boolean>(ZoweUriHandler.CONFIRM_SETTING, false) && !(await this.confirmRequest(parsedUri, uriInfo))) {
-            ZoweLogger.info(`The user declined the external URI request for ${parsedUri.toString()}`);
-            return;
+        if (SettingsConfig.getDirectValue<boolean>(ZoweUriHandler.CONFIRM_SETTING, false)) {
+            // Captured before prompting: the profile object may be updated in place meanwhile.
+            const approvedEndpoint = ZoweUriHandler.endpointOf(uriInfo);
+            if (!(await this.confirmRequest(parsedUri, uriInfo))) {
+                ZoweLogger.info(`The user declined the external URI request for ${parsedUri.toString()}`);
+                return;
+            }
+            // The profile could have been refreshed while the confirmation was open: only
+            // proceed if it still targets the endpoint the user approved.
+            let confirmedInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>;
+            try {
+                confirmedInfo = FsAbstractUtils.getInfoForUri(parsedUri, Profiles.getInstance());
+            } catch (err) {
+                confirmedInfo = undefined;
+            }
+            if (ZoweUriHandler.endpointOf(confirmedInfo) !== approvedEndpoint) {
+                ZoweLogger.warn(`Rejected external URI request: the endpoint of profile "${uriInfo.profileName}" changed during confirmation.`);
+                return;
+            }
         }
 
         const fsProvider = parsedUri.scheme === ZoweScheme.DS ? DatasetFSProvider.instance : UssFSProvider.instance;
@@ -84,7 +104,7 @@ export class ZoweUriHandler implements UriHandler {
      * URI targets. The request proceeds only on explicit approval; dismissal declines it.
      */
     private async confirmRequest(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): Promise<boolean> {
-        const resourcePath = uriInfo.isRoot ? "/" : parsedUri.path.substring(uriInfo.slashAfterProfilePos);
+        const resourcePath = ZoweUriHandler.effectiveResource(parsedUri, uriInfo);
         const host: string = uriInfo.profile.profile?.host ?? "?";
         const openButton = l10n.t("Open");
         const choice = await Gui.warningMessage(
@@ -98,5 +118,24 @@ export class ZoweUriHandler implements UriHandler {
             { items: [openButton], vsCodeOpts: { modal: true } }
         );
         return choice === openButton;
+    }
+
+    /** Host and port of the profile a URI resolves to, for detecting endpoint changes. */
+    private static endpointOf(uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri> | undefined): string | undefined {
+        const profile = uriInfo?.profile?.profile;
+        return profile == null ? undefined : `${String(profile.host)}:${String(profile.port)}`;
+    }
+
+    /**
+     * The resource that will actually be fetched: for a profile-root URI this is the data set
+     * pattern or USS search path given in the query, if any.
+     */
+    private static effectiveResource(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): string {
+        if (!uriInfo.isRoot) {
+            return parsedUri.path.substring(uriInfo.slashAfterProfilePos);
+        }
+        const query = new URLSearchParams(parsedUri.query);
+        const selector = parsedUri.scheme === (ZoweScheme.DS as string) ? query.get("pattern") : query.get("searchPath");
+        return selector || "/";
     }
 }

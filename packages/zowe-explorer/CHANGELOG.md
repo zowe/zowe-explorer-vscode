@@ -19,9 +19,13 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Migrated webviews from the deprecated Webview UI Toolkit to VS Code Elements. [#3443](https://github.com/zowe/zowe-explorer-vscode/issues/3443)
 - Added support for changing the password on the remote system, which then also updates the locally stored password. Currently only supports the z/OSMF profile type. [#1538](https://github.com/zowe/zowe-explorer-vscode/issues/1538)
 - Replaced confusing "SSH server" terminology with "zo server" in deployment prompts, status messages, settings descriptions, and Command Palette labels. [#4583](https://github.com/zowe/zowe-explorer-vscode/issues/4583)
+- Added workspace folder trust for Zowe project directories. When a workspace contains a folder (or a saved `.code-workspace` file) that is not yet trusted, Zowe Explorer stays disabled, reads only user-level team configuration, and shows a non-modal notification and a banner in its tree views with the option to trust the folders. Trust decisions are stored in `~/.zowe/settings/imperative.json`. Adding an untrusted folder to a running session disables Zowe Explorer until trust is granted and the window is reloaded. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+- While the workspace is not trusted, the API getters returned to extenders (`getMvsApi`, `getUssApi`, `getJesApi`, `getCommandApi`, `getCommonApi`) return a disabled API whose methods throw a descriptive error, and API instances obtained earlier stop working as well. Because every member of the disabled API is a function, extenders that feature-detect optional methods with `typeof` should handle the thrown error. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+- Added the `zowe.security.confirmExternalUriRequests` setting to confirm before an external link opens a mainframe resource. External links that reference a profile not in the user's configuration are now rejected. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 
 ### Bug fixes
 
+- Fixed an issue where external links using the `zowe-jobs` scheme were passed to the z/OS UNIX filesystem provider instead of being rejected. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 - Improved validation of resource names and destination paths when downloading data sets, members, and z/OS UNIX files and directories. [#4636](https://github.com/zowe/zowe-explorer-vscode/pull/4636)
 - Fixed use of optional chaining in code to address inconsistent null checks. [#4635](https://github.com/zowe/zowe-explorer-vscode/pull/4635)
 - Fixed PDS member favorites being restored as directories for extender type profiles. [#4632](https://github.com/zowe/zowe-explorer-vscode/pull/4632)

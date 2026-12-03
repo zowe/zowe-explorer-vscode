@@ -1324,7 +1324,7 @@
           "group": "000_zowe_dsMainframeInteraction@0"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelectio && zowe.workspaceTrusted",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.issueMvsCmd",
           "group": "000_zowe_dsMainframeInteraction@1"
         },
@@ -1419,7 +1419,7 @@
           "group": "002_zowe_dsTransfer@7"
         },
         {
-          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && listMultiSelectio && zowe.workspaceTrusted",
+          "when": "view == zowe.ds.explorer && viewItem =~ /^member.*/ && listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.ds.downloadMembers",
           "group": "002_zowe_dsTransfer@7"
         },

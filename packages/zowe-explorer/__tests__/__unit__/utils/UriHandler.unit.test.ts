@@ -13,6 +13,7 @@ import { commands, Uri } from "vscode";
 import { Gui } from "@zowe/zowe-explorer-api";
 import { ZoweUriHandler } from "../../../src/utils/UriHandler";
 import { DatasetFSProvider } from "../../../src/trees/dataset/DatasetFSProvider";
+import { UssFSProvider } from "../../../src/trees/uss/UssFSProvider";
 import { Profiles } from "../../../src/configuration/Profiles";
 import { SettingsConfig } from "../../../src/configuration/SettingsConfig";
 
@@ -66,6 +67,15 @@ describe("ZoweUriHandler", () => {
         expect(executeCommandSpy).toHaveBeenCalledWith("vscode.open", zoweUri, { preview: false });
     });
 
+    it("rejects zowe-jobs URIs instead of passing them to the USS provider", async () => {
+        const blockMocks = getBlockMocks();
+        const ussLookup = vi.spyOn(UssFSProvider.instance, "remoteLookupForResource").mockResolvedValue({} as any);
+        await ZoweUriHandler.getInstance().handleUri(Uri.parse("vscode://Zowe.vscode-extension-for-zowe?zowe-jobs:/lpar.zosmf/JOB12345"));
+        expect(blockMocks.loadNamedProfile).not.toHaveBeenCalled();
+        expect(ussLookup).not.toHaveBeenCalled();
+        expect(blockMocks.remoteLookupForResource).not.toHaveBeenCalled();
+    });
+
     it("rejects the request when the referenced profile does not exist", async () => {
         const blockMocks = getBlockMocks({ profileExists: false });
         const uri = Uri.parse("vscode://Zowe.vscode-extension-for-zowe?zowe-ds:/unknown.profile/TEST.PS");
@@ -87,6 +97,26 @@ describe("ZoweUriHandler", () => {
             expect(warningMessage.mock.calls[0][0]).toContain("lpar.zosmf");
             expect(warningMessage.mock.calls[0][0]).toContain("example.com");
             expect(blockMocks.remoteLookupForResource).toHaveBeenCalled();
+        });
+
+        it("shows the data set pattern that will be fetched for a profile-root URI", async () => {
+            getBlockMocks({ confirmSetting: true });
+            const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+            const uri = Uri.parse("vscode://Zowe.vscode-extension-for-zowe?zowe-ds:/lpar.zosmf?pattern=USER.SECRET.*");
+            await ZoweUriHandler.getInstance().handleUri(uri);
+            expect(warningMessage.mock.calls[0][0]).toContain("USER.SECRET.*");
+        });
+
+        it("aborts when the profile endpoint changes while the confirmation is open", async () => {
+            const blockMocks = getBlockMocks({ confirmSetting: true });
+            vi.spyOn(Gui, "warningMessage").mockImplementation(async () => {
+                // e.g. a profile refresh while the modal was showing
+                blockMocks.profile.profile = { host: "attacker.example.com" };
+                return "Open";
+            });
+            const uri = Uri.parse("vscode://Zowe.vscode-extension-for-zowe?zowe-ds:/lpar.zosmf/TEST.PS");
+            await ZoweUriHandler.getInstance().handleUri(uri);
+            expect(blockMocks.remoteLookupForResource).not.toHaveBeenCalled();
         });
 
         it("does not access the resource when the user dismisses the confirmation", async () => {
