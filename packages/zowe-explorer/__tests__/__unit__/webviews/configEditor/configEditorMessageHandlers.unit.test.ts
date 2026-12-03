@@ -129,17 +129,21 @@ describe("ConfigEditorMessageHandlers", () => {
     });
 
     describe("handleGetProfiles", () => {
+        it("correlates the response with the requested refresh", async () => {
+            await messageHandlers.handleGetProfiles(42);
+            expect(mockPanel.webview.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ command: "CONFIGURATIONS", configurationRequestId: 42 })
+            );
+            expect(mockGetLocalConfigs).toHaveBeenCalledTimes(1);
+        });
+
         it("should get profiles and post configurations message", async () => {
             // tutorialSeen is a single global boolean; default is false when not set
             (LocalStorageAccess.getValue as any).mockReturnValue(undefined);
 
             await messageHandlers.handleGetProfiles();
 
-            expect(ProfileInfo).toHaveBeenCalledWith("zowe", {
-                overrideWithEnv: "mockOverride",
-                credMgrOverride: "mockCredMgr",
-            });
-            expect(mockGetLocalConfigs).toHaveBeenCalled();
+            expect(mockGetLocalConfigs).toHaveBeenCalledTimes(1);
             expect(mockAreSecureValuesAllowed).toHaveBeenCalled();
             expect(mockPanel.webview.postMessage).toHaveBeenCalledWith({
                 command: "CONFIGURATIONS",

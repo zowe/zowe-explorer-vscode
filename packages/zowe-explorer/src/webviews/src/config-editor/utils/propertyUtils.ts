@@ -14,6 +14,10 @@ import { extractProfileKeyFromPath, flattenProfiles } from "./configUtils";
 import { getProfileType } from "./profileUtils";
 import { SchemaContext, FullConfigContext, RenamesMap, DeletionsMap, SchemaValidationsMap } from "../types";
 
+export function isValidPropertyKey(key: string): boolean {
+    return key.trim().length > 0 && !key.includes(".");
+}
+
 interface PropertyTypeFromSchemaParams {
     propertyKey: string;
     profileType: string | null;

@@ -21,6 +21,7 @@ import {
 import type { ProfileSchemaEntry } from "../types";
 import type { EditorRuntime, WizardState } from "./types";
 import { createProfileUtils } from "./profileUtils";
+import { isValidPropertyKey } from "../utils/propertyUtils";
 
 export function createWizardActions(state: EditorRuntime) {
     const {
@@ -89,7 +90,7 @@ export function createWizardActions(state: EditorRuntime) {
     };
 
     const handleWizardAddProperty = () => {
-        if (!wizardNewPropertyKey.trim()) return;
+        if (!isValidPropertyKey(wizardNewPropertyKey)) return;
 
         const keyExists = wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim());
         if (keyExists) {

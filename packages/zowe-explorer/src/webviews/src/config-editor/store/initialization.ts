@@ -42,6 +42,10 @@ export function createEditorData(): EditorData {
 
         // Configurations
         configurations: [],
+        hasLoadedConfigurations: false,
+        configurationsRequestSeq: 0,
+        pendingConfigurationsRequestId: null,
+        configurationRefreshDeferred: false,
         schemaValidations: {},
         configParseErrors: [],
         hasWorkspace: false,
@@ -93,6 +97,7 @@ export function createEditorData(): EditorData {
         wizardMergedPropertiesRequestSeq: 0,
 
         // Dialogs
+        newProfileConfigPath: null,
         newProfileKeyPath: null,
         newProfileKey: "",
         newProfileValue: "",

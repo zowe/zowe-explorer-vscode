@@ -229,7 +229,7 @@ export class ConfigEditor extends WebView {
     protected async onDidReceiveMessage(message: WebviewCommandMessage): Promise<void> {
         switch (message.command.toLocaleUpperCase()) {
             case "GET_PROFILES": {
-                await this.messageHandlers.handleGetProfiles();
+                await this.messageHandlers.handleGetProfiles(message.configurationRequestId as number | undefined);
                 break;
             }
             case "SAVE_CHANGES": {

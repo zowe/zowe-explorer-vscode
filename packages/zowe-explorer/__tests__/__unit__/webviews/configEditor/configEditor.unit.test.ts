@@ -837,7 +837,13 @@ describe("configEditor", () => {
         ] as const)("routes $message.command", async ({ handler, message, noArgs }) => {
             const handle = vi.spyOn(configEditor["messageHandlers"], handler).mockResolvedValue(undefined);
             await Reflect.apply(configEditor["onDidReceiveMessage"], configEditor, [message]);
-            expect(handle).toHaveBeenCalledExactlyOnceWith(...(noArgs ? [] : [message]));
+            expect(handle).toHaveBeenCalledExactlyOnceWith(...(message.command === "GET_PROFILES" ? [undefined] : noArgs ? [] : [message]));
+        });
+
+        it("forwards the configuration refresh request ID", async () => {
+            const handle = vi.spyOn(configEditor["messageHandlers"], "handleGetProfiles").mockResolvedValue(undefined);
+            await Reflect.apply(configEditor["onDidReceiveMessage"], configEditor, [{ command: "GET_PROFILES", configurationRequestId: 42 }]);
+            expect(handle).toHaveBeenCalledExactlyOnceWith(42);
         });
 
         it("should handle INITIAL_SELECTION command", async () => {
