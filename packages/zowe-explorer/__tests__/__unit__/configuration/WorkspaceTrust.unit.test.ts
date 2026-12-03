@@ -17,7 +17,7 @@ import * as vscode from "vscode";
 // AppSettings and TrustedConfigManager exist as spy targets.
 vi.mock("@zowe/imperative", async (importOriginal) => ({ ...(await importOriginal<any>()) }));
 import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
-import { AppSettings, TrustedConfigManager } from "@zowe/imperative";
+import { TrustedConfigManager } from "@zowe/imperative";
 import {
     TRUST_PROMPT_TRUST_BUTTON,
     TRUST_PROMPT_DONT_TRUST_BUTTON,
@@ -40,8 +40,7 @@ function createGlobalMocks(): { [key: string]: Mock } {
     Object.defineProperty(vscode.workspace, "workspaceFolders", { get: workspaceFolders, configurable: true });
     Object.defineProperty(vscode.window, "createTreeView", { value: createTreeView, configurable: true });
 
-    const getSettings = vi.fn().mockReturnValue({ trustedProjectDirs: ["/trusted/project"] });
-    vi.spyOn(AppSettings, "instance", "get").mockReturnValue({ getSettings } as unknown as AppSettings);
+    const trustedList = vi.spyOn(TrustedConfigManager, "list").mockReturnValue(["/trusted/project"]);
 
     const trustedConfigAdd = vi.spyOn(TrustedConfigManager, "add").mockImplementation(() => {});
     const getZoweDir = vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("/home/user/.zowe");
@@ -54,7 +53,7 @@ function createGlobalMocks(): { [key: string]: Mock } {
         executeCommand,
         workspaceFolders,
         createTreeView,
-        getSettings,
+        trustedList,
         trustedConfigAdd,
         getZoweDir,
         setIsWorkspaceTrusted,
@@ -86,6 +85,17 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(getUntrustedDirs()).toEqual([]);
         });
 
+        it("re-reads the trusted list on every call so directories trusted mid-session are respected", () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/original/project"), folder("/added/project")]);
+            // before the user trusts /original/project, both show as untrusted...
+            globalMocks.trustedList.mockReturnValueOnce([]);
+            expect(getUntrustedDirs()).toEqual(["/original/project", "/added/project"]);
+            // ...after trusting it (persisted by TrustedConfigManager), only the new folder remains
+            globalMocks.trustedList.mockReturnValueOnce(["/original/project"]);
+            expect(getUntrustedDirs()).toEqual(["/added/project"]);
+        });
+
         it("ignores virtual filesystem folders (e.g. Zowe Explorer's own mounts)", () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([
@@ -101,7 +111,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             const globalMocks = createGlobalMocks();
             // e.g. /tmp -> /private/tmp on macOS
             vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p.replace(/^\/tmp\//, "/private/tmp/"));
-            globalMocks.getSettings.mockReturnValue({ trustedProjectDirs: ["/private/tmp/zowe-trust-test"] });
+            globalMocks.trustedList.mockReturnValue(["/private/tmp/zowe-trust-test"]);
             globalMocks.workspaceFolders.mockReturnValue([folder("/tmp/zowe-trust-test")]);
 
             expect(getUntrustedDirs()).toEqual([]);
@@ -125,6 +135,7 @@ describe("WorkspaceTrust Unit Tests", () => {
     describe("showTrustNotification", () => {
         it("persists the directories and enters the trusted state when the user selects Trust", async () => {
             const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
 
             await showTrustNotification(["/some/other/project"]);
@@ -147,6 +158,7 @@ describe("WorkspaceTrust Unit Tests", () => {
 
         it("enters the untrusted state without persisting anything when the user selects Don't Trust", async () => {
             const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_DONT_TRUST_BUTTON);
             await setWorkspaceTrustState("pending");
 

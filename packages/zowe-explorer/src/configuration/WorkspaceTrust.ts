@@ -11,7 +11,7 @@
 
 import * as vscode from "vscode";
 import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
-import { AppSettings, TrustedConfigManager } from "@zowe/imperative";
+import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { Constants } from "./Constants";
 
@@ -92,7 +92,11 @@ function canonicalPath(fsPath: string): string {
  * user initiated from an already-trusted session.
  */
 export function getUntrustedDirs(): string[] {
-    const trustedDirs: string[] = (AppSettings.instance.getSettings().trustedProjectDirs ?? []).map(canonicalPath);
+    // Read the trusted list fresh from disk on every check: AppSettings caches the settings
+    // file from activation time, so it misses directories trusted during this session
+    // (TrustedConfigManager writes the file directly), which made later prompts re-list
+    // already-trusted folders as untrusted.
+    const trustedDirs: string[] = TrustedConfigManager.list(FileManagement.getZoweDir()).map(canonicalPath);
     return (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === "file")
         .map((folder) => canonicalPath(folder.uri.fsPath))
@@ -152,12 +156,22 @@ export async function showTrustNotification(untrustedDirs: string[]): Promise<vo
         }),
         { items: [TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON, TRUST_TOAST_REVIEW_BUTTON] }
     );
-    if (choice === TRUST_PROMPT_TRUST_BUTTON) {
-        await applyTrustDecision(true, untrustedDirs);
-    } else if (choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
-        await applyTrustDecision(false, untrustedDirs);
-    } else if (choice === TRUST_TOAST_REVIEW_BUTTON) {
+    if (choice === TRUST_TOAST_REVIEW_BUTTON) {
         await reviewWorkspaceTrust();
+        return;
+    }
+    if (choice === TRUST_PROMPT_TRUST_BUTTON || choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
+        // The toast can sit unanswered while the trust state moves on (folders added, or a
+        // decision made through the tree banner); apply the choice to the live state, not
+        // the list captured when the toast was shown.
+        const currentUntrustedDirs = getUntrustedDirs();
+        if (currentUntrustedDirs.length === 0) {
+            // Everything became trusted while the toast was open (e.g. through the tree
+            // banner); make sure any deferred activation still completes.
+            await applyTrustDecision(true, []);
+            return;
+        }
+        await applyTrustDecision(choice === TRUST_PROMPT_TRUST_BUTTON, currentUntrustedDirs);
     }
 }
 
