@@ -84,6 +84,22 @@ export class Profiles extends ProfilesCache {
     public restrictedMode = false;
 
     /**
+     * Points the cache at a newly trusted project directory and re-reads configuration.
+     * Used when a gated session resumes in place after trust is granted (no reload): until
+     * then the cache keeps serving the last trusted root, because cwd never retargets while
+     * untrusted.
+     */
+    public async retargetProjectDir(projectDir: string | undefined): Promise<void> {
+        this.cwd = projectDir != null ? FileManagement.getFullPath(projectDir) : undefined;
+        this.mProfileInfo = null;
+        try {
+            await this.refresh(ZoweExplorerApiRegister.getInstance());
+        } catch (err) {
+            ZoweLogger.error(err);
+        }
+    }
+
+    /**
      * Downgrades the shared cache back to user-level configuration after trust is revoked.
      * The same object is kept so that references already held by extenders stop seeing
      * project-level profiles as well.

@@ -5,6 +5,7 @@
   "Do you trust the authors of the files in these folders?\n\n{0}\n\nZowe team configuration will also load from:\n\n{1}\n\nTrusting allows files in all of these locations, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nZowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session.": "",
   "Enable Zowe Explorer": "",
   "Keep Trusting": "",
+  "Reload Window": "",
   "Revoke Trust": "",
   "Trust decisions are stored in Zowe's global settings.": "",
   "All workspace folders are trusted Zowe project directories.": "",
@@ -16,7 +17,6 @@
     "VS Code extension, powered by Zowe CLI, that streamlines interaction with mainframe Data Sets, USS files, and Jobs": ""
   },
   "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.": "",
-  "Reload the window to re-enable Zowe Explorer.": "",
   "Review": "",
   "Unable to mark directory as trusted: {0}": "",
   "viewsContainers.activitybar": {
@@ -1987,7 +1987,6 @@
   "Release notes": "",
   "Release notes for Zowe Explorer are now available in VS Code. Release notes are displayed when Zowe Explorer updates and can also be accessed from the command palette (Ctrl + Shift + P) by searching for Zowe Explorer: Display Release Notes. Disable automatic display of release notes when updating by unticking Display release notes after an update in this window or in the Zowe Explorer settings.": "",
   "Reload": "",
-  "Reload Window": "",
   "Reload window": "",
   "Removal of Theia support. <a>#2647</a>": "",
   "Removal of Zowe V1 profile support. <a>#2072</a>": "",

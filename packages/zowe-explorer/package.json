@@ -118,21 +118,6 @@
         "view": "zowe.jobs.explorer",
         "contents": "%workspaceTrust.welcome.untrusted%",
         "when": "zowe.workspaceTrustState == 'untrusted'"
-      },
-      {
-        "view": "zowe.ds.explorer",
-        "contents": "%workspaceTrust.welcome.reload%",
-        "when": "zowe.workspaceTrustState == 'reload'"
-      },
-      {
-        "view": "zowe.uss.explorer",
-        "contents": "%workspaceTrust.welcome.reload%",
-        "when": "zowe.workspaceTrustState == 'reload'"
-      },
-      {
-        "view": "zowe.jobs.explorer",
-        "contents": "%workspaceTrust.welcome.reload%",
-        "when": "zowe.workspaceTrustState == 'reload'"
       }
     ],
     "keybindings": [

@@ -11,7 +11,7 @@
 
 import * as vscode from "vscode";
 import { AsyncLocalStorage } from "async_hooks";
-import { FileManagement, Gui } from "@zowe/zowe-explorer-api";
+import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
@@ -142,12 +142,18 @@ export async function getTrustDecisionSet(): Promise<TrustDecisionSet> {
 export function hasNewUntrustedSubjects(subjects: string[]): boolean {
     return subjects.some((subject) => !declinedSubjects.has(subject));
 }
-let trustRevokedHandler: (() => Promise<void>) | undefined;
 let sessionTeardownHandler: (() => Promise<void>) | undefined;
+let trustResumeHandler: (() => Promise<void>) | undefined;
 
 /** Registers the teardown used to roll back a partially registered, failed activation. */
 export function setSessionTeardownHandler(handler: (() => Promise<void>) | undefined): void {
     sessionTeardownHandler = handler;
+}
+
+/** Registers the resume action for a gated session once trust is granted again (set by
+ * extension.ts: retargets the profiles cache to the trusted root and notifies extenders). */
+export function setTrustResumeHandler(handler: (() => Promise<void>) | undefined): void {
+    trustResumeHandler = handler;
 }
 // True while a fully activated session (commands, tree and FS providers) is registered.
 // Tracked here instead of Constants.ACTIVATED, which only flips once a Zowe tree is shown.
@@ -161,16 +167,8 @@ export function setSessionActive(active: boolean): void {
     sessionActive = active;
 }
 
-/**
- * Registers the callback invoked when trust is revoked while a fully activated session is
- * running (set by extension.ts to tear the session down and restore the restricted views).
- */
-export function setTrustRevokedHandler(handler: (() => Promise<void>) | undefined): void {
-    trustRevokedHandler = handler;
-}
 let restrictedViews: vscode.Disposable[] = [];
 let pendingActivation: (() => Promise<unknown>) | undefined;
-let reloadRequired = false;
 
 export function getWorkspaceTrustState(): WorkspaceTrustState | undefined {
     return currentTrustState;
@@ -234,31 +232,18 @@ async function notifyZoweNotStarted(): Promise<void> {
     }
 }
 
-/**
- * Call when a previously trusted session had to be torn down (e.g. an untrusted folder was
- * added and the user declined trust). Granting trust afterwards requires a window reload,
- * since disposed providers and commands cannot be re-registered safely in-session.
- */
-export function markReloadRequired(): void {
-    reloadRequired = true;
-}
-
 export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
     if (state !== currentTrustState) {
         notifiedBlockedAccess = false;
     }
     currentTrustState = state;
     // "pending" counts as untrusted for the boolean flag and context that gate commands, panel views and extender APIs.
-    // After a teardown, full functionality requires a window reload even once trust is
-    // granted again; keep the internal flag off so gated surfaces stay disabled until then.
-    const effectiveTrusted = state === "trusted" && !reloadRequired;
+    const effectiveTrusted = state === "trusted";
     WorkspaceTrustFlag.set(effectiveTrusted);
     if (state === "trusted") {
         declinedSubjects = new Set<string>();
     }
-    // Both UI contexts follow the effective readiness: after a teardown, commands must stay
-    // disabled and the tree banner must offer the reload until the window actually reloads.
-    await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state === "trusted" && reloadRequired ? "reload" : state);
+    await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, effectiveTrusted);
 }
 
@@ -277,25 +262,25 @@ function canonicalPath(fsPath: string): string {
 }
 
 /**
- * Workspace folders that are not in the persisted trustedProjectDirs list.
+ * The untrusted effective project directory, if any.
  *
- * Only local (file-scheme) folders participate in the directory trust model. Virtual
- * filesystem folders — in particular Zowe Explorer's own zowe-ds/zowe-uss/zowe-jobs mounts
- * added via "Add to Workspace" — are excluded: they cannot carry local project team config,
- * they cannot be stored in trustedProjectDirs (no local realpath exists for them), and their
- * content is fetched from the mainframe with the user's own credentials via an action the
- * user initiated from an already-trusted session.
+ * Trust is scoped to what can actually supply configuration. Team config loads only from the
+ * effective project directory — ZoweVsCodeExtension.workspaceRoot, the first existing
+ * file-scheme folder — because Imperative searches upward from that one directory. Secondary
+ * workspace folders cannot feed configuration into Zowe Explorer: their .vscode/settings.json
+ * only applies to window/application-scoped settings in a single-folder window (where that
+ * folder IS the project directory), and Zowe Explorer reads its resource-scoped settings
+ * without a resource (both facts are asserted by the trust invariant tests). Virtual
+ * filesystem folders (zowe-ds/zowe-uss mounts) are likewise not subjects: they cannot carry
+ * local config and have no local realpath to trust.
  *
  * A saved workspace file (.code-workspace) is handled separately: see
  * {@link getUntrustedWorkspaceFile} and {@link getUntrustedTrustSubjects}.
  */
 export function getUntrustedDirs(): string[] {
-    // Read the trusted list fresh from disk on every check: AppSettings caches the settings
-    // file from activation time, so it misses directories trusted during this session
-    // (TrustedConfigManager writes the file directly), which made later prompts re-list
-    // already-trusted folders as untrusted.
     // Delegated to the SDK so Zowe Explorer and the CLI agree on trust semantics, including
-    // the CI / ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS environment overrides.
+    // the CI / ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS environment overrides. Read fresh on every
+    // check so decisions made during the session are respected.
     const isDirTrusted = (dir: string): boolean => {
         try {
             return TrustedConfigManager.isDirTrustedWithoutPrompt(dir, FileManagement.getZoweDir());
@@ -305,10 +290,12 @@ export function getUntrustedDirs(): string[] {
             return false;
         }
     };
-    const candidates = (vscode.workspace.workspaceFolders ?? [])
-        .filter((folder) => folder.uri.scheme === "file")
-        .map((folder) => canonicalPath(folder.uri.fsPath));
-    return [...new Set(candidates)].filter((fsPath) => !isDirTrusted(fsPath));
+    const projectDir = ZoweVsCodeExtension.workspaceRoot?.uri;
+    if (projectDir == null || projectDir.scheme !== "file") {
+        return [];
+    }
+    const canonical = canonicalPath(projectDir.fsPath);
+    return isDirTrusted(canonical) ? [] : [canonical];
 }
 
 /** Canonical path of the saved workspace file, or undefined for single-folder and untitled workspaces. */
@@ -392,19 +379,25 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
             return;
         }
         await setWorkspaceTrustState("trusted");
-        await completeDeferredActivation();
+        if (sessionActive) {
+            // A gated (but still registered) session resumes in place: the handler points the
+            // profiles cache at the now-trusted project directory, re-reads configuration and
+            // notifies extenders. No window reload.
+            await trustResumeHandler?.();
+        } else {
+            await completeDeferredActivation();
+        }
     } else {
         declinedSubjects = new Set((await getTrustDecisionSet()).all);
         ZoweLogger.warn(
             `The user declined to trust the following directories: ${dirs.join(",")}. Zowe Explorer functionality will not be available.`
         );
         await setWorkspaceTrustState("untrusted");
-        if (sessionActive && trustRevokedHandler != null) {
-            // Trust was revoked while a fully activated session was running (e.g. an
-            // untrusted folder was added and the user declined): tear the session down and
-            // return the tree views to the restricted state with the Trust Workspace button.
-            await trustRevokedHandler();
-        }
+        // A running session is NOT torn down: everything stays registered but gated — the
+        // contexts above disable contributed commands, the invocation-time API proxies block
+        // mainframe operations, and profile reads keep using the last trusted project
+        // directory (the profiles cache cwd never retargets while untrusted). Granting trust
+        // again resumes in place with no window reload.
     }
 }
 
@@ -510,11 +503,6 @@ export async function reviewWorkspaceTrust(): Promise<void> {
             await applyTrustDecision(true, []);
             return;
         }
-        if (reloadRequired) {
-            // Trust was restored after a teardown, but the user dismissed the reload offer.
-            await promptReload();
-            return;
-        }
         await reviewTrustedSubjects();
         return;
     }
@@ -595,8 +583,6 @@ async function completeDeferredActivation(): Promise<void> {
                     })
                 );
             }
-        } else if (reloadRequired) {
-            await promptReload();
         }
     });
 }
@@ -717,13 +703,4 @@ function getAllTrustSubjects(): string[] {
         candidates.push(filePath);
     }
     return [...new Set(candidates)];
-}
-
-/** Offers the window reload needed to re-enable Zowe Explorer after a torn-down session. */
-export async function promptReload(): Promise<void> {
-    const reloadButton = vscode.l10n.t("Reload Window");
-    const choice = await Gui.infoMessage(vscode.l10n.t("Reload the window to re-enable Zowe Explorer."), { items: [reloadButton] });
-    if (choice === reloadButton) {
-        await vscode.commands.executeCommand("workbench.action.reloadWindow");
-    }
 }

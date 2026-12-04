@@ -21,14 +21,13 @@ const trustMocks = vi.hoisted(() => {
         setAncestorConfigDiscovery: vi.fn(),
         initializeWorkspaceTrust: vi.fn(),
         runExclusive: vi.fn((fn: () => Promise<unknown>) => fn()),
+        runDetached: vi.fn((fn: () => Promise<unknown>) => void fn()),
         hasNewUntrustedSubjects: vi.fn().mockReturnValue(true),
         getWorkspaceTrustState: vi.fn().mockReturnValue("trusted"),
         isSessionActive: vi.fn(() => active),
         setSessionActive: vi.fn((value: boolean) => {
             active = value;
         }),
-        markReloadRequired: vi.fn(),
-        registerRestrictedViews: vi.fn(),
         setWorkspaceTrustState: vi.fn().mockResolvedValue(undefined),
         showTrustNotification: vi.fn().mockResolvedValue(undefined),
     };
@@ -65,13 +64,10 @@ describe("extension workspace folder trust listener", () => {
         vi.restoreAllMocks();
     });
 
-    it("tears a running session down immediately when an untrusted folder is added, flushing saves first", async () => {
-        const order: string[] = [];
-        const subscription = { dispose: vi.fn(() => order.push("dispose")) };
+    it("gates a running session without tearing it down when the project directory becomes untrusted", async () => {
+        const subscription = { dispose: vi.fn() };
         const context = { subscriptions: [subscription] } as unknown as vscode.ExtensionContext;
-        vi.spyOn(ZoweSaveQueue, "all").mockImplementation(async () => {
-            order.push("flush");
-        });
+        const flush = vi.spyOn(ZoweSaveQueue, "all").mockResolvedValue(undefined);
         const downgrade = vi.fn().mockResolvedValue(undefined);
         vi.spyOn(Profiles, "getInstance").mockReturnValue({ downgradeToRestricted: downgrade } as any);
         trustMocks.getUntrustedTrustSubjects.mockReturnValue(["/untrusted"]);
@@ -81,12 +77,13 @@ describe("extension workspace folder trust listener", () => {
         await onWorkspaceFoldersChanged(context);
 
         expect(trustMocks.setWorkspaceTrustState).toHaveBeenCalledWith("pending");
-        expect(order).toEqual(["flush", "dispose"]);
-        expect(context.subscriptions).toHaveLength(0);
-        expect(downgrade).toHaveBeenCalled();
-        expect(trustMocks.isSessionActive()).toBe(false);
-        expect(trustMocks.registerRestrictedViews).toHaveBeenCalledWith(context);
-        expect(trustMocks.markReloadRequired).toHaveBeenCalled();
+        // gated, not torn down: nothing is flushed, disposed, or downgraded, and the
+        // session stays active so it can resume in place once trust is granted
+        expect(flush).not.toHaveBeenCalled();
+        expect(subscription.dispose).not.toHaveBeenCalled();
+        expect(context.subscriptions).toHaveLength(1);
+        expect(downgrade).not.toHaveBeenCalled();
+        expect(trustMocks.isSessionActive()).toBe(true);
         expect(trustMocks.showTrustNotification).toHaveBeenCalledWith({ workspace: ["/untrusted"], ancestors: [], all: ["/untrusted"] });
     });
 

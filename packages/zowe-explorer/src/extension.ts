@@ -24,7 +24,7 @@ import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
-import { FeatureFlags, Poller, Validation } from "@zowe/zowe-explorer-api";
+import { FeatureFlags, Poller, Validation, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import {
     applyTrustDecision,
     enterRestrictedMode,
@@ -34,11 +34,9 @@ import {
     runExclusive,
     getWorkspaceTrustState,
     isSessionActive,
-    markReloadRequired,
-    registerRestrictedViews,
     reviewWorkspaceTrust,
     setSessionActive,
-    setTrustRevokedHandler,
+    setTrustResumeHandler,
     setWorkspaceTrustState,
     showTrustNotification,
     REVIEW_TRUST_COMMAND,
@@ -80,7 +78,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     // When trust is revoked while a full session is running, tear the session down and
     // return the tree views to the restricted state (Trust Workspace button) instead of
     // leaving half-dead trees on screen. Re-enabling afterwards requires a window reload.
-    setTrustRevokedHandler(() => revokeSession(context));
+    // A gated session resumes in place once trust is granted again: retarget the profiles
+    // cache to the (now trusted) project directory and tell extenders profiles changed.
+    setTrustResumeHandler(async () => {
+        await Profiles.getInstance()?.retargetProjectDir(ZoweVsCodeExtension.workspaceRoot?.uri.fsPath);
+        ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
+    });
     // Used to roll back a partially registered activation attempt before it is retried.
     setSessionTeardownHandler(() => teardownSession(context));
 
@@ -146,21 +149,19 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
             // should not re-prompt or flip the state back to pending.
             return;
         }
+        // The effective project directory (or workspace file / an ancestor config source)
+        // is untrusted — e.g. the first folder was virtual or missing and a newly added
+        // local folder became the project root. The running session is NOT torn down: it is
+        // gated (contexts off, API proxies block operations, profile reads keep the last
+        // trusted root) and resumes in place when the user trusts. Secondary folders never
+        // reach this path: they are not trust subjects because they cannot supply
+        // configuration (see getUntrustedDirs and the trust invariant tests).
         await setWorkspaceTrustState("pending");
-        if (isSessionActive()) {
-            await revokeSession(context);
-        }
         const decisionSet = await getTrustDecisionSet();
         // Detached: the toast settles only when answered, and the user's response must queue
         // for the lock rather than inherit this transition's ownership of it.
         runDetached(() => showTrustNotification(decisionSet));
     });
-}
-
-async function revokeSession(context: vscode.ExtensionContext): Promise<void> {
-    await teardownSession(context);
-    registerRestrictedViews(context);
-    markReloadRequired();
 }
 
 /**
