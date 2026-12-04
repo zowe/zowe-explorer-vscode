@@ -1,7 +1,8 @@
 :root {
     --ce-radius-sm: 2px;
     --ce-radius-md: 4px;
-    --ce-font-weight-emphasis: 600;
+    --ce-font-weight-emphasis: 500;
+    --ce-transition: 120ms ease-out;
     --ce-font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     --ce-error-color: var(--vscode-errorForeground);
     --ce-error-border: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
@@ -76,16 +77,11 @@ body {
 }
 
 @keyframes highlight-blink {
-    0%,
-    50%,
+    0% {
+        opacity: 1;
+    }
     100% {
         opacity: 0;
-    }
-    8%,
-    42%,
-    58%,
-    92% {
-        opacity: 1;
     }
 }
 
@@ -102,17 +98,20 @@ body {
     z-index: 1;
     pointer-events: none;
     border-radius: var(--ce-radius-sm);
-    box-shadow:
-        0 0 0 2px var(--vscode-focusBorder, #0078d4),
-        0 0 6px 0 var(--vscode-focusBorder, #0078d4);
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
     opacity: 0;
-    animation: highlight-blink 1.4s ease-in-out forwards;
+    animation: highlight-blink 1.4s ease-out forwards;
 }
 
 /* Drag and drop styles */
 .profile-tree-item.dragging {
     opacity: 0.5;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
 /* Improve drag image appearance on Mac */
@@ -129,12 +128,16 @@ body {
 }
 
 .profile-tree-item.drag-over {
-    background-color: var(--vscode-button-hoverBackground) !important;
-    border: 2px dashed var(--vscode-button-background) !important;
-    transition: all 0.2s ease;
+    background-color: var(--vscode-list-dropBackground, var(--vscode-list-hoverBackground)) !important;
+    border: 1px dashed var(--vscode-focusBorder) !important;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
-.profile-tree-drop-preview-row {
+.profile-tree-item.profile-tree-drop-preview-row {
     border: 1px dashed var(--vscode-focusBorder);
     background-color: transparent;
     color: var(--vscode-descriptionForeground);
@@ -157,6 +160,42 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 body.vscode-light,
 body.vscode-high-contrast-light {
     color-scheme: light;
+}
+
+/* Shared tree/list rhythm keeps the profile name, type and default aligned in either view. */
+.profile-list-item,
+.profile-tree-item {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 36px;
+    margin: 2px 0;
+    padding: 4px 8px;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--ce-radius-md);
+    background-color: transparent;
+    color: var(--vscode-foreground);
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+.profile-list-item.selected,
+.profile-tree-item.selected {
+    background-color: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-activeSelectionBackground));
+    color: var(--vscode-list-inactiveSelectionForeground, var(--vscode-list-activeSelectionForeground));
+    border-color: var(--vscode-contrastActiveBorder, transparent);
+}
+
+.app-container :is(button, [role="treeitem"], [role="option"], [role="button"], .tab):focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
 }
 
 /* Footer styles */
@@ -232,7 +271,7 @@ div:has(> .vscode-panel) {
 .tabs {
     display: flex;
     background-color: var(--vscode-editor-background);
-    height: 35px;
+    height: 36px;
     position: relative;
     flex-shrink: 0;
 }
@@ -252,7 +291,11 @@ div:has(> .vscode-panel) {
     border-bottom: 1px solid var(--vscode-tab-border);
     font-size: 13px;
     white-space: nowrap;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
     position: relative;
     user-select: none;
     gap: 0 !important;
@@ -376,7 +419,6 @@ div:has(> .vscode-panel) {
     overflow: visible;
     display: flex;
     flex-direction: column;
-    transition: flex 0.1s ease;
     align-self: stretch;
 }
 
@@ -385,7 +427,6 @@ div:has(> .vscode-panel) {
     min-width: 200px;
     overflow-y: auto;
     overflow-x: hidden;
-    transition: flex 0.1s ease;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -393,10 +434,10 @@ div:has(> .vscode-panel) {
 }
 
 .config-section.profile-details-section > div {
-    max-width: 400px;
+    max-width: 960px;
     width: 100%;
     margin: 0;
-    padding: 10px 16px;
+    padding: 16px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -432,13 +473,13 @@ div:has(> .vscode-panel) {
 }
 
 .defaults-section.section-card {
-    padding: 6px 10px 10px;
+    padding: 8px 12px 12px;
     /* Never crush below content height (see the .defaults-section rule above for why this matters). */
     flex-shrink: 0;
 }
 
 .profiles-card {
-    padding: 6px 10px 10px;
+    padding: 8px 12px 12px;
     flex-shrink: 0;
 }
 
@@ -474,19 +515,19 @@ div:has(> .vscode-panel) {
 /* Collapsed sections have no content below the header, so the card is just the header bar. */
 .profiles-card:not(:has(> .profile-list-container)),
 .defaults-section.section-card:not(:has(> .defaults-content)) {
-    padding-bottom: 6px;
+    padding-bottom: 8px;
 }
 
 .profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
 .defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
-    margin-bottom: -6px;
+    margin-bottom: -8px;
 }
 
 /* Negative margins let the header span the full card width despite the card's padding. */
 .section-card > .profile-heading-container,
 .section-card > .defaults-heading-container {
-    margin: -6px -10px 6px -10px;
-    padding: 6px 10px;
+    margin: -8px -12px 8px;
+    padding: 8px 12px;
 }
 
 /* Only rule off the header when there is content below it to separate. */
@@ -499,21 +540,25 @@ div:has(> .vscode-panel) {
 /* Negative margin cancels the header's padding so the hover highlight spans the whole row. */
 .section-card > .profile-heading-container > .profiles-toggle-button,
 .section-card > .defaults-heading-container > .defaults-toggle-button {
-    margin-left: -10px;
-    padding: 4px 10px;
+    margin-left: -12px;
+    padding: 4px 12px;
     align-self: stretch;
     border-radius: var(--ce-radius-md);
 }
 
 .section-card > .defaults-heading-container > .defaults-toggle-button {
-    margin-right: -10px;
+    margin-right: -12px;
     flex: 1;
 }
 
 .defaults-toggle-button,
 .profiles-toggle-button {
-    transition: all 0.2s ease;
-    padding: 6px 0;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+    padding: 4px 0;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -573,13 +618,11 @@ div:has(> .vscode-panel) {
 }
 
 .resize-divider:hover {
-    background-color: var(--vscode-button-background);
-    box-shadow: 0 0 4px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.1));
+    background-color: var(--vscode-focusBorder);
 }
 
 .resize-divider:active {
-    background-color: var(--vscode-button-background);
-    box-shadow: 0 0 6px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2));
+    background-color: var(--vscode-focusBorder);
 }
 
 .resize-divider::before {
@@ -605,6 +648,7 @@ div:has(> .vscode-panel) {
 .config-section h2 {
     margin-top: 0;
     font-size: 16px;
+    font-weight: var(--ce-font-weight-emphasis);
     margin-bottom: 8px;
 }
 
@@ -620,16 +664,15 @@ div:has(> .vscode-panel) {
 
 .profile-heading-container h2 {
     margin: 0;
-    font-size: 19px;
+    font-size: 16px;
     margin-bottom: 0;
-    flex-shrink: 0;
+    min-width: 0;
     white-space: nowrap;
 }
 
 .profile-actions {
     display: flex;
-    gap: 10px;
-    min-width: 144px;
+    gap: 4px;
     justify-content: flex-end;
     flex-shrink: 0;
 }
@@ -651,7 +694,7 @@ div:has(> .vscode-panel) {
 }
 
 .config-item {
-    margin: 7px 0;
+    margin: 8px 0;
 }
 
 .config-item.parent {
@@ -679,7 +722,7 @@ div:has(> .vscode-panel) {
 
 .config-input {
     flex: 1;
-    padding: 4px 5px;
+    padding: 4px 8px;
     border: 1px solid var(--ce-field-border);
     border-radius: var(--ce-radius-md);
     background-color: var(--ce-field-bg);
@@ -726,7 +769,7 @@ vscode-single-select.config-input-inherited[disabled] {
 
 .config-item-container {
     display: grid;
-    grid-template-columns: 150px 1fr auto;
+    grid-template-columns: 152px minmax(120px, 1fr) auto;
     gap: 8px;
     align-items: center;
     max-width: 100%;
@@ -946,9 +989,9 @@ ul {
 }
 
 .modal-input:focus {
-    outline: none;
-    border-color: var(--vscode-inputValidation-infoBorder);
-    box-shadow: 0 0 3px var(--vscode-inputValidation-infoBorder);
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+    border-color: var(--vscode-focusBorder);
 }
 
 .defaults-header {
@@ -1327,14 +1370,14 @@ ul {
 }
 
 .profile-tree-chevron {
-    font-size: 12px;
+    font-size: 16px;
     color: var(--vscode-foreground);
     cursor: pointer;
     flex-shrink: 0;
 }
 
 .profile-tree-indent-spacer {
-    width: 12px;
+    width: 16px;
     flex-shrink: 0;
 }
 
@@ -1367,21 +1410,49 @@ ul {
     flex-shrink: 0;
 }
 
+.profile-type-badge,
 .profile-default-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    padding: 0 7px;
-    border-radius: 2em;
+    padding: 0 4px;
+    border-radius: var(--ce-radius-sm);
     font-size: 12px;
     font-weight: 500;
+    line-height: 16px;
+    height: 20px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    font-family: var(--ce-font-family);
+    color: var(--vscode-descriptionForeground);
+    background-color: transparent;
+    border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.profile-type-badge {
+    cursor: pointer;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition);
+}
+
+.profile-type-badge:hover {
+    opacity: 0.8;
+}
+
+.profile-type-badge[aria-pressed="true"] {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.profile-default-badge {
+    padding: 0 7px;
+    border-radius: 2em;
     line-height: 20px;
     height: 22px;
-    white-space: nowrap;
     color: var(--vscode-badge-foreground);
     background-color: var(--vscode-badge-background);
-    border: 1px solid var(--vscode-contrastBorder, transparent);
     pointer-events: none;
 }
 
@@ -1410,7 +1481,7 @@ body.vscode-light .profile-default-badge {
     color: var(--vscode-descriptionForeground);
     font-size: 12px;
     margin-top: 4px;
-    font-style: italic;
+    font-style: normal;
 }
 
 .modal-input.error {
@@ -1423,7 +1494,7 @@ body.vscode-light .profile-default-badge {
     height: 16px;
     background-repeat: no-repeat;
     background-size: contain;
-    margin-top: 2px !important;
+    margin-top: 0;
 }
 
 vscode-toolbar-button .codicon {
@@ -1431,10 +1502,9 @@ vscode-toolbar-button .codicon {
 }
 
 .tab .codicon {
-    transform: translateY(0px);
     background-repeat: no-repeat;
     background-size: contain;
-    margin-top: 4px !important;
+    margin-top: 0;
 }
 
 .secure-checkbox-label {
@@ -1517,8 +1587,8 @@ vscode-toolbar-button .codicon {
     }
 
     .config-section.profiles-section {
-        flex: 0 0 250px;
-        width: 250px;
+        flex: 0 0 256px;
+        width: 256px;
         min-width: 200px;
         max-width: 70%;
     }
@@ -1543,9 +1613,10 @@ vscode-toolbar-button .codicon {
 
     .config-section.profiles-section {
         flex: 0 0 auto;
-        width: 100%;
+        /* Desktop resizing sets inline widths; stacked panels must fit the webview. */
+        width: 100% !important;
         min-width: 100%;
-        max-width: 100%;
+        max-width: 100% !important;
         order: 1;
         display: flex;
         flex-direction: column;
@@ -1587,6 +1658,16 @@ vscode-toolbar-button .codicon {
         padding: 8px 16px;
     }
 
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -16px;
+        padding-inline: 16px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -16px;
+    }
+
     .config-section.defaults-section {
         display: none !important;
     }
@@ -1610,7 +1691,7 @@ vscode-toolbar-button .codicon {
     .defaults-toggle-button,
     .profiles-toggle-button {
         padding: 8px 0;
-        font-size: 15px;
+        font-size: 14px;
     }
 
     .defaults-content {
@@ -1655,8 +1736,18 @@ vscode-toolbar-button .codicon {
 
     .section-card > .profile-heading-container,
     .section-card > .defaults-heading-container {
-        margin: -8px -12px 10px -12px;
+        margin: -8px -12px 8px;
         padding: 8px 12px;
+    }
+
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -12px;
+        padding-inline: 12px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -12px;
     }
 
     .config-section.profile-details-section > div {
@@ -1687,9 +1778,9 @@ vscode-toolbar-button .codicon {
 
     .defaults-toggle-button,
     .profiles-toggle-button {
-        padding: 6px 0;
+        padding: 4px 0;
         font-size: 14px;
-        gap: 6px;
+        gap: 8px;
     }
 
     .defaults-content {
@@ -1711,23 +1802,33 @@ vscode-toolbar-button .codicon {
 
     .profiles-card,
     .defaults-section.section-card {
-        padding: 6px 8px 8px 8px;
+        padding: 8px;
     }
 
     .profiles-card:not(:has(> .profile-list-container)),
     .defaults-section.section-card:not(:has(> .defaults-content)) {
-        padding-bottom: 6px;
+        padding-bottom: 8px;
     }
 
     .profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
     .defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
-        margin-bottom: -6px;
+        margin-bottom: -8px;
     }
 
     .section-card > .profile-heading-container,
     .section-card > .defaults-heading-container {
-        margin: -6px -8px 8px -8px;
-        padding: 6px 8px;
+        margin: -8px -8px 8px;
+        padding: 8px;
+    }
+
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -8px;
+        padding-inline: 8px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -8px;
     }
 
     .config-section.profile-details-section > div {
@@ -1749,7 +1850,7 @@ vscode-toolbar-button .codicon {
     }
 
     .config-label {
-        font-size: 11px;
+        font-size: 12px;
     }
 
     .config-section.profiles-section [data-testid="profile-list"] {
@@ -1765,7 +1866,7 @@ vscode-toolbar-button .codicon {
     }
 
     .defaults-content {
-        margin-top: 6px;
+        margin-top: 8px;
         overflow: visible;
         flex: 1;
         min-height: 0;
@@ -1975,7 +2076,11 @@ vscode-single-select.wizard-select {
     border: 1px solid var(--vscode-button-border);
     border-radius: var(--ce-radius-md);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
     font-size: 13px;
 }
 
@@ -2012,7 +2117,11 @@ vscode-single-select.wizard-select {
     border: 1px solid var(--vscode-button-border) !important;
     border-radius: var(--ce-radius-md) !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition) !important;
     font-size: 13px !important;
 }
 
@@ -2134,7 +2243,11 @@ vscode-single-select.wizard-select {
     border: 1px solid var(--vscode-button-border);
     border-radius: var(--ce-radius-md);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
 .wizard-property-secure-toggle.active {
@@ -2159,12 +2272,16 @@ vscode-single-select.wizard-select {
     border: 1px solid var(--vscode-button-border);
     border-radius: var(--ce-radius-md);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
 .wizard-no-properties {
     color: var(--vscode-descriptionForeground);
-    font-style: italic;
+    font-style: normal;
     text-align: center;
     padding: 1rem;
 }
@@ -2188,7 +2305,11 @@ vscode-single-select.wizard-select {
     cursor: pointer;
     font-size: 13px;
     font-family: var(--ce-font-family);
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
 .wizard-button.secondary {
@@ -2398,20 +2519,20 @@ vscode-single-select.wizard-select {
 
     /* Make populate defaults button smaller in narrow views */
     #populate-defaults-button {
-        min-width: 24px !important;
-        width: 24px !important;
+        min-width: 28px !important;
+        width: 28px !important;
         height: 28px !important;
         padding: 2px !important;
-        font-size: 10px !important;
+        font-size: 16px !important;
     }
 
     /* Make remove property buttons smaller in narrow views */
     [id^="remove-property-button-"] {
-        min-width: 20px !important;
-        width: 20px !important;
-        height: 24px !important;
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
         padding: 2px !important;
-        font-size: 10px !important;
+        font-size: 16px !important;
     }
 
     /* Adjust the type selection container for narrow views */
@@ -2524,7 +2645,11 @@ vscode-single-select.wizard-select {
     color: var(--vscode-button-secondaryForeground) !important;
     cursor: pointer;
     font-size: 0.75rem;
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
     font-family: var(--ce-font-family);
     min-width: auto;
     height: 24px;
@@ -2687,7 +2812,7 @@ vscode-single-select.wizard-select {
 }
 
 .italic {
-    font-style: italic;
+    font-style: normal;
 }
 
 .relative {
@@ -2840,7 +2965,11 @@ vscode-single-select.wizard-select {
 }
 
 .transition-all {
-    transition: all 0.2s ease;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
 }
 
 /* Profile Action Buttons - same size and hover as .ce-icon-button */
@@ -2942,7 +3071,7 @@ vscode-single-select.wizard-select {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    padding: 7px 10px;
+    padding: 8px 12px;
     cursor: pointer;
     font-size: 14px;
     color: var(--vscode-dropdown-foreground);
@@ -2951,14 +3080,21 @@ vscode-single-select.wizard-select {
 
 .sort-dropdown-item-icon {
     flex-shrink: 0;
-    font-size: 14px;
-    margin-top: 2px;
+    font-size: 16px;
+    margin-top: 0;
 }
 
 .sort-dropdown-item-content {
     flex-grow: 1;
     display: flex;
     flex-direction: column;
+}
+
+.sort-dropdown-group-label {
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: var(--ce-font-weight-emphasis);
+    color: var(--vscode-descriptionForeground);
 }
 
 .sort-dropdown-item:hover {
@@ -2992,17 +3128,6 @@ vscode-single-select.wizard-select {
 
 .sort-dropdown-item.selected .sort-dropdown-item-description {
     color: inherit;
-}
-
-/* Profile rows: separation from editor background (tree had no rules; input-border is weak on some light themes) */
-body.vscode-light .profile-list-item:not(.selected),
-body.vscode-light .profile-tree-item:not(.selected):not(.drag-over) {
-    border: 2px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent) !important;
-}
-
-body.vscode-light .profile-list-item.selected,
-body.vscode-light .profile-tree-item.selected:not(.drag-over) {
-    border: 2px solid var(--vscode-button-background) !important;
 }
 
 .profile-list-item:hover:not(.selected),
@@ -3150,4 +3275,27 @@ button:disabled {
     opacity: 0.5;
     pointer-events: none;
     cursor: not-allowed;
+}
+
+/* Keep navigation feedback visible without motion for users who request it. The tiny duration
+   preserves animationend, which clears the temporary navigation highlight classes. */
+@media (prefers-reduced-motion: reduce) {
+    .app-container *,
+    .app-container *::before,
+    .app-container *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .property-highlight-blink::after,
+    .profile-highlight-blink::after {
+        animation-name: highlight-still;
+    }
+}
+
+@keyframes highlight-still {
+    from,
+    to {
+        opacity: 1;
+    }
 }

@@ -94,7 +94,7 @@ export const RenderProfileDetails = () => {
   }, [highlightProfileCard]);
 
   const cannotSetAsDefault = Boolean(selectedProfileKey) && (isCurrentProfileUntyped() || isProfileDefault(selectedProfileKey!));
-  const profileDetailsHeader = l10n.t("Profile Details");
+  const profileDetailsHeader = l10n.t("Profile details");
   return (
     <div ref={cardRef}>
       <div className="profile-heading-container">
@@ -105,7 +105,8 @@ export const RenderProfileDetails = () => {
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            maxWidth: "200px",
+            minWidth: 0,
+            flex: 1,
           }}
         >
           {selectedProfileKey || profileDetailsHeader}

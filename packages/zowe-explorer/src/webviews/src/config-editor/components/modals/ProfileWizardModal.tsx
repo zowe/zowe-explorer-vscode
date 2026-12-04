@@ -350,7 +350,7 @@ export function ProfileWizardModal() {
                   border: "1px solid var(--vscode-button-border)",
                   borderRadius: "4px",
                   cursor: "pointer",
-                  transition: "all 0.2s ease",
+                  transition: "background-color var(--ce-transition), border-color var(--ce-transition), color var(--ce-transition)",
                 }}
                 title="Populate defaults"
               >

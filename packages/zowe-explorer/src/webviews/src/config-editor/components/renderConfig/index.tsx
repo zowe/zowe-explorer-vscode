@@ -88,9 +88,7 @@ export function PropertiesOverflowMenu({
                 className="header-overflow-divider"
                 style={{ height: "1px", backgroundColor: "var(--vscode-dropdown-border)", margin: "4px 0" }}
               ></div>
-              <div style={{ padding: "4px 10px", fontSize: "11px", fontWeight: "bold", color: "var(--vscode-descriptionForeground)", opacity: 0.8 }}>
-                {l10n.t("Merged Properties")}
-              </div>
+              <div className="sort-dropdown-group-label">{l10n.t("Merged properties")}</div>
               {(["show", "hide", "unfiltered"] as const).map((opt) => {
                 const displayNames = {
                   show: l10n.t("Show merged"),
@@ -118,9 +116,7 @@ export function PropertiesOverflowMenu({
             </>
           )}
           <div className="header-overflow-divider" style={{ height: "1px", backgroundColor: "var(--vscode-dropdown-border)", margin: "4px 0" }}></div>
-          <div style={{ padding: "4px 10px", fontSize: "11px", fontWeight: "bold", color: "var(--vscode-descriptionForeground)", opacity: 0.8 }}>
-            {l10n.t("Sort Order")}
-          </div>
+          <div className="sort-dropdown-group-label">{l10n.t("Sort order")}</div>
           {(["alphabetical", "merged-first", "non-merged-first"] as const).map((opt) => {
             return (
               <div
@@ -356,8 +352,8 @@ function ConfigEntry({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }} ref={headerRef}>
           {isPropertiesHeader ? (
             <>
-              <h3 className={`header-level-${path.length > 3 ? 3 : path.length}`} style={{ margin: 0, fontSize: "16px" }}>
-                Profile Properties
+              <h3 className={`header-level-${path.length > 3 ? 3 : path.length}`} style={{ margin: 0, fontSize: "14px" }}>
+                {l10n.t("Profile properties")}
               </h3>
               {isNarrow ? (
                 <PropertiesOverflowMenu

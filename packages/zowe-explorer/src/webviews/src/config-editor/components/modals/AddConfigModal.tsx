@@ -125,7 +125,7 @@ export function AddConfigModal({ isOpen, configurations, hasWorkspace, onAdd, on
               margin: "0 0 16px 0",
               fontSize: "14px",
               color: "var(--vscode-descriptionForeground)",
-              fontStyle: "italic",
+              fontStyle: "normal",
             }}
           >
             {l10n.t("Warning: Creation/deletion of configuration files are immediately written to disk and cannot be undone by reverting")}
@@ -152,7 +152,7 @@ export function AddConfigModal({ isOpen, configurations, hasWorkspace, onAdd, on
                   cursor: type.disabled ? "not-allowed" : "pointer",
                   textAlign: "left",
                   fontSize: "14px",
-                  transition: "all 0.2s ease",
+                  transition: "background-color var(--ce-transition), border-color var(--ce-transition), color var(--ce-transition)",
                   opacity: type.disabled ? 0.6 : 1,
                 }}
                 onMouseEnter={(e) => {

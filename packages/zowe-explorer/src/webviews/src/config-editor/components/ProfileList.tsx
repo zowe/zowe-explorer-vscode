@@ -304,19 +304,7 @@ export function ProfileList({
                   key={profileKey}
                   className={`profile-list-item ${selectedProfileKey === profileKey ? "selected" : ""} ${isCut ? "is-cut" : ""}`}
                   style={{
-                    cursor: "pointer",
-                    margin: "2px 0",
-                    padding: "6px 8px",
-                    borderRadius: "4px",
-                    border: selectedProfileKey === profileKey ? "2px solid var(--vscode-button-background)" : "2px solid transparent",
-                    backgroundColor: "var(--vscode-input-background)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    fontSize: "0.9em",
-                    minHeight: "28px",
                     opacity: isCut ? 0.5 : 1,
-                    transition: "opacity 0.2s ease",
                   }}
                   tabIndex={0}
                   role="option"

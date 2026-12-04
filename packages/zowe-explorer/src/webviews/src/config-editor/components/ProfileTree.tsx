@@ -104,12 +104,11 @@ export function ProfileTree({
 }: ProfileTreeProps) {
   const hasNestedProfiles = profileKeys.some((key) => key.includes("."));
 
-  const isLightTheme = useIsLightTheme();
-
   // Drag and drop state
   const [draggedProfile, setDraggedProfile] = useState<string | null>(null);
   const [dragOverProfile, setDragOverProfile] = useState<string | null>(null);
   const scrollContainerRef = useScrollToSelected(selectedProfileKey);
+  const isLightTheme = useIsLightTheme();
 
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -356,9 +355,7 @@ export function ProfileTree({
         document.body.style.cursor = "grabbing";
 
         ghost = rowEl.cloneNode(true) as HTMLDivElement;
-        // The cloned row carries over its own "transition: all 0.2s ease" (used for hover/select
-        // animations), which would ease every transform update below instead of applying it
-        // immediately — that's what made the ghost lag behind the cursor. Kill it explicitly.
+        // A drag preview must follow the cursor immediately, regardless of row transitions.
         ghost.style.transition = "none";
         ghost.style.position = "fixed";
         ghost.style.left = "0";
@@ -461,26 +458,8 @@ export function ProfileTree({
         <div
           className={`profile-tree-item ${isSelected ? "selected" : ""} ${isDragging ? "dragging" : ""} ${isDragOver ? "drag-over" : ""} ${isCut ? "is-cut" : ""}`}
           style={{
-            cursor: "pointer",
-            margin: "2px 0",
-            padding: "6px 8px",
             paddingLeft: `${8 + node.level * 16}px`,
-            borderRadius: "4px",
-            border: isSelected ? "2px solid var(--vscode-button-background)" : "2px solid transparent",
-            backgroundColor:
-              isDragOver && canDrop
-                ? "var(--vscode-button-hoverBackground)"
-                : isDragging
-                  ? "var(--vscode-button-secondaryHoverBackground)"
-                  : "var(--vscode-input-background)",
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            fontSize: "0.9em",
             opacity: isDragging || isCut ? 0.5 : 1,
-            transition: "all 0.2s ease",
-            userSelect: "none",
-            minHeight: "28px",
           }}
           draggable={false}
           tabIndex={0}
@@ -589,28 +568,26 @@ export function ProfileTree({
             target, purely to host the preview row below. */}
         {((node.isExpanded && node.children.length > 0) || previewChildName) && (
           <div className="profile-tree-children">
-            <span className="profile-tree-indent-guide" style={{ left: `${8 + node.level * 16 + 6}px` }} />
+            <span className="profile-tree-indent-guide" style={{ left: `${8 + node.level * 16 + 8}px` }} />
             {node.isExpanded && node.children.map((child) => renderNode(child))}
             {previewChildName && (
               <div className="profile-tree-node" data-testid="profile-tree-drop-preview">
                 <div
                   className="profile-tree-item profile-tree-drop-preview-row"
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    margin: "2px 0",
-                    padding: "6px 8px",
                     paddingLeft: `${8 + (node.level + 1) * 16}px`,
-                    borderRadius: "4px",
-                    minHeight: "28px",
-                    fontSize: "0.9em",
                   }}
                 >
                   <span className="profile-tree-indent-spacer" />
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{previewChildName}</span>
                   {previewChildType && (
-                    <ProfileTypeBadge profileType={previewChildType} isLightTheme={isLightTheme} filterActive={false} onToggleFilter={() => {}} />
+                    <ProfileTypeBadge
+                      profileType={previewChildType}
+                      isLightTheme={isLightTheme}
+                      disabled
+                      filterActive={false}
+                      onToggleFilter={() => {}}
+                    />
                   )}
                 </div>
               </div>
@@ -647,11 +624,9 @@ export function ProfileTree({
           justifyContent: "center",
           fontSize: isDragging ? "0.8em" : "0.7em",
           color: isDragging ? "var(--vscode-descriptionForeground)" : "var(--vscode-disabledForeground)",
-          transition: "all 0.2s ease",
+          transition: "background-color var(--ce-transition), border-color var(--ce-transition), opacity var(--ce-transition)",
           minHeight: isDragging ? "32px" : "20px",
           opacity: isDragging ? 1 : 0.3,
-          backdropFilter: "blur(4px)",
-          boxShadow: isDragging ? "0 2px 8px rgba(0, 0, 0, 0.1)" : "none",
         }}
       >
         {isDragOverRoot && canDropToRoot
