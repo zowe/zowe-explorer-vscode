@@ -25,7 +25,7 @@ Contributors are expected to respond to review feedback on their pull requests. 
 
 ### Testing builds in a sandbox
 
-`pnpm sandbox` opens a separate VS Code with only the given Zowe Explorer builds installed. The sandbox keeps its own settings, extensions and Zowe config (`ZOWE_CLI_HOME`) in `.vscode-test/sandbox`, so your own VS Code setup and `~/.zowe` stay untouched.
+`pnpm sandbox` opens a separate VS Code with only the given Zowe Explorer builds installed. The sandbox keeps its own settings, extensions, and Zowe config (`ZOWE_CLI_HOME`) in `.vscode-test/sandbox`, so your own VS Code setup and `~/.zowe` stay untouched.
 
 ```sh
 pnpm package && pnpm sandbox            # your local build (the VSIXes in dist/)
