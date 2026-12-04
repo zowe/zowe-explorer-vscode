@@ -46,6 +46,7 @@ import {
     setAncestorConfigDiscovery,
     setSessionTeardownHandler,
     invalidateTrustDecisionCache,
+    runDetached,
 } from "./configuration/WorkspaceTrust";
 
 // Disposables that must outlive a torn-down session (trust review command, workspace folder
@@ -106,9 +107,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         return ZoweExplorerApiRegister.getInstance();
     }
     // The early state above is a workspace-subjects approximation; publish the combined
-    // decision explicitly before full activation.
-    await setWorkspaceTrustState("trusted");
-    return activateFully(context, false);
+    // decision explicitly before full activation. Activation runs inside the lifecycle lock
+    // so a folder change arriving mid-activation queues instead of interleaving.
+    return runExclusive(async () => {
+        await setWorkspaceTrustState("trusted");
+        return activateFully(context, false);
+    });
 }
 
 function disposeTrustDisposables(): void {
@@ -147,8 +151,9 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
             await revokeSession(context);
         }
         const decisionSet = await getTrustDecisionSet();
-        // Not awaited: the toast settles only when answered or explicitly dismissed.
-        void showTrustNotification(decisionSet);
+        // Detached: the toast settles only when answered, and the user's response must queue
+        // for the lock rather than inherit this transition's ownership of it.
+        runDetached(() => showTrustNotification(decisionSet));
     });
 }
 

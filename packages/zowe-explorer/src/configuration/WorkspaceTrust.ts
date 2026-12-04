@@ -61,6 +61,18 @@ const lifecycleContext = new AsyncLocalStorage<boolean>();
  * (queueing deadlocked e.g. the folder-removal path, where the locked listener applies
  * trust, which completes the deferred activation, which takes the lock again).
  */
+/**
+ * Launches fire-and-forget work (user prompts, notifications) WITHOUT inheriting the
+ * lifecycle lock's AsyncLocalStorage context: continuations created inside the lock keep the
+ * context forever, so a toast answered minutes later would otherwise bypass the queue and run
+ * concurrently with whatever transition holds the lock at that time.
+ */
+export function runDetached(task: () => Promise<unknown>): void {
+    void lifecycleContext.exit(() =>
+        task().catch((err) => ZoweLogger.error(`Detached trust task failed: ${err instanceof Error ? err.message : String(err)}`))
+    );
+}
+
 export function runExclusive<T>(task: () => Promise<T>): Promise<T> {
     if (lifecycleContext.getStore() === true) {
         return task();
@@ -376,7 +388,7 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
             // Locations appeared after the prompt was shown: they were not part of the consent.
             ZoweLogger.info(`Locations still require a trust decision: ${remaining.all.join(",")}`);
             await setWorkspaceTrustState("pending");
-            void showTrustNotification(remaining);
+            runDetached(() => showTrustNotification(remaining));
             return;
         }
         await setWorkspaceTrustState("trusted");
@@ -523,7 +535,7 @@ export function enterRestrictedMode(
 ): void {
     pendingActivation = deferredActivation;
     registerRestrictedViews(context);
-    void showTrustNotification(decisionSet);
+    runDetached(() => showTrustNotification(decisionSet));
 }
 
 /**
@@ -627,8 +639,10 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
             ZoweLogger.warn(`Declined team configuration from untrusted directory: ${dir}`);
             if (sessionActive) {
                 // Zowe Explorer requires complete trust for every configuration source; a
-                // declined source that appears mid-session disables the extension.
-                void applyTrustDecision(false, []);
+                // declined source that appears mid-session disables the extension. Detached:
+                // this runs inside a config read that may hold the lifecycle lock, and the
+                // revocation must queue behind that transition, not interleave with it.
+                runDetached(() => applyTrustDecision(false, []));
             }
             return false;
         })();
