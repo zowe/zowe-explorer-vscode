@@ -1,33 +1,41 @@
 name: Zowe SDK Compatibility
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [Zowe SDK Compatibility Trigger]
+    types: [completed]
 
 permissions:
   contents: read
   pull-requests: write
 
-concurrency:
-  group: sdk-compatibility-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/sdk-compatibility-trigger.yml'
+    concurrency:
+      # Serialize comment writes without letting a late, stale run cancel a newer one.
+      group: sdk-compatibility-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+      queue: max
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
-      # Never check out or execute PR code: this workflow has write permission on fork PRs.
+      # This workflow runs from the default branch. Do not check out PR code or consume artifacts.
       - name: Check SDK updates and comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const pr = context.payload.pull_request;
-            const issue = { ...context.repo, issue_number: pr.number };
-            const marker = '<!-- zowe-sdk-compatibility -->';
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              ...context.repo, pull_number: pr.number, per_page: 100
+            const { head_repository: headRepo, head_branch: headRef, head_sha: headSha } = context.payload.workflow_run;
+            if (!headRepo || !headRef) return;
+
+            // GitHub may omit workflow_run.pull_requests for forks. Resolve open PRs using the run's metadata.
+            const prs = await github.paginate(github.rest.pulls.list, {
+              ...context.repo, state: 'open', head: `${headRepo.owner.login}:${headRef}`, per_page: 100
             });
+            const matchesHead = pr => pr.head.repo?.id === headRepo.id && pr.head.ref === headRef && pr.head.sha === headSha;
+            const marker = '<!-- zowe-sdk-compatibility -->';
             const readManifest = async (revision, path) => {
               try {
                 const { data } = await github.rest.repos.getContent({
@@ -46,55 +54,65 @@ jobs:
             const version = (value) => typeof value === 'string'
               ? value.match(/^[~^]?(\d+)\.(\d+)\.(\d+)(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/)
               : null;
-            const changes = new Set();
-            for (const file of files) {
-              if (file.status === 'removed' || !/^(?:packages\/.+\/)?package\.json$/.test(file.filename)) continue;
-              const [base, head] = await Promise.all([
-                readManifest(pr.base, file.previous_filename ?? file.filename),
-                readManifest(pr.head, file.filename)
-              ]);
-              for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
-                for (const [name, after] of Object.entries(head[section] ?? {})) {
-                  if (!/^@zowe\/(?:[a-z0-9-]+-for-zowe-sdk|imperative)$/.test(name)) continue;
-                  const before = base[section]?.[name];
-                  const oldVersion = version(before);
-                  const newVersion = version(after);
-                  if (!oldVersion || !newVersion) continue;
-                  const major = Number(newVersion[1]) > Number(oldVersion[1]);
-                  const minor = newVersion[1] === oldVersion[1] && Number(newVersion[2]) > Number(oldVersion[2]);
-                  if (major || minor) changes.add(`| \`${name}\` | \`${before}\` | \`${after}\` |`);
+            for (const pr of prs) {
+              if (!matchesHead(pr)) continue;
+
+              const issue = { ...context.repo, issue_number: pr.number };
+              const pull = { ...context.repo, pull_number: pr.number };
+              const files = await github.paginate(github.rest.pulls.listFiles, { ...pull, per_page: 100 });
+              const changes = new Set();
+              for (const file of files) {
+                if (file.status === 'removed' || !/^(?:packages\/.+\/)?package\.json$/.test(file.filename)) continue;
+                const [base, head] = await Promise.all([
+                  readManifest(pr.base, file.previous_filename ?? file.filename),
+                  readManifest(pr.head, file.filename)
+                ]);
+                for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+                  for (const [name, after] of Object.entries(head[section] ?? {})) {
+                    if (!/^@zowe\/(?:[a-z0-9-]+-for-zowe-sdk|imperative)$/.test(name)) continue;
+                    const before = base[section]?.[name];
+                    const oldVersion = version(before);
+                    const newVersion = version(after);
+                    if (!oldVersion || !newVersion) continue;
+                    const major = Number(newVersion[1]) > Number(oldVersion[1]);
+                    const minor = newVersion[1] === oldVersion[1] && Number(newVersion[2]) > Number(oldVersion[2]);
+                    if (major || minor) changes.add(`| \`${name}\` | \`${before}\` | \`${after}\` |`);
+                  }
                 }
               }
-            }
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              ...issue, per_page: 100
-            });
-            const existing = comments.find(comment =>
-              comment.user.login === 'github-actions[bot]' && comment.body?.includes(marker)
-            );
-            if (changes.size === 0) {
-              if (existing) await github.rest.issues.deleteComment({ ...context.repo, comment_id: existing.id });
-              return;
-            }
-            const body = [
-              marker,
-              '### Zowe SDK compatibility review',
-              '',
-              'This PR raises a Zowe SDK or Imperative dependency by a minor or major version. Compatibility has **not** been verified by this workflow.',
-              '',
-              '| Dependency | Before | After |',
-              '| --- | --- | --- |',
-              ...[...changes].sort(),
-              '',
-              'Before merging, please:',
-              '- Review the [Zowe SDK release notes](https://github.com/zowe/zowe-cli/releases) for breaking or behavioral changes.',
-              '- Verify affected Zowe Explorer functionality and Explorer API/extender compatibility.',
-              '- Record compatibility testing/results in this PR and complete the dependency compatibility checkbox.'
-            ].join('\n');
-            if (existing) {
-              if (existing.body !== body) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                ...issue, per_page: 100
+              });
+              const existing = comments.find(comment =>
+                comment.user.login === 'github-actions[bot]' && comment.body?.includes(marker)
+              );
+              if (changes.size === 0 && !existing) continue;
+              const body = changes.size === 0 ? '' : [
+                marker,
+                '### Zowe SDK compatibility review',
+                '',
+                'This PR raises a Zowe SDK or Imperative dependency by a minor or major version. Compatibility has **not** been verified by this workflow.',
+                '',
+                '| Dependency | Before | After |',
+                '| --- | --- | --- |',
+                ...[...changes].sort(),
+                '',
+                'Before merging, please:',
+                '- Review the [Zowe SDK release notes](https://github.com/zowe/zowe-cli/releases) for breaking or behavioral changes.',
+                '- Verify affected Zowe Explorer functionality and Explorer API/extender compatibility.',
+                '- Record compatibility testing/results in this PR and complete the dependency compatibility checkbox.'
+              ].join('\n');
+              if (existing?.body === body) continue;
+
+              // The PR may have changed since the file list was read.
+              const { data: current } = await github.rest.pulls.get(pull);
+              if (current.state !== 'open' || !matchesHead(current) || current.base.sha !== pr.base.sha) continue;
+
+              if (!body) {
+                await github.rest.issues.deleteComment({ ...context.repo, comment_id: existing.id });
+              } else if (existing) {
                 await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+              } else {
+                await github.rest.issues.createComment({ ...issue, body });
               }
-            } else {
-              await github.rest.issues.createComment({ ...issue, body });
             }
