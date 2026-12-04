@@ -50,6 +50,7 @@ import {
     setApprovedProjectDir,
     getApprovedProjectDir,
     getEffectiveProjectDir,
+    setTreeVisibilityRefresher,
 } from "./configuration/WorkspaceTrust";
 
 // Disposables that must stay alive while the session is gated (trust review command,
@@ -222,6 +223,14 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
         ds: () => DatasetInit.initDatasetProvider(context),
         uss: () => USSInit.initUSSProvider(context),
         job: () => JobInit.initJobsProvider(context),
+    });
+    // Re-query the trees on every trust-state change: while gated they serve no root
+    // children, so the views show the untrusted welcome content (Enable Zowe Explorer)
+    // instead of populated-but-inert trees, and they come back in place on resume.
+    setTreeVisibilityRefresher(() => {
+        for (const provider of [providers.ds, providers.uss, providers.job]) {
+            provider.refresh();
+        }
     });
     SharedInit.registerCommonCommands(context, providers);
     // eslint-disable-next-line deprecation/deprecation

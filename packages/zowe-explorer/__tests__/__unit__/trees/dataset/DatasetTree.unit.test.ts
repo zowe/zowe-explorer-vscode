@@ -41,6 +41,7 @@ import {
     Paginator,
 } from "@zowe/zowe-explorer-api";
 import { Constants, JwtCheckResult } from "../../../../src/configuration/Constants";
+import { WorkspaceTrustFlag } from "../../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweLocalStorage } from "../../../../src/tools/ZoweLocalStorage";
 import { Profiles } from "../../../../src/configuration/Profiles";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
@@ -351,6 +352,21 @@ describe("Dataset Tree Unit Tests - Function getChildren", () => {
 
         expect(favoriteSessionNode).toMatchObject(children[0]);
         expect(blockMocks.datasetSessionNode).toMatchObject(children[1]);
+    });
+    it("returns no children while the workspace trust flag is off (gated session)", async () => {
+        createGlobalMocks();
+        const blockMocks = createBlockMocks();
+        mocked(vscode.window.createTreeView).mockReturnValueOnce(blockMocks.treeView);
+        const testTree = new DatasetTree();
+        testTree.mSessionNodes.push(blockMocks.datasetSessionNode);
+        WorkspaceTrustFlag.set(false);
+
+        // session nodes are retained but not served, so the view shows the untrusted
+        // welcome content (Enable Zowe Explorer) instead of populated-but-inert trees
+        expect(await testTree.getChildren()).toEqual([]);
+
+        WorkspaceTrustFlag.set(true);
+        expect((await testTree.getChildren()).length).toBeGreaterThan(0);
     });
     it("Checking function for session node", async () => {
         createGlobalMocks();

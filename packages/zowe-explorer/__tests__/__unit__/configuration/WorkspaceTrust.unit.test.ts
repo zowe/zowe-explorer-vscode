@@ -374,6 +374,12 @@ describe("WorkspaceTrust Unit Tests", () => {
 });
 
 describe("trust decline while a session is running (gated, no teardown)", () => {
+    afterEach(() => {
+        // spies accumulate across tests without this: vi.spyOn on an already-spied method
+        // returns the same spy object, carrying the previous test's call history
+        vi.restoreAllMocks();
+    });
+
     it("declining leaves the session registered but gated: state untrusted, flag off", async () => {
         const globalMocks = createGlobalMocks();
         const { setSessionActive, isSessionActive } = await import("../../../src/configuration/WorkspaceTrust");
@@ -386,6 +392,30 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
             expect(isSessionActive()).toBe(true);
         } finally {
             setSessionActive(false);
+        }
+    });
+
+    it("declining mid-session announces the gate immediately and re-queries the trees", async () => {
+        const globalMocks = createGlobalMocks();
+        const { setSessionActive, setTreeVisibilityRefresher } = await import("../../../src/configuration/WorkspaceTrust");
+        const treeRefresh = vi.fn();
+        setTreeVisibilityRefresher(treeRefresh);
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        await setWorkspaceTrustState("trusted");
+        setSessionActive(true);
+        try {
+            await applyTrustDecision(false, ["/some/other/project"]);
+            // trees are re-queried so they fall back to the untrusted welcome content
+            expect(treeRefresh).toHaveBeenCalled();
+            // the gate is announced up front (once per decision), with the Review Trust action
+            await vi.waitFor(() =>
+                expect(globalMocks.warningMessage).toHaveBeenCalledWith(expect.stringContaining("disabled"), {
+                    items: [TRUST_TOAST_REVIEW_BUTTON],
+                })
+            );
+        } finally {
+            setSessionActive(false);
+            setTreeVisibilityRefresher(undefined);
         }
     });
 

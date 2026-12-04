@@ -34,6 +34,7 @@ import { ZoweDatasetNode } from "./ZoweDatasetNode";
 import { DatasetFSProvider } from "./DatasetFSProvider";
 import { DatasetUtils } from "./DatasetUtils";
 import { Constants } from "../../configuration/Constants";
+import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
 import { Definitions } from "../../configuration/Definitions";
 import { Profiles } from "../../configuration/Profiles";
 import { SettingsConfig } from "../../configuration/SettingsConfig";
@@ -441,6 +442,12 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
      */
     public async getChildren(element?: IZoweDatasetTreeNode | undefined): Promise<IZoweDatasetTreeNode[]> {
         ZoweLogger.trace("DatasetTree.getChildren called.");
+        if (!WorkspaceTrustFlag.isTrusted) {
+            // Gated session: serve no children so the view shows the same welcome content
+            // (Enable Zowe Explorer) as an untrusted cold start. Session nodes are retained
+            // and reappear when trust is granted.
+            return [];
+        }
         if (element) {
             if (SharedContext.isFavoriteContext(element)) {
                 return this.mFavorites;

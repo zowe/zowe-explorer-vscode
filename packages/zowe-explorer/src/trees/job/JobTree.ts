@@ -29,6 +29,7 @@ import { ZoweJobNode } from "./ZoweJobNode";
 import { JobFSProvider } from "./JobFSProvider";
 import { JobUtils } from "./JobUtils";
 import { Constants } from "../../configuration/Constants";
+import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
 import { Profiles } from "../../configuration/Profiles";
 import { SettingsConfig } from "../../configuration/SettingsConfig";
 import { ZoweExplorerApiRegister } from "../../extending/ZoweExplorerApiRegister";
@@ -158,6 +159,12 @@ export class JobTree extends ZoweTreeProvider<IZoweJobTreeNode> implements Types
      */
     public async getChildren(element?: IZoweJobTreeNode | undefined): Promise<IZoweJobTreeNode[]> {
         ZoweLogger.trace("JobTree.getChildren called.");
+        if (!WorkspaceTrustFlag.isTrusted) {
+            // Gated session: serve no children so the view shows the same welcome content
+            // (Enable Zowe Explorer) as an untrusted cold start. Session nodes are retained
+            // and reappear when trust is granted.
+            return [];
+        }
         if (element) {
             // solution for optional credentials. Owner is having error on initialization.
             if (element.owner === "") {

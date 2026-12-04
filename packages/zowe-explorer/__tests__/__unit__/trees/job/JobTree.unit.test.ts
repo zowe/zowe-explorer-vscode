@@ -27,6 +27,7 @@ import { createJesApi } from "../../../__mocks__/mockCreators/api";
 import { TreeViewUtils } from "../../../../src/utils/TreeViewUtils";
 import { mocked } from "../../../__mocks__/mockUtils";
 import { Constants } from "../../../../src/configuration/Constants";
+import { WorkspaceTrustFlag } from "../../../../src/configuration/WorkspaceTrustFlag";
 import { Profiles } from "../../../../src/configuration/Profiles";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 import { ZoweExplorerApiRegister } from "../../../../src/extending/ZoweExplorerApiRegister";
@@ -293,6 +294,22 @@ describe("ZosJobsProvider unit tests - Function getChildren", () => {
 
         const context = sessionNode?.contextValue;
         expect(context).toContain("_type=zosmf");
+    });
+
+    it("returns no children while the workspace trust flag is off (gated session)", async () => {
+        const globalMocks = await createGlobalMocks();
+        const blockMocks = createBlockMocks(globalMocks);
+        mocked(vscode.window.createTreeView).mockReturnValueOnce(blockMocks.treeView);
+        const testTree = new JobTree();
+        testTree.mSessionNodes.push(blockMocks.jobSessionNode);
+        WorkspaceTrustFlag.set(false);
+
+        // session nodes are retained but not served, so the view shows the untrusted
+        // welcome content (Enable Zowe Explorer) instead of populated-but-inert trees
+        expect(await testTree.getChildren()).toEqual([]);
+
+        WorkspaceTrustFlag.set(true);
+        expect((await testTree.getChildren()).length).toBeGreaterThan(0);
     });
 
     it("Tests that getChildren returns the Favorites and sessions when called at the root node", async () => {

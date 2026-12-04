@@ -173,6 +173,17 @@ export function setTrustRevokeHandler(handler: (() => Promise<void>) | undefined
     trustRevokeHandler = handler;
 }
 
+// Re-queries the Zowe tree views on every trust-state change (set by extension.ts once the
+// real providers exist). While gated, the providers return no root children, so the trees
+// show the same viewsWelcome content (explanation + "Enable Zowe Explorer" button) as an
+// untrusted cold start instead of populated-but-inert content; on resume the providers still
+// hold their session nodes and the trees come back without a reload.
+let treeVisibilityRefresher: (() => void) | undefined;
+
+export function setTreeVisibilityRefresher(refresher: (() => void) | undefined): void {
+    treeVisibilityRefresher = refresher;
+}
+
 /**
  * The project directory whose configuration the session currently serves. Set at activation,
  * after a successful resume, and on a trusted effective-root change; cleared when the user
@@ -293,6 +304,9 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     }
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, effectiveTrusted);
+    if (sessionActive) {
+        treeVisibilityRefresher?.();
+    }
 }
 
 /**
@@ -475,9 +489,15 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
         await setWorkspaceTrustState("untrusted");
         // A running session is NOT torn down: everything stays registered but gated — the
         // contexts above disable contributed commands, the invocation-time API proxies block
-        // mainframe operations, and profile reads keep using the last trusted project
-        // directory (the profiles cache cwd never retargets while untrusted). Granting trust
-        // again resumes in place with no window reload.
+        // mainframe operations, the tree views return to the untrusted welcome state (the
+        // providers keep their session nodes but serve no root children), and profile reads
+        // keep using the last trusted project directory (the profiles cache cwd never
+        // retargets while untrusted). Granting trust again resumes in place with no reload.
+        if (sessionActive) {
+            // Announce the gate once, up front, instead of waiting for the first blocked
+            // operation to raise it (notifyZoweNotStarted stays once-per-decision either way).
+            runDetached(() => notifyZoweNotStarted());
+        }
     }
 }
 

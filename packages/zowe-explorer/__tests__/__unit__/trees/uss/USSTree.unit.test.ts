@@ -39,6 +39,7 @@ import { SharedTreeProviders } from "../../../../src/trees/shared/SharedTreeProv
 import { ZowePersistentFilters } from "../../../../src/tools/ZowePersistentFilters";
 import { USSInit } from "../../../../src/trees/uss/USSInit";
 import { Constants, JwtCheckResult } from "../../../../src/configuration/Constants";
+import { WorkspaceTrustFlag } from "../../../../src/configuration/WorkspaceTrustFlag";
 import { IconGenerator } from "../../../../src/icons/IconGenerator";
 import { IconUtils } from "../../../../src/icons/IconUtils";
 import { FilterDescriptor, FilterItem } from "../../../../src/management/FilterManagement";
@@ -1806,6 +1807,18 @@ describe("USSTree Unit Tests - Function getChildren", () => {
             expect(child.label).toBe(expectedChild?.label);
             expect(child.contextValue).toBe(expectedChild?.contextValue);
         }
+    });
+
+    it("returns no children while the workspace trust flag is off (gated session)", async () => {
+        const globalMocks = createGlobalMocks();
+        WorkspaceTrustFlag.set(false);
+
+        // session nodes are retained but not served, so the view shows the untrusted
+        // welcome content (Enable Zowe Explorer) instead of populated-but-inert trees
+        expect(await globalMocks.testTree.getChildren()).toEqual([]);
+
+        WorkspaceTrustFlag.set(true);
+        expect((await globalMocks.testTree.getChildren()).length).toBeGreaterThan(0);
     });
 
     it("Testing that getChildren() returns correct ZoweUSSNodes when passed element of type ZoweUSSNode<session>", async () => {

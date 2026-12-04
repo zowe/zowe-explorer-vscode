@@ -27,6 +27,7 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { UssFSProvider } from "./UssFSProvider";
 import { Constants } from "../../configuration/Constants";
+import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
 import { Profiles } from "../../configuration/Profiles";
 import { ZoweExplorerApiRegister } from "../../extending/ZoweExplorerApiRegister";
 import { IconGenerator } from "../../icons/IconGenerator";
@@ -588,6 +589,12 @@ export class USSTree extends ZoweTreeProvider<IZoweUSSTreeNode> implements Types
      */
     public async getChildren(element?: IZoweUSSTreeNode | undefined): Promise<IZoweUSSTreeNode[]> {
         ZoweLogger.trace("USSTree.getChildren called.");
+        if (!WorkspaceTrustFlag.isTrusted) {
+            // Gated session: serve no children so the view shows the same welcome content
+            // (Enable Zowe Explorer) as an untrusted cold start. Session nodes are retained
+            // and reappear when trust is granted.
+            return [];
+        }
         if (element) {
             if (SharedContext.isFavoriteContext(element)) {
                 return this.mFavorites;
