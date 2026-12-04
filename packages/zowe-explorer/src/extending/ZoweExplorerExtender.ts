@@ -31,7 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
-import { promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -178,6 +178,21 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
     public getErrorCorrelator(): ErrorCorrelator {
         return ErrorCorrelator.getInstance();
     }
+
+    /**
+     * @implements IApiExplorerExtender.isWorkspaceTrusted()
+     * @returns whether Zowe Explorer's workspace trust gate currently allows it to operate
+     * (a pending decision counts as untrusted, exactly like the API gate)
+     */
+    public isWorkspaceTrusted(): boolean {
+        return WorkspaceTrustFlag.isTrusted;
+    }
+
+    /**
+     * @implements IApiExplorerExtender.onDidChangeWorkspaceTrust
+     * Fires on every effective trust flip, in both directions (grant/resume and gate).
+     */
+    public onDidChangeWorkspaceTrust = onDidChangeWorkspaceTrust;
 
     /**
      *

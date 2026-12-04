@@ -221,6 +221,12 @@ export function getWorkspaceTrustState(): WorkspaceTrustState | undefined {
 
 let notifiedBlockedAccess = false;
 
+// Extender-facing trust event (surfaced as IApiExplorerExtender.onDidChangeWorkspaceTrust):
+// fires only when the EFFECTIVE boolean flips. Pending counts as untrusted, so transitions
+// between pending and untrusted do not fire — extenders see exactly the gate they experience.
+const trustChangeEmitter = new vscode.EventEmitter<boolean>();
+export const onDidChangeWorkspaceTrust = trustChangeEmitter.event;
+
 /**
  * Builds the error thrown by every Zowe Explorer surface that is unavailable while the
  * workspace trust decision is pending, and raises a once-per-decision notification so the
@@ -295,6 +301,7 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     if (state !== currentTrustState) {
         notifiedBlockedAccess = false;
     }
+    const wasEffectivelyTrusted = currentTrustState === "trusted";
     currentTrustState = state;
     // "pending" counts as untrusted for the boolean flag and context that gate commands, panel views and extender APIs.
     const effectiveTrusted = state === "trusted";
@@ -306,6 +313,12 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, effectiveTrusted);
     if (sessionActive) {
         treeVisibilityRefresher?.();
+    }
+    if (effectiveTrusted !== wasEffectivelyTrusted) {
+        // Fired last, once the flag, contexts and tree state are consistent. On resume this
+        // runs AFTER the resume transition succeeded (the trusted state is only published
+        // then), so extenders reacting to the event never hit a still-closed gate.
+        trustChangeEmitter.fire(effectiveTrusted);
     }
 }
 

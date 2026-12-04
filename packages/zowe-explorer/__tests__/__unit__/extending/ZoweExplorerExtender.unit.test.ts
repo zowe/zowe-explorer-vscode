@@ -575,3 +575,23 @@ describe("showZoweConfigError while trust is pending", () => {
         }
     });
 });
+
+describe("workspace trust surface for extenders", () => {
+    it("isWorkspaceTrusted reflects the trust gate (pending counts as untrusted)", () => {
+        const previousTrust = WorkspaceTrustFlag.isTrusted;
+        const extender = ZoweExplorerExtender.getInstance();
+        try {
+            WorkspaceTrustFlag.set(true);
+            expect(extender.isWorkspaceTrusted()).toBe(true);
+            WorkspaceTrustFlag.set(false);
+            expect(extender.isWorkspaceTrusted()).toBe(false);
+        } finally {
+            WorkspaceTrustFlag.set(previousTrust);
+        }
+    });
+
+    it("exposes the workspace-trust change event", async () => {
+        const { onDidChangeWorkspaceTrust } = await import("../../../src/configuration/WorkspaceTrust");
+        expect(ZoweExplorerExtender.getInstance().onDidChangeWorkspaceTrust).toBe(onDidChangeWorkspaceTrust);
+    });
+});

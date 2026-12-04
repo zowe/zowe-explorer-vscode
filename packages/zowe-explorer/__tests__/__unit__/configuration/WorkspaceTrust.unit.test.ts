@@ -788,6 +788,31 @@ describe("reviewWorkspaceTrust full re-review", () => {
     });
 });
 
+describe("onDidChangeWorkspaceTrust (extender event)", () => {
+    it("fires only when the EFFECTIVE trust flips; pending and untrusted are equivalent", async () => {
+        createGlobalMocks();
+        const { onDidChangeWorkspaceTrust } = await import("../../../src/configuration/WorkspaceTrust");
+        await setWorkspaceTrustState("pending");
+        const events: boolean[] = [];
+        const subscription = onDidChangeWorkspaceTrust((trusted) => events.push(trusted));
+        try {
+            await setWorkspaceTrustState("untrusted"); // pending -> untrusted: no effective change
+            await setWorkspaceTrustState("trusted"); // fires true
+            await setWorkspaceTrustState("trusted"); // same state: no fire
+            await setWorkspaceTrustState("pending"); // fires false (gate engaged)
+            expect(events).toEqual([true, false]);
+            // the flag is already consistent when the event fires (checked via a late subscriber)
+            const lateEvents: boolean[] = [];
+            const late = onDidChangeWorkspaceTrust((trusted) => lateEvents.push(trusted && WorkspaceTrustFlag.isTrusted));
+            await setWorkspaceTrustState("trusted");
+            expect(lateEvents).toEqual([true]);
+            late.dispose();
+        } finally {
+            subscription.dispose();
+        }
+    });
+});
+
 describe("trust gate errors", () => {
     it("carry the TrustPendingError name and state-appropriate wording", async () => {
         createGlobalMocks();

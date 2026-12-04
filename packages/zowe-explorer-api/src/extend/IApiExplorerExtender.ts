@@ -9,6 +9,7 @@
  *
  */
 
+import type { Event } from "vscode";
 import * as imperative from "@zowe/imperative";
 import { ProfilesCache } from "../profiles/ProfilesCache";
 import { ErrorCorrelator } from "../utils/ErrorCorrelator";
@@ -87,4 +88,25 @@ export interface IApiExplorerExtender {
      * @throws {Error} if no profile exists with the given name
      */
     ssoLogout?(profile: string | imperative.IProfileLoaded): Promise<boolean>;
+
+    /**
+     * Whether Zowe Explorer's workspace trust decision currently allows it to operate.
+     * This is Zowe Explorer's own trust gate (scoped to its configuration sources), not
+     * VS Code's `workspace.isTrusted`. A pending (unanswered) decision counts as untrusted,
+     * exactly matching the gate extenders experience: while this returns false, profile data
+     * reads and the mainframe API getters fail with a `TrustPendingError`.
+     * @version 3.7.0 or newer of Zowe Explorer
+     */
+    isWorkspaceTrusted?(): boolean;
+
+    /**
+     * Fires whenever Zowe Explorer's effective workspace trust changes, in both directions:
+     * `true` when the user grants trust (the session starts or resumes in place), `false`
+     * when a pending decision or a revocation gates a running session. Subscribe to defer
+     * extender startup until trust is granted, or to stop issuing requests while gated,
+     * instead of catching `TrustPendingError` per call. Transitions between the pending and
+     * declined states do not fire (both are effectively untrusted).
+     * @version 3.7.0 or newer of Zowe Explorer
+     */
+    onDidChangeWorkspaceTrust?: Event<boolean>;
 }
