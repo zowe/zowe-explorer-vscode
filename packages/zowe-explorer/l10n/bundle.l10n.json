@@ -24,7 +24,6 @@
       "Directory path"
     ]
   },
-  "(no untrusted workspace folders)": "(no untrusted workspace folders)",
   "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Zowe Explorer requires trust for every configuration source; declining disables Zowe Explorer for this session./Directory path": {
     "message": "A Zowe team configuration was found in a folder outside the trusted workspace folders:\n\n{0}\n\nIts files can define mainframe connections. Zowe Explorer requires trust for every configuration source; declining disables Zowe Explorer for this session.",
     "comment": [
@@ -32,19 +31,11 @@
     ]
   },
   "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.",
-  "Do you trust the authors of the files in these folders?\n\n{0}\n\nZowe team configuration will also load from:\n\n{1}\n\nTrusting allows files in all of these locations, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nZowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session./List of untrusted directoriesList of ancestor config directories'Don't trust' button text": {
-    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nZowe team configuration will also load from:\n\n{1}\n\nTrusting allows files in all of these locations, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nZowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session.",
-    "comment": [
-      "List of untrusted directories",
-      "List of ancestor config directories",
-      "'Don't trust' button text"
-    ]
-  },
   "Keep Trusting": "Keep Trusting",
   "Reload Window": "Reload Window",
   "Revoke Trust": "Revoke Trust",
-  "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
   "(default)": "(default)",
+  "(no untrusted workspace folders)": "(no untrusted workspace folders)",
   "(unknown)": "(unknown)",
   "**BREAKING** Moved data set templates out of data set history settings into new setting \"zowe.ds.templates\". <a>#2345</a>": "**BREAKING** Moved data set templates out of data set history settings into new setting \"zowe.ds.templates\". <a>#2345</a>",
   "**Behavior:** Each command opens a dedicated terminal panel (for example, only MVS commands in the MVS terminal).": "**Behavior:** Each command opens a dedicated terminal panel (for example, only MVS commands in the MVS terminal).",
@@ -598,13 +589,6 @@
   "Disabled": "Disabled",
   "Display release notes after an update": "Display release notes after an update",
   "Display the data set in the **DATA SETS** tree": "Display the data set in the **DATA SETS** tree",
-  "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session./List of untrusted directories'Don't trust' button text": {
-    "message": "Do you trust the authors of the files in these folders?\n\n{0}\n\nTrusting allows files in these folders, now and in the future, to:\n\n    •  Change Zowe Explorer settings\n    •  Define mainframe connections\n\nIf you select '{1}', Zowe Explorer stays disabled for this session.",
-    "comment": [
-      "List of untrusted directories",
-      "'Don't trust' button text"
-    ]
-  },
   "Do you wish to apply this for all trees?": "Do you wish to apply this for all trees?",
   "Do you wish to change the authentication": "Do you wish to change the authentication",
   "Do you wish to use this credential manager instead?": "Do you wish to use this credential manager instead?",
@@ -1447,7 +1431,14 @@
   "ID": "ID",
   "If searching more than 50 members, a prompt displays to confirm or cancel.": "If searching more than 50 members, a prompt displays to confirm or cancel.",
   "If the connection drops, Zowe Explorer offers to reconnect. The **Reload** and **Reload and Retry** available actions show progress while reconnecting and confirm on success.": "If the connection drops, Zowe Explorer offers to reconnect. The **Reload** and **Reload and Retry** available actions show progress while reconnecting and confirm on success.",
+  "If you select '{0}', Zowe Explorer stays disabled for this session./'Don't trust' button text": {
+    "message": "If you select '{0}', Zowe Explorer stays disabled for this session.",
+    "comment": [
+      "'Don't trust' button text"
+    ]
+  },
   "If you wish to make localization contributions to these or generally across the rest of Zowe Explorer, please reach out in the usual places.": "If you wish to make localization contributions to these or generally across the rest of Zowe Explorer, please reach out in the usual places.",
+  "Ignore": "Ignore",
   "Implemented Client Side Certificate Authentication support for z/OSMF. <a>#2373</a>": "Implemented Client Side Certificate Authentication support for z/OSMF. <a>#2373</a>",
   "Implemented a \"Show as Table\" option for profile nodes in the Jobs tree, displaying lists of jobs in a tabular view. Jobs can be filtered and sorted within this view, and users can select jobs to cancel, delete or download. <a>#2258</a>": "Implemented a \"Show as Table\" option for profile nodes in the Jobs tree, displaying lists of jobs in a tabular view. Jobs can be filtered and sorted within this view, and users can select jobs to cancel, delete or download. <a>#2258</a>",
   "Implemented a \"Show as Table\" option for profile nodes in the Jobs tree, displaying lists of jobs in a tabular view. Jobs can be filtered and sorted within this view, and users can select jobs to cancel, delete, or download. <a>#2258</a>": "Implemented a \"Show as Table\" option for profile nodes in the Jobs tree, displaying lists of jobs in a tabular view. Jobs can be filtered and sorted within this view, and users can select jobs to cancel, delete, or download. <a>#2258</a>",
@@ -1944,6 +1935,7 @@
   "Ported the following enhancements from v2:": "Ported the following enhancements from v2:",
   "Ported the following fixes from v2:": "Ported the following fixes from v2:",
   "Position": "Position",
+  "Possible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json in the project or a parent folder": "Possible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json in the project or a parent folder",
   "Power users and developers can now build links to efficiently open mainframe resources in Zowe Explorer. Use the **Copy External Link** option in the context menu to get the URL for a data set or USS resource, or create a link in the format vscode://Zowe.vscode-extension-for-zowe?<ZoweResourceUri>. For more information on building resource URIs, see the <a>FileSystemProvider wiki article</a>. <a>#3271</a>": "Power users and developers can now build links to efficiently open mainframe resources in Zowe Explorer. Use the **Copy External Link** option in the context menu to get the URL for a data set or USS resource, or create a link in the format vscode://Zowe.vscode-extension-for-zowe?<ZoweResourceUri>. For more information on building resource URIs, see the <a>FileSystemProvider wiki article</a>. <a>#3271</a>",
   "Prefix": "Prefix",
   "Prevent drag-and-drop between profiles when the source and target resolve to the same physical object. The operation is now blocked and an explanatory error is shown. Users should refresh the target profile to see changes. <a>#3827</a>": "Prevent drag-and-drop between profiles when the source and target resolve to the same physical object. The operation is now blocked and an explanatory error is shown. Users should refresh the target profile to see changes. <a>#3827</a>",
@@ -2459,6 +2451,10 @@
       "List of directories"
     ]
   },
+  "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
+  "Trust these locations in Zowe Explorer?": "Trust these locations in Zowe Explorer?",
+  "Trust this location in Zowe Explorer?": "Trust this location in Zowe Explorer?",
+  "Trusting allows files in these locations, now and in the future, to:\n  • Change Zowe Explorer settings\n  • Define mainframe connections": "Trusting allows files in these locations, now and in the future, to:\n  • Change Zowe Explorer settings\n  • Define mainframe connections",
   "Two new settings give you more control over your filter search history:": "Two new settings give you more control over your filter search history:",
   "Type": "Type",
   "Type the new pattern to add to history": "Type the new pattern to add to history",
@@ -2727,6 +2723,7 @@
   "Zowe Explorer now supports being able to directly download data sets, data set members, USS files & USS directories to the local machine filesystem - with a multitude of basic and advanced options built into the download menus.": "Zowe Explorer now supports being able to directly download data sets, data set members, USS files & USS directories to the local machine filesystem - with a multitude of basic and advanced options built into the download menus.",
   "Zowe Explorer profiles are being set as secured.": "Zowe Explorer profiles are being set as secured.",
   "Zowe Explorer profiles are being set as unsecured.": "Zowe Explorer profiles are being set as unsecured.",
+  "Zowe Explorer requires trust for all listed locations.": "Zowe Explorer requires trust for all listed locations.",
   "Zowe Explorer's default credential manager is not supported in your environment. Consider installing a custom solution for your platform. Click Reload to start Zowe Explorer without a credential manager.": "Zowe Explorer's default credential manager is not supported in your environment. Consider installing a custom solution for your platform. Click Reload to start Zowe Explorer without a credential manager.",
   "Zowe Explorer: Cancel job": "Zowe Explorer: Cancel job",
   "Zowe Explorer: Core Changes": "Zowe Explorer: Core Changes",
@@ -2748,6 +2745,12 @@
     ]
   },
   "Zowe profiles initialized successfully.": "Zowe profiles initialized successfully.",
+  "Zowe team configuration will also load from:\n{0}/List of ancestor config directories": {
+    "message": "Zowe team configuration will also load from:\n{0}",
+    "comment": [
+      "List of ancestor config directories"
+    ]
+  },
   "ZoweUSSNode.refreshAndReopen - use ZoweUSSNode.reopen instead": "ZoweUSSNode.refreshAndReopen - use ZoweUSSNode.reopen instead",
   "[{0}] Members of {1}/Profile namePDS name": {
     "message": "[{0}] Members of {1}",

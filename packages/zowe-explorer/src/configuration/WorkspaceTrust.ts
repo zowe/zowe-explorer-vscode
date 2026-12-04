@@ -31,6 +31,7 @@ export const TRUST_PROMPT_DONT_TRUST_BUTTON: vscode.MessageItem = { title: vscod
 // VS Code defaults to the first regular button and supplies Cancel separately.
 export const TRUST_PROMPT_BUTTONS: vscode.MessageItem[] = [TRUST_PROMPT_DONT_TRUST_BUTTON, TRUST_PROMPT_TRUST_BUTTON];
 export const TRUST_TOAST_REVIEW_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Review Trust") };
+const TRUST_TOAST_IGNORE_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Ignore") };
 
 export const REVIEW_TRUST_COMMAND = "zowe.reviewWorkspaceTrust";
 const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
@@ -564,11 +565,9 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], 
 }
 
 /**
- * Non-modal counterpart of {@link raiseTrustPrompt}: a toast that announces the pending
- * decision without blocking the window. The toast never GRANTS trust: granting requires the
- * modal, which lists every location in full — "Review Trust" opens it. Declining is offered
- * directly (it needs no informed consent). Dismissing the toast leaves the current state
- * unchanged — the banner in the Zowe tree views remains as the persistent affordance.
+ * Announces the pending decision without blocking the window. Review Trust opens the modal
+ * listing all locations. Ignore dismisses the notification and leaves the decision pending
+ * so the user can review it later from the Zowe tree views.
  */
 export async function showTrustNotification(decisionSet: TrustDecisionSet): Promise<void> {
     const choice = await Gui.warningMessage(
@@ -579,20 +578,15 @@ export async function showTrustNotification(decisionSet: TrustDecisionSet): Prom
             args: [decisionSet.all.length],
             comment: ["Number of locations requiring a trust decision"],
         }),
-        { items: [TRUST_TOAST_REVIEW_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON] }
+        { items: [TRUST_TOAST_REVIEW_BUTTON, TRUST_TOAST_IGNORE_BUTTON] }
     );
     if (choice === TRUST_TOAST_REVIEW_BUTTON) {
         await reviewWorkspaceTrust();
-        return;
-    }
-    if (choice === TRUST_PROMPT_DONT_TRUST_BUTTON) {
-        await applyPromptChoice(false, decisionSet.all);
     }
 }
 
 /**
- * Applies a choice from a prompt that may have been answered after the folder set changed
- * (the toast can sit unanswered while folders are added or trusted through the tree banner).
+ * Applies a choice from the modal after checking for changes to the folder set.
  * Trust is granted only for folders that were shown in the prompt and are still untrusted;
  * {@link applyTrustDecision} re-prompts for any folders added since. Declining applies to
  * every currently untrusted folder (fail closed).
@@ -615,42 +609,43 @@ async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise
 
 /**
  * Modal dialog listing the untrusted directories in full. Only shown on an explicit user
- * gesture (the "Review" button on the toast, the tree banner link, or the command palette),
+ * gesture (the "Review Trust" button on the toast, the tree banner link, or the command palette),
  * never unprompted. Returns the selected button without applying it.
  */
 export async function raiseTrustPrompt(decisionSet: TrustDecisionSet): Promise<vscode.MessageItem | undefined> {
     const message =
+        decisionSet.all.length === 1
+            ? vscode.l10n.t("Trust this location in Zowe Explorer?")
+            : vscode.l10n.t("Trust these locations in Zowe Explorer?");
+    const workspacePaths = decisionSet.workspace.join("\n") || vscode.l10n.t("(no untrusted workspace folders)");
+    const ancestorPaths =
         decisionSet.ancestors.length > 0
             ? vscode.l10n.t({
-                  message:
-                      "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
-                      "Zowe team configuration will also load from:\n\n{1}\n\n" +
-                      "Trusting allows files in all of these locations, now and in the future, to:\n\n" +
-                      "    •  Change Zowe Explorer settings\n" +
-                      "    •  Define mainframe connections\n\n" +
-                      "Zowe Explorer requires trust for all listed locations. If you select '{2}', it stays disabled for this session.",
-                  args: [
-                      decisionSet.workspace.length > 0 ? decisionSet.workspace.join("\n") : vscode.l10n.t("(no untrusted workspace folders)"),
-                      decisionSet.ancestors.join("\n"),
-                      TRUST_PROMPT_DONT_TRUST_BUTTON.title,
-                  ],
-                  comment: ["List of untrusted directories", "List of ancestor config directories", "'Don't trust' button text"],
+                  message: "Zowe team configuration will also load from:\n{0}",
+                  args: [decisionSet.ancestors.join("\n")],
+                  comment: ["List of ancestor config directories"],
               })
-            : vscode.l10n.t({
-                  message:
-                      "Do you trust the authors of the files in these folders?\n\n{0}\n\n" +
-                      "Trusting allows files in these folders, now and in the future, to:\n\n" +
-                      "    •  Change Zowe Explorer settings\n" +
-                      "    •  Define mainframe connections\n\n" +
-                      "If you select '{1}', Zowe Explorer stays disabled for this session.",
-                  args: [decisionSet.workspace.join("\n"), TRUST_PROMPT_DONT_TRUST_BUTTON.title],
-                  comment: ["List of untrusted directories", "'Don't trust' button text"],
-              });
+            : undefined;
+    const trustEffects = vscode.l10n.t(
+        "Trusting allows files in these locations, now and in the future, to:\n  • Change Zowe Explorer settings\n  • Define mainframe connections"
+    );
+    const possibleFiles = vscode.l10n.t(
+        "Possible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json in the project or a parent folder"
+    );
+    const trustRequirement = decisionSet.all.length > 1 ? vscode.l10n.t("Zowe Explorer requires trust for all listed locations.") : undefined;
+    const declineNote = vscode.l10n.t({
+        message: "If you select '{0}', Zowe Explorer stays disabled for this session.",
+        args: [TRUST_PROMPT_DONT_TRUST_BUTTON.title],
+        comment: ["'Don't trust' button text"],
+    });
+    const storageNote = vscode.l10n.t("Trust decisions are stored in Zowe's global settings.");
     return Gui.warningMessage(message, {
         items: TRUST_PROMPT_BUTTONS,
         vsCodeOpts: {
             modal: true,
-            detail: vscode.l10n.t("Trust decisions are stored in Zowe's global settings."),
+            detail: [workspacePaths, ancestorPaths, trustEffects, possibleFiles, trustRequirement, `${declineNote} ${storageNote}`]
+                .filter(Boolean)
+                .join("\n\n"),
         },
     });
 }

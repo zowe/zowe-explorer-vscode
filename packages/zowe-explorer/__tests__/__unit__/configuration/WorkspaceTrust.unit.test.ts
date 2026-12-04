@@ -20,7 +20,6 @@ import { FileManagement, Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-ap
 import { TrustedConfigManager } from "@zowe/imperative";
 import {
     TRUST_PROMPT_TRUST_BUTTON,
-    TRUST_PROMPT_DONT_TRUST_BUTTON,
     TRUST_TOAST_REVIEW_BUTTON,
     getUntrustedDirs,
     getWorkspaceTrustState,
@@ -209,7 +208,7 @@ describe("WorkspaceTrust Unit Tests", () => {
     });
 
     describe("showTrustNotification", () => {
-        it("offers no trust shortcut: the toast only shows Review Trust and Don't Trust", async () => {
+        it("offers Review Trust and Ignore on the toast", async () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
             globalMocks.warningMessage.mockResolvedValue(undefined);
@@ -217,7 +216,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             await showTrustNotification(decisionSet(["/some/other/project"]));
 
             expect(globalMocks.warningMessage).toHaveBeenCalledWith(expect.any(String), {
-                items: [TRUST_TOAST_REVIEW_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON],
+                items: [{ title: "Review Trust" }, { title: "Ignore" }],
             });
             expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
         });
@@ -246,17 +245,20 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(getWorkspaceTrustState()).toBe("trusted");
         });
 
-        it("enters the untrusted state without persisting anything when the user selects Don't Trust", async () => {
+        it("leaves the trust decision pending when the user selects Ignore", async () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
-            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_DONT_TRUST_BUTTON);
+            globalMocks.warningMessage.mockImplementationOnce((_message: string, options: { items: vscode.MessageItem[] }) =>
+                Promise.resolve(options.items[1])
+            );
             await setWorkspaceTrustState("pending");
 
             await showTrustNotification(decisionSet(["/some/other/project"]));
 
+            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
             expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
-            expect(globalMocks.loggerWarn).toHaveBeenCalled();
-            expect(getWorkspaceTrustState()).toBe("untrusted");
+            expect(getWorkspaceTrustState()).toBe("pending");
+            expect(WorkspaceTrustFlag.isTrusted).toBe(false);
         });
 
         it("leaves the current state unchanged when the toast is dismissed", async () => {
@@ -274,7 +276,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             const globalMocks = createGlobalMocks();
             await setWorkspaceTrustState("pending");
             globalMocks.workspaceFolders.mockReturnValue([folder("/first")]);
-            // Toast -> Review Trust; while the modal is open, a saved workspace file appears
+            // After selecting Review Trust on the toast, a saved workspace file appears while the modal is open
             // (e.g. Save Workspace As), adding a subject the modal never listed.
             globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockImplementationOnce(() => {
                 globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/elsewhere/team.code-workspace" });
@@ -308,17 +310,39 @@ describe("WorkspaceTrust Unit Tests", () => {
     });
 
     describe("raiseTrustPrompt", () => {
-        it("passes Don't Trust to VS Code as the first regular button", async () => {
+        it.each([
+            {
+                subjects: decisionSet(["/projects/my-app"]),
+                heading: "Trust this location in Zowe Explorer?",
+                paths: "/projects/my-app",
+            },
+            {
+                subjects: decisionSet(["/projects/my-app", "/projects/team.code-workspace"], ["/projects"]),
+                heading: "Trust these locations in Zowe Explorer?",
+                paths: "/projects/my-app\n/projects/team.code-workspace\n\nZowe team configuration will also load from:\n/projects",
+            },
+        ])("shows $heading above the paths and explanation and defaults to Don't Trust", async ({ subjects, heading, paths }) => {
             const showWarningMessage = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
 
-            await raiseTrustPrompt(decisionSet(["/some/other/project"]));
+            await raiseTrustPrompt(subjects);
 
             expect(showWarningMessage).toHaveBeenCalledWith(
-                expect.any(String),
-                expect.objectContaining({ modal: true }),
+                heading,
+                expect.objectContaining({
+                    modal: true,
+                    detail: expect.stringContaining(`${paths}\n\nTrusting allows files`),
+                }),
                 { title: "Don't Trust" },
                 { title: "Trust" }
             );
+            expect(showWarningMessage.mock.calls[0][1]).toMatchObject({
+                detail: expect.stringContaining(
+                    "\n\nPossible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json"
+                ),
+            });
+            expect(showWarningMessage.mock.calls[0][1]).toMatchObject({
+                detail: expect.stringMatching(/disabled for this session\. Trust decisions are stored in Zowe's global settings\.$/),
+            });
         });
     });
 
@@ -425,7 +449,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
             await applyTrustDecision(false, ["/some/other/project"]);
             // trees are re-queried so they fall back to the untrusted welcome content
             expect(treeRefresh).toHaveBeenCalled();
-            // the gate is announced up front (once per decision), with the Review Trust action
+            // The gate is announced up front (once per decision), with the Review Trust action.
             await vi.waitFor(() =>
                 expect(globalMocks.warningMessage).toHaveBeenCalledWith(expect.stringContaining("disabled"), {
                     items: [TRUST_TOAST_REVIEW_BUTTON],
@@ -849,9 +873,7 @@ describe("reviewWorkspaceTrust full re-review", () => {
             await new Promise((resolve) => setImmediate(resolve));
             // the user just confirmed revocation in the modal: no immediate "disabled" toast
             // (the first blocked operation still raises the once-per-decision notification)
-            const announceCalls = globalMocks.warningMessage.mock.calls.filter((call: any[]) =>
-                call[1]?.items?.some((item: any) => item?.title === "Review Trust")
-            );
+            const announceCalls = globalMocks.warningMessage.mock.calls.filter((call: any[]) => call[1]?.items?.includes(TRUST_TOAST_REVIEW_BUTTON));
             expect(announceCalls).toEqual([]);
         } finally {
             setSessionState("inactive");
