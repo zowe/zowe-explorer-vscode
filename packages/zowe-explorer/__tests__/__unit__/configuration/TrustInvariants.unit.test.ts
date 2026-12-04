@@ -19,9 +19,10 @@
  *    influence (a) settings contributed with "resource" scope, and then (b) only for reads
  *    that pass a resource inside that folder. Half (a) is pinned by the scope-manifest test:
  *    every zowe.* setting must be window/application scoped unless explicitly allowlisted.
- *    Half (b) is pinned by asserting the allowlisted settings' reader never passes a
- *    resource. (In a single-folder window, folder settings do apply at window level — but
- *    that folder IS the effective project directory, which is always a trust subject.)
+ *    Half (b) is pinned by a source scan asserting that no call site in either package ever
+ *    passes a resource to getConfiguration. (In a single-folder window, folder settings do
+ *    apply at window level — but that folder IS the effective project directory, which is
+ *    always a trust subject.)
  *
  * 2. Team configuration. Imperative searches upward from ONE directory, the effective
  *    project directory (ZoweVsCodeExtension.workspaceRoot). Sibling workspace folders are
@@ -30,9 +31,8 @@
  *    ProfilesCache.trust.unit.test.ts in the zowe-explorer-api package).
  */
 
-import * as vscode from "vscode";
+import * as path from "path";
 import * as pkg from "../../../package.json";
-import { SettingsConfig } from "../../../src/configuration/SettingsConfig";
 
 /** Settings that may take per-folder values; additions require a deliberate trust review. */
 const RESOURCE_SCOPED_ALLOWLIST = [
@@ -74,21 +74,70 @@ describe("trust invariants: unprompted directories cannot influence configuratio
         expect(violations).toEqual([]);
     });
 
-    it("the resource-scoped settings are read without a resource, so folder values never apply", () => {
-        const captured: unknown[][] = [];
-        vi.spyOn(vscode.workspace, "getConfiguration").mockImplementation((...args: unknown[]) => {
-            captured.push(args);
-            return { get: () => undefined } as any;
-        });
+    it("no source ever passes a resource to getConfiguration, so folder values never apply", async () => {
+        // A source scan rather than a call-capture test: capturing SettingsConfig's own reads
+        // could never fail for a NEW call site that passes a resource. The real fs module is
+        // used deliberately (the mocked one cannot see the source tree).
+        const realFs = await vi.importActual<typeof import("fs")>("fs");
+        const packageRoot = path.resolve(__dirname, "..", "..", "..");
+        const sourceRoots = [path.join(packageRoot, "src"), path.resolve(packageRoot, "..", "zowe-explorer-api", "src")];
 
-        for (const key of RESOURCE_SCOPED_ALLOWLIST) {
-            SettingsConfig.getDirectValue(key);
-        }
+        const collectSourceFiles = (dir: string): string[] =>
+            realFs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+                const fullPath = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    return collectSourceFiles(fullPath);
+                }
+                return entry.isFile() && entry.name.endsWith(".ts") ? [fullPath] : [];
+            });
 
-        for (const args of captured) {
-            // a second argument would be a resource scope, which resolves folder-level values
-            expect(args.length).toBeLessThanOrEqual(1);
+        /** True when a getConfiguration(...) call passes more than one argument (a comma at
+         * paren depth 1 of the call), scanning past nested parentheses and string contents. */
+        const callPassesResource = (content: string, callStart: number): boolean => {
+            let depth = 0;
+            let quote: string | undefined;
+            for (let i = callStart; i < content.length; i++) {
+                const char = content[i];
+                if (quote != null) {
+                    if (char === "\\") {
+                        i++;
+                    } else if (char === quote) {
+                        quote = undefined;
+                    }
+                    continue;
+                }
+                if (char === '"' || char === "'" || char === "`") {
+                    quote = char;
+                } else if (char === "(" || char === "[" || char === "{") {
+                    depth++;
+                } else if (char === ")" || char === "]" || char === "}") {
+                    depth--;
+                    if (depth === 0) {
+                        return false;
+                    }
+                } else if (char === "," && depth === 1) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        const violations: string[] = [];
+        for (const root of sourceRoots) {
+            for (const file of collectSourceFiles(root)) {
+                const content = realFs.readFileSync(file, "utf-8");
+                const pattern = /\bgetConfiguration\s*\(/g;
+                for (let match = pattern.exec(content); match != null; match = pattern.exec(content)) {
+                    if (callPassesResource(content, match.index + match[0].length - 1)) {
+                        const line = content.slice(0, match.index).split("\n").length;
+                        violations.push(`${path.relative(packageRoot, file)}:${line}`);
+                    }
+                }
+            }
         }
-        expect(captured.length).toBe(RESOURCE_SCOPED_ALLOWLIST.length);
+        // A second argument to workspace.getConfiguration is a resource scope: it makes the
+        // read resolve folder-level values, which could come from a folder that never went
+        // through the trust prompt. Every Zowe Explorer read must stay resource-less.
+        expect(violations).toEqual([]);
     });
 });

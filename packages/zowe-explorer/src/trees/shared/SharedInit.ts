@@ -21,7 +21,6 @@ import {
     Validation,
     ZosEncoding,
     ZoweScheme,
-    ZoweVsCodeExtension,
     imperative,
     AuthHandler,
     FsAbstractUtils,
@@ -61,6 +60,7 @@ import { JobFSProvider } from "../job/JobFSProvider";
 import { ZosmfRestClient } from "@zowe/core-for-zowe-sdk";
 import * as zowex from "zowex-for-zowe-explorer";
 import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
+import { getApprovedProjectDir } from "../../configuration/WorkspaceTrust";
 
 export class SharedInit {
     public static lastFocusedNode: { provider: IZoweTree<IZoweTreeNode>; node: IZoweTreeNode };
@@ -557,43 +557,58 @@ export class SharedInit {
         return FsJobsUtils.isSpoolEntry(entry);
     }
 
+    private static projectConfigWatcher: vscode.FileSystemWatcher | undefined;
+
+    private static attachConfigWatcherHandlers(watcher: vscode.FileSystemWatcher): void {
+        watcher.onDidCreate(
+            SharedUtils.debounceAsync(async () => {
+                ZoweLogger.info(vscode.l10n.t("Team config file created, refreshing Zowe Explorer."));
+                await SharedActions.refreshAll();
+                ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.CREATE);
+            }, 100) // eslint-disable-line no-magic-numbers
+        );
+        watcher.onDidDelete(
+            SharedUtils.debounceAsync(async () => {
+                ZoweLogger.info(vscode.l10n.t("Team config file deleted, refreshing Zowe Explorer."));
+                await SharedActions.refreshAll();
+                ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.DELETE);
+            }, 100) // eslint-disable-line no-magic-numbers
+        );
+        watcher.onDidChange(
+            SharedUtils.debounceAsync(async () => {
+                ZoweLogger.info(vscode.l10n.t("Team config file updated, refreshing Zowe Explorer."));
+                await SharedActions.refreshAll();
+                ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
+            }, 100) // eslint-disable-line no-magic-numbers
+        );
+    }
+
+    /**
+     * (Re-)creates the watcher for zowe.config*.json in the approved project directory.
+     * Called at activation and again when a gated session resumes on a different root, so
+     * the watcher always follows the directory configuration is actually served from.
+     */
+    public static rebindProjectConfigWatcher(context: vscode.ExtensionContext): void {
+        SharedInit.projectConfigWatcher?.dispose();
+        SharedInit.projectConfigWatcher = undefined;
+        const projectDir = getApprovedProjectDir();
+        if (projectDir != null) {
+            const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(projectDir, "{zowe.config,zowe.config.user}.json"));
+            SharedInit.attachConfigWatcherHandlers(watcher);
+            SharedInit.projectConfigWatcher = watcher;
+            context.subscriptions.push(watcher);
+        }
+    }
+
     public static watchConfigProfile(context: vscode.ExtensionContext): void {
         ZoweLogger.trace("shared.init.watchConfigProfile called.");
-        const watchers: vscode.FileSystemWatcher[] = [];
-        watchers.push(
-            vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(FileManagement.getZoweDir(), "{zowe.config,zowe.config.user}.json"))
+        const homeWatcher = vscode.workspace.createFileSystemWatcher(
+            new vscode.RelativePattern(FileManagement.getZoweDir(), "{zowe.config,zowe.config.user}.json")
         );
+        SharedInit.attachConfigWatcherHandlers(homeWatcher);
+        context.subscriptions.push(homeWatcher);
 
-        const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
-        if (workspacePath) {
-            watchers.push(vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(workspacePath, "{zowe.config,zowe.config.user}.json")));
-        }
-
-        context.subscriptions.push(...watchers);
-
-        watchers.forEach((watcher) => {
-            watcher.onDidCreate(
-                SharedUtils.debounceAsync(async () => {
-                    ZoweLogger.info(vscode.l10n.t("Team config file created, refreshing Zowe Explorer."));
-                    await SharedActions.refreshAll();
-                    ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.CREATE);
-                }, 100) // eslint-disable-line no-magic-numbers
-            );
-            watcher.onDidDelete(
-                SharedUtils.debounceAsync(async () => {
-                    ZoweLogger.info(vscode.l10n.t("Team config file deleted, refreshing Zowe Explorer."));
-                    await SharedActions.refreshAll();
-                    ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.DELETE);
-                }, 100) // eslint-disable-line no-magic-numbers
-            );
-            watcher.onDidChange(
-                SharedUtils.debounceAsync(async () => {
-                    ZoweLogger.info(vscode.l10n.t("Team config file updated, refreshing Zowe Explorer."));
-                    await SharedActions.refreshAll();
-                    ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
-                }, 100) // eslint-disable-line no-magic-numbers
-            );
-        });
+        SharedInit.rebindProjectConfigWatcher(context);
 
         try {
             const zoweWatcher = imperative.EventOperator.getWatcher().subscribeUser(

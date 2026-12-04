@@ -23,6 +23,7 @@ import {
     ZoweExplorerZosmf,
     AuthPromptParams,
     AuthCancelledError,
+    TrustPendingError,
 } from "@zowe/zowe-explorer-api";
 import { Constants } from "../configuration/Constants";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -183,6 +184,14 @@ export class AuthUtils {
      * @param {moreInfo} - additional/customized error messages
      *************************************************************************************************************/
     public static async errorHandling(errorDetails: Error | string, moreInfo: ErrorContext = {}): Promise<boolean> {
+        if (TrustPendingError.is(errorDetails)) {
+            // Trust-gated operation: the gate already raises a once-per-decision notification
+            // with a Review Trust action. A per-operation error toast on top of it would turn
+            // every click in a gated session into a separate error, so only log here. (The
+            // profile lookup below would also throw while gated.)
+            ZoweLogger.warn(`Operation blocked pending the workspace trust decision: ${(errorDetails as Error).message}`);
+            return false;
+        }
         // Use util.inspect instead of JSON.stringify to handle circular references
         // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
         ZoweLogger.error(`${errorDetails.toString()}\n` + util.inspect({ errorDetails, ...{ ...moreInfo, profile: undefined } }, { depth: null }));

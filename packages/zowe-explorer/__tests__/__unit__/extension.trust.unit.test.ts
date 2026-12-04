@@ -30,6 +30,8 @@ const trustMocks = vi.hoisted(() => {
         }),
         setWorkspaceTrustState: vi.fn().mockResolvedValue(undefined),
         showTrustNotification: vi.fn().mockResolvedValue(undefined),
+        getEffectiveProjectDir: vi.fn().mockReturnValue(undefined),
+        getApprovedProjectDir: vi.fn().mockReturnValue(undefined),
     };
 });
 vi.mock("../../src/configuration/WorkspaceTrust", async (importOriginal) => ({
@@ -54,6 +56,8 @@ describe("extension workspace folder trust listener", () => {
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
         trustMocks.setWorkspaceTrustState.mockResolvedValue(undefined);
         trustMocks.showTrustNotification.mockResolvedValue(undefined);
+        trustMocks.getEffectiveProjectDir.mockReturnValue(undefined);
+        trustMocks.getApprovedProjectDir.mockReturnValue(undefined);
     });
 
     afterEach(async () => {
@@ -102,10 +106,31 @@ describe("extension workspace folder trust listener", () => {
         trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
         trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
+        trustMocks.setSessionActive(true);
+        trustMocks.getEffectiveProjectDir.mockReturnValue("/same/root");
+        trustMocks.getApprovedProjectDir.mockReturnValue("/same/root");
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);
 
         expect(trustMocks.applyTrustDecision).not.toHaveBeenCalled();
         expect(trustMocks.setWorkspaceTrustState).not.toHaveBeenCalled();
+    });
+
+    it("re-runs the trust transition when the effective root changed within a trusted session", async () => {
+        trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
+        trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
+        trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
+        trustMocks.setSessionActive(true);
+        // the new effective root already has directory trust, but the profiles cache and
+        // project watcher still point at the previously approved root
+        trustMocks.getEffectiveProjectDir.mockReturnValue("/new/root");
+        trustMocks.getApprovedProjectDir.mockReturnValue("/old/root");
+
+        await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);
+
+        // applyTrustDecision(true, []) re-runs the resume transition, which rebinds the
+        // cache, re-reads config and moves the watcher before reopening the gate
+        expect(trustMocks.applyTrustDecision).toHaveBeenCalledWith(true, []);
+        expect(trustMocks.showTrustNotification).not.toHaveBeenCalled();
     });
 });

@@ -17,6 +17,9 @@
  * loaded nor even recorded as a skipped candidate.
  */
 
+// Deliberate: these tests assert the trust invariant against the REAL SDK reading REAL files
+// in a private tmpdir fixture; mocking fs would turn them back into assertions about mocks.
+// eslint-disable-next-line zowe-explorer/no-unmocked-core-modules
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";

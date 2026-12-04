@@ -31,7 +31,8 @@ import {
 import { Constants } from "../configuration/Constants";
 import { SettingsConfig } from "../configuration/SettingsConfig";
 import { ZoweLogger } from "../tools/ZoweLogger";
-import { promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { getApprovedProjectDir, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
 import { AuthUtils } from "./AuthUtils";
 import { ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { Definitions } from "../configuration/Definitions";
@@ -387,20 +388,23 @@ export class ProfilesUtils {
 
     public static async readConfigFromDisk(warnForMissingSchema?: boolean): Promise<void> {
         ZoweLogger.trace("ProfilesUtils.readConfigFromDisk called.");
-        let rootPath: string;
         const profInfo = await ProfilesUtils.setupProfileInfo();
-        const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
-        if (workspacePath) {
-            rootPath = workspacePath;
+        // The APPROVED project directory, not the live workspace root: while a trust decision
+        // for a changed root is pending, reads triggered in the running session (e.g. the
+        // vault watcher) must keep using the last trusted root. The trust prompt is only
+        // supplied while the session is trusted — a gated read must not open a side-channel
+        // consent dialog.
+        const projectPath = getApprovedProjectDir();
+        if (projectPath != null) {
             await profInfo.readProfilesFromDisk({
                 homeDir: FileManagement.getZoweDir(),
-                projectDir: FileManagement.getFullPath(rootPath),
-                trustPromptFn: promptForUntrustedConfigDir,
+                projectDir: FileManagement.getFullPath(projectPath),
+                trustPromptFn: WorkspaceTrustFlag.isTrusted ? promptForUntrustedConfigDir : undefined,
             });
         } else {
-            // projectDir: false (not undefined): with no workspace open there is no project
-            // to discover config for, and undefined would make Imperative search upward from
-            // the extension host's working directory.
+            // projectDir: false (not undefined): with no approved project directory there is
+            // no project to discover config for, and undefined would make Imperative search
+            // upward from the extension host's working directory.
             await profInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: false });
         }
         ProfilesUtils.mProfileInfo = profInfo;

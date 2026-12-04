@@ -40,7 +40,6 @@
       "'Don't trust' button text"
     ]
   },
-  "Enable Zowe Explorer": "Enable Zowe Explorer",
   "Keep Trusting": "Keep Trusting",
   "Reload Window": "Reload Window",
   "Revoke Trust": "Revoke Trust",
@@ -2124,8 +2123,9 @@
   "Retrieving response from JES list API": "Retrieving response from JES list API",
   "Retrieving response from MVS list API": "Retrieving response from MVS list API",
   "Retrieving response from USS list API": "Retrieving response from USS list API",
+  "Retry": "Retry",
   "Return Code": "Return Code",
-  "Review": "Review",
+  "Review Trust": "Review Trust",
   "Right-click a PDS: **Search PDS members**": "Right-click a PDS: **Search PDS members**",
   "Right-click a filtered data sets profile, a data set, or a favorite, and select **Show as Table**.": "Right-click a filtered data sets profile, a data set, or a favorite, and select **Show as Table**.",
   "Right-click a profile: **Search filtered data sets**": "Right-click a profile: **Search filtered data sets**",
@@ -2677,9 +2677,21 @@
       "API member name"
     ]
   },
+  "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer is disabled because its folders or configuration sources are no longer trusted. Run 'Zowe Explorer: Review Folder Trust' to enable it again./API member name": {
+    "message": "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer is disabled because its folders or configuration sources are no longer trusted. Run 'Zowe Explorer: Review Folder Trust' to enable it again.",
+    "comment": [
+      "API member name"
+    ]
+  },
   "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.": "Zowe Explorer checks the version of the server on the host and updates it when it is out of date. If you would rather keep a host on the version it already has, set \"autoUpdate\": false in your ssh profile.",
-  "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload./List of trusted folders and workspace files": {
-    "message": "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust stops Zowe Explorer for this session; re-enabling it afterwards requires a window reload.",
+  "Zowe Explorer could not resume after trust was granted: {0}/Error message": {
+    "message": "Zowe Explorer could not resume after trust was granted: {0}",
+    "comment": [
+      "Error message"
+    ]
+  },
+  "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust disables Zowe Explorer until you enable it again from the Zowe views or by running 'Zowe Explorer: Review Folder Trust'./List of trusted folders and workspace files": {
+    "message": "Zowe Explorer currently trusts:\n\n{0}\n\nRevoking trust disables Zowe Explorer until you enable it again from the Zowe views or by running 'Zowe Explorer: Review Folder Trust'.",
     "comment": [
       "List of trusted folders and workspace files"
     ]
@@ -2691,6 +2703,7 @@
     ]
   },
   "Zowe Explorer has activated successfully.": "Zowe Explorer has activated successfully.",
+  "Zowe Explorer is disabled because its folders or configuration sources are no longer trusted.": "Zowe Explorer is disabled because its folders or configuration sources are no longer trusted.",
   "Zowe Explorer log level: {0}/Log setting": {
     "message": "Zowe Explorer log level: {0}",
     "comment": [
@@ -2834,6 +2847,12 @@
   },
   "{0} is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'./Name of the unavailable feature or API member": {
     "message": "{0} is unavailable: Zowe Explorer has not started because the opened folders have not been trusted. Use the Enable Zowe Explorer button in the Zowe views or run 'Zowe Explorer: Review Folder Trust'.",
+    "comment": [
+      "Name of the unavailable feature or API member"
+    ]
+  },
+  "{0} is unavailable: Zowe Explorer is disabled because its folders or configuration sources are no longer trusted. Run 'Zowe Explorer: Review Folder Trust' to enable it again./Name of the unavailable feature or API member": {
+    "message": "{0} is unavailable: Zowe Explorer is disabled because its folders or configuration sources are no longer trusted. Run 'Zowe Explorer: Review Folder Trust' to enable it again.",
     "comment": [
       "Name of the unavailable feature or API member"
     ]

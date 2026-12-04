@@ -32,6 +32,7 @@ import {
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
 import { blockedFeatureError, promptForUntrustedConfigDir } from "./WorkspaceTrust";
+import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
@@ -87,16 +88,15 @@ export class Profiles extends ProfilesCache {
      * Points the cache at a newly trusted project directory and re-reads configuration.
      * Used when a gated session resumes in place after trust is granted (no reload): until
      * then the cache keeps serving the last trusted root, because cwd never retargets while
-     * untrusted.
+     * untrusted. Clears a previous revocation's restricted mode, and PROPAGATES refresh
+     * failures: the resume transition must not publish the trusted state (or notify
+     * extenders) after a failed switch.
      */
     public async retargetProjectDir(projectDir: string | undefined): Promise<void> {
+        this.restrictedMode = false;
         this.cwd = projectDir != null ? FileManagement.getFullPath(projectDir) : undefined;
         this.mProfileInfo = null;
-        try {
-            await this.refresh(ZoweExplorerApiRegister.getInstance());
-        } catch (err) {
-            ZoweLogger.error(err);
-        }
+        await this.refresh(ZoweExplorerApiRegister.getInstance());
     }
 
     /**
@@ -127,9 +127,12 @@ export class Profiles extends ProfilesCache {
     }
 
     /** Asks the user about team config found in untrusted directories (e.g. ancestors of the
-     * project directory); no prompting while restricted, where project discovery is off. */
+     * project directory). No prompting while restricted (project discovery is off) and no
+     * prompting while the session is gated: a configuration read during a pending or declined
+     * trust decision (vault watcher, extender refresh) must not open a side-channel consent
+     * dialog — the combined trust flow is the only consent surface until trusted again. */
     protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
-        return this.restrictedMode ? undefined : promptForUntrustedConfigDir;
+        return this.restrictedMode || !WorkspaceTrustFlag.isTrusted ? undefined : promptForUntrustedConfigDir;
     }
 
     /**
@@ -1457,9 +1460,12 @@ export class Profiles extends ProfilesCache {
     public async getConfigLayers(): Promise<imperative.IConfigLayer[]> {
         ZoweLogger.trace("Profiles.getConfigLayers called.");
         const existingLayers: imperative.IConfigLayer[] = [];
+        // The same project-directory source as every other read: the approved root via
+        // getProjectDirForRead, never the live workspace root — a root that changed while a
+        // trust decision is pending must not have its layers resolved here.
         const config = await imperative.Config.load("zowe", {
             homeDir: FileManagement.getZoweDir(),
-            projectDir: this.restrictedMode ? false : (ZoweVsCodeExtension.workspaceRoot?.uri.fsPath ?? false),
+            projectDir: this.getProjectDirForRead() ?? false,
         });
         const layers = config.layers;
         layers.forEach((layer) => {

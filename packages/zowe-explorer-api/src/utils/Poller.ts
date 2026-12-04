@@ -10,6 +10,7 @@
  */
 
 import { Types } from "../Types";
+import { TrustPendingError } from "./TrustPendingError";
 
 export class Poller {
     public static pollRequests: { [key: string]: Types.PollRequest } = {};
@@ -32,6 +33,12 @@ export class Poller {
             try {
                 data = await requestData.request();
             } catch (err) {
+                if (TrustPendingError.is(err)) {
+                    // The session is trust-gated, not broken: keep the registration and skip
+                    // this tick so polling resumes by itself once trust is granted again.
+                    setTimeout(() => void pollHandler(resolve, reject), requestData.msInterval);
+                    return;
+                }
                 return requestData.reject ? requestData.reject(err) : reject(err);
             }
 

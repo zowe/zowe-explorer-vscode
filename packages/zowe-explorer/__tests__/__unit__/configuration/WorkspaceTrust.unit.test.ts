@@ -207,22 +207,36 @@ describe("WorkspaceTrust Unit Tests", () => {
     });
 
     describe("showTrustNotification", () => {
-        it("persists the directories and enters the trusted state when the user selects Trust", async () => {
+        it("offers no trust shortcut: the toast only shows Review Trust and Don't Trust", async () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
-            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
+            globalMocks.warningMessage.mockResolvedValue(undefined);
 
             await showTrustNotification(decisionSet(["/some/other/project"]));
 
+            expect(globalMocks.warningMessage).toHaveBeenCalledWith(expect.any(String), {
+                items: [TRUST_TOAST_REVIEW_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON],
+            });
+            expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+        });
+
+        it("persists the directories and enters the trusted state after Review Trust and a modal Trust", async () => {
+            const globalMocks = createGlobalMocks();
+            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
+
+            await showTrustNotification(decisionSet(["/some/other/project"]));
+
+            expect(globalMocks.warningMessage.mock.calls[1][1].vsCodeOpts.modal).toBe(true);
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/some/other/project");
             expect(getWorkspaceTrustState()).toBe("trusted");
         });
 
-        it("persists the canonical path for a symlinked workspace folder when the user selects Trust", async () => {
+        it("persists the canonical path for a symlinked workspace folder when trust is granted", async () => {
             const globalMocks = createGlobalMocks();
             vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p.replace(/^\/tmp\//, "/private/tmp/"));
             globalMocks.workspaceFolders.mockReturnValue([folder("/tmp/zowe-trust-test")]);
-            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
+            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
 
             await showTrustNotification(decisionSet(getUntrustedDirs()));
 
@@ -254,14 +268,17 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(getWorkspaceTrustState()).toBe("pending");
         });
 
-        it("only trusts the locations shown in the toast, and stays pending for ones added since", async () => {
+        it("only trusts the locations shown in the modal, and stays pending for ones added since", async () => {
             const globalMocks = createGlobalMocks();
             await setWorkspaceTrustState("pending");
-            // The toast was shown for /first; a saved workspace file appeared before the user
-            // clicked Trust (e.g. Save Workspace As), adding a new subject.
             globalMocks.workspaceFolders.mockReturnValue([folder("/first")]);
-            globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/elsewhere/team.code-workspace" });
-            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON).mockResolvedValueOnce(undefined);
+            // Toast -> Review Trust; while the modal is open, a saved workspace file appears
+            // (e.g. Save Workspace As), adding a subject the modal never listed.
+            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockImplementationOnce(() => {
+                globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/elsewhere/team.code-workspace" });
+                invalidateTrustDecisionCache();
+                return Promise.resolve(TRUST_PROMPT_TRUST_BUTTON);
+            });
 
             await showTrustNotification(decisionSet(["/first"]));
 
@@ -269,34 +286,21 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/first");
             expect(getWorkspaceTrustState()).toBe("pending");
             expect(WorkspaceTrustFlag.isTrusted).toBe(false);
-            // The user is asked again about the remaining folder
-            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
-            expect(globalMocks.warningMessage.mock.calls[1][0]).toContain("1");
+            // The user is asked again about the remaining subject
+            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(3);
+            expect(globalMocks.warningMessage.mock.calls[2][0]).toContain("1");
         });
 
         it("does not trust folders shown in the toast that were removed before the user answered", async () => {
             const globalMocks = createGlobalMocks();
             await setWorkspaceTrustState("pending");
             globalMocks.workspaceFolders.mockReturnValue([folder("/kept")]);
-            globalMocks.warningMessage.mockResolvedValue(TRUST_PROMPT_TRUST_BUTTON);
+            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
 
             await showTrustNotification(decisionSet(["/kept", "/removed"]));
 
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledTimes(1);
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/kept");
-            expect(getWorkspaceTrustState()).toBe("trusted");
-        });
-
-        it("opens the modal review dialog when the user selects Review", async () => {
-            const globalMocks = createGlobalMocks();
-            globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
-            // First call resolves the toast with Review; second call is the modal dialog.
-            globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
-
-            await showTrustNotification(decisionSet(["/some/other/project"]));
-
-            expect(globalMocks.warningMessage).toHaveBeenCalledTimes(2);
-            expect(globalMocks.warningMessage.mock.calls[1][1].vsCodeOpts.modal).toBe(true);
             expect(getWorkspaceTrustState()).toBe("trusted");
         });
     });
@@ -399,6 +403,62 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         } finally {
             setSessionActive(false);
             setTrustResumeHandler(undefined);
+        }
+    });
+
+    it("publishes the trusted state only after the resume handler succeeds, then notifies extenders", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([]);
+        const { setTrustResumeHandler, setTrustResumedNotifier } = await import("../../../src/configuration/WorkspaceTrust");
+        const order: string[] = [];
+        const resume = vi.fn().mockImplementation(() => {
+            // commands and API clients must still be gated while the transition runs
+            order.push(`resume:${getWorkspaceTrustState()}:${String(WorkspaceTrustFlag.isTrusted)}`);
+            return Promise.resolve();
+        });
+        const notify = vi.fn().mockImplementation(() => {
+            order.push(`notify:${getWorkspaceTrustState()}`);
+        });
+        setTrustResumeHandler(resume);
+        setTrustResumedNotifier(notify);
+        setSessionActive(true);
+        await setWorkspaceTrustState("pending");
+        try {
+            await applyTrustDecision(true, []);
+            expect(order).toEqual(["resume:pending:false", "notify:trusted"]);
+        } finally {
+            setSessionActive(false);
+            setTrustResumeHandler(undefined);
+            setTrustResumedNotifier(undefined);
+        }
+    });
+
+    it("a failed resume keeps the session gated and the Retry button re-runs the transition", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([]);
+        const { setTrustResumeHandler, setTrustResumedNotifier } = await import("../../../src/configuration/WorkspaceTrust");
+        const resume = vi.fn().mockRejectedValueOnce(new Error("refresh failed")).mockResolvedValueOnce(undefined);
+        const notify = vi.fn();
+        const errorMessage = vi
+            .spyOn(Gui, "errorMessage")
+            .mockImplementation((_msg: string, opts?: any) => Promise.resolve(opts?.items?.find((item: any) => item?.title === "Retry")));
+        setTrustResumeHandler(resume);
+        setTrustResumedNotifier(notify);
+        setSessionActive(true);
+        try {
+            await applyTrustDecision(true, []);
+            // the first attempt failed: still gated, extenders not notified
+            expect(getWorkspaceTrustState()).toBe("pending");
+            expect(notify).not.toHaveBeenCalled();
+            expect(errorMessage).toHaveBeenCalledWith(expect.stringContaining("refresh failed"), expect.anything());
+            // the detached Retry re-runs the transition, which now succeeds
+            await vi.waitFor(() => expect(getWorkspaceTrustState()).toBe("trusted"));
+            expect(resume).toHaveBeenCalledTimes(2);
+            expect(notify).toHaveBeenCalledTimes(1);
+        } finally {
+            setSessionActive(false);
+            setTrustResumeHandler(undefined);
+            setTrustResumedNotifier(undefined);
         }
     });
 });
@@ -550,6 +610,42 @@ describe("promptForUntrustedConfigDir (SDK trust callback)", () => {
         expect(second).toBe(true);
         expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
     });
+
+    it("fails closed with no modal while the session is gated", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockClear();
+        globalMocks.trustedConfigAdd.mockClear();
+        const { promptForUntrustedConfigDir } = await import("../../../src/configuration/WorkspaceTrust");
+        await setWorkspaceTrustState("untrusted");
+
+        // A gated config read (vault watcher, extender refresh) must not open a side-channel
+        // consent dialog: the combined trust flow is the only consent surface while gated.
+        await expect(promptForUntrustedConfigDir("/gated/dir")).resolves.toBe(false);
+        expect(globalMocks.warningMessage).not.toHaveBeenCalled();
+        expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+    });
+
+    it("routes the effective project root through the normal trust flow instead of the ancestor modal", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockClear();
+        globalMocks.trustedConfigAdd.mockClear();
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        const { promptForUntrustedConfigDir } = await import("../../../src/configuration/WorkspaceTrust");
+        // Trusted running session whose project root loses trust externally (e.g. CLI revoke)
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue([]);
+        await setWorkspaceTrustState("trusted");
+        invalidateTrustDecisionCache();
+
+        await expect(promptForUntrustedConfigDir("/trusted/project")).resolves.toBe(false);
+        expect(globalMocks.trustedConfigAdd).not.toHaveBeenCalled();
+        // the decision is re-raised through the combined flow (pending state + toast),
+        // never as a modal mislabeling the root as "outside the trusted workspace folders"
+        await vi.waitFor(() => expect(getWorkspaceTrustState()).toBe("pending"));
+        for (const call of globalMocks.warningMessage.mock.calls) {
+            expect(call[1]?.vsCodeOpts?.modal).not.toBe(true);
+        }
+    });
 });
 
 describe("reviewWorkspaceTrust full re-review", () => {
@@ -613,6 +709,92 @@ describe("reviewWorkspaceTrust full re-review", () => {
         expect(removeSpy).toHaveBeenCalledWith("/home/user/.zowe", "/trusted/project");
         expect(globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([]);
         expect(getWorkspaceTrustState()).toBe("untrusted");
+    });
+
+    it("lists and revokes only the effective subjects: secondary folders and ancestors are untouched", async () => {
+        const globalMocks = createGlobalMocks();
+        const removeSpy = vi.spyOn(TrustedConfigManager, "remove").mockImplementation(() => {});
+        // trustedProjectDirs is shared with the CLI: /second/project (a secondary folder that
+        // happens to be trusted) and /ancestor (an ancestor config source) must not be listed
+        // in the dialog or removed from the shared store.
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project"), folder("/second/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project", "/second/project", "/ancestor"]);
+        await setWorkspaceTrustState("trusted");
+        globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
+            Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
+        );
+
+        await reviewWorkspaceTrust();
+
+        expect(globalMocks.warningMessage.mock.calls[0][0]).toContain("/trusted/project");
+        expect(globalMocks.warningMessage.mock.calls[0][0]).not.toContain("/second/project");
+        expect(removeSpy).toHaveBeenCalledWith("/home/user/.zowe", "/trusted/project");
+        expect(removeSpy).not.toHaveBeenCalledWith("/home/user/.zowe", "/second/project");
+        expect(removeSpy).not.toHaveBeenCalledWith("/home/user/.zowe", "/ancestor");
+    });
+
+    it("revoking runs the revoke handler and stops serving the revoked root", async () => {
+        const globalMocks = createGlobalMocks();
+        const { setTrustRevokeHandler, setApprovedProjectDir, getApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
+        vi.spyOn(TrustedConfigManager, "remove").mockImplementation(() => {});
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
+        await setWorkspaceTrustState("trusted");
+        setApprovedProjectDir("/trusted/project");
+        const revokeHandler = vi.fn().mockResolvedValue(undefined);
+        setTrustRevokeHandler(revokeHandler);
+        globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
+            Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
+        );
+
+        try {
+            await reviewWorkspaceTrust();
+            expect(revokeHandler).toHaveBeenCalledTimes(1);
+            expect(getApprovedProjectDir()).toBeUndefined();
+        } finally {
+            setTrustRevokeHandler(undefined);
+            setApprovedProjectDir(undefined);
+        }
+    });
+});
+
+describe("trust gate errors", () => {
+    it("carry the TrustPendingError name and state-appropriate wording", async () => {
+        createGlobalMocks();
+        const { createBlockedFeatureError, blockedApiMemberError } = await import("../../../src/configuration/WorkspaceTrust");
+        await setWorkspaceTrustState("pending");
+        // before first activation: "has not started" is accurate
+        const cold = createBlockedFeatureError("getProfiles");
+        expect(cold.name).toBe("TrustPendingError");
+        expect(cold.message).toContain("has not started");
+        // mid-session gate: the extension HAS started, the wording must say disabled
+        setSessionActive(true);
+        try {
+            const gated = createBlockedFeatureError("getProfiles");
+            expect(gated.name).toBe("TrustPendingError");
+            expect(gated.message).toContain("disabled");
+            expect(gated.message).not.toContain("has not started");
+            const gatedApi = blockedApiMemberError("getUssApi");
+            expect(gatedApi.name).toBe("TrustPendingError");
+            expect(gatedApi.message).toContain("disabled");
+        } finally {
+            setSessionActive(false);
+        }
+    });
+
+    it("the blocked-access notification offers Review Trust", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        const { blockedFeatureError } = await import("../../../src/configuration/WorkspaceTrust");
+        // force a state change so the once-per-decision notification is re-armed
+        await setWorkspaceTrustState("trusted");
+        await setWorkspaceTrustState("pending");
+        globalMocks.warningMessage.mockClear();
+
+        blockedFeatureError("getProfiles");
+
+        await vi.waitFor(() => expect(globalMocks.warningMessage).toHaveBeenCalled());
+        expect(globalMocks.warningMessage).toHaveBeenCalledWith(expect.any(String), { items: [TRUST_TOAST_REVIEW_BUTTON] });
     });
 });
 
