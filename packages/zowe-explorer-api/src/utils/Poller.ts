@@ -34,8 +34,8 @@ export class Poller {
                 data = await requestData.request();
             } catch (err) {
                 if (TrustPendingError.is(err)) {
-                    // The session is trust-gated, not broken: keep the registration and skip
-                    // this tick so polling resumes by itself once trust is granted again.
+                    // Blocked by the trust gate, not failed: skip this round and keep polling,
+                    // so it resumes once trust is granted.
                     setTimeout(() => void pollHandler(resolve, reject), requestData.msInterval);
                     return;
                 }

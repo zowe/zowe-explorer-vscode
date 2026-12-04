@@ -50,10 +50,9 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      */
     public static showZoweConfigError(errorDetails: string): void {
         if (!WorkspaceTrustFlag.isTrusted) {
-            // While the trust decision is pending, config reads happen before the profile
-            // subsystem is fully initialized (e.g. an extender's initForZowe runs first), so
-            // errors here may be transient. Log instead of toasting; full activation re-reads
-            // the config after trust is granted and raises this error again if it is real.
+            // Before trust, config can be read before profiles are fully set up (e.g. by an
+            // extender's initForZowe), so the error may not be real. Log it; activation reads
+            // the config again after trust and shows the error then if it persists.
             ZoweLogger.warn(`Zowe config error while workspace trust is pending: ${errorDetails}`);
             return;
         }
@@ -142,14 +141,10 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
     // Queue of promises to process sequentially when multiple extension register in parallel
     private static refreshProfilesQueue = new PromiseQueue(1, Infinity);
 
-    // Profile type configurations contributed by extenders before the profiles cache existed
-    // (extender activation can run before the workspace trust decision defers full activation)
+    // Profile types that extenders registered before the profiles cache existed (extenders can start before trust is granted).
     private static pendingProfileConfigs: imperative.ICommandProfileTypeConfiguration[] = [];
 
-    /**
-     * Replays profile type configurations that extenders contributed via initForZowe before
-     * the profiles cache was created. Called once full activation runs after trust is granted.
-     */
+    /** Applies profile types that extenders registered with initForZowe before the profiles cache existed. Called during full activation. */
     public static applyPendingProfileConfigs(): void {
         if (Constants.PROFILES_CACHE != null && ZoweExplorerExtender.pendingProfileConfigs.length > 0) {
             Constants.PROFILES_CACHE.addToConfigArray(ZoweExplorerExtender.pendingProfileConfigs);
@@ -185,8 +180,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
 
     /**
      * @implements IApiExplorerExtender.isWorkspaceTrusted()
-     * @returns whether Zowe Explorer's workspace trust gate currently allows it to operate
-     * (a pending decision counts as untrusted, exactly like the API gate)
+     * @returns whether Zowe Explorer is currently allowed to run (a pending decision counts as untrusted)
      */
     public isWorkspaceTrusted(): boolean {
         return WorkspaceTrustFlag.isTrusted;
@@ -194,7 +188,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
 
     /**
      * @implements IApiExplorerExtender.onDidChangeWorkspaceTrust
-     * Fires on every effective trust flip, in both directions (grant/resume and gate).
+     * Fires whenever Zowe Explorer becomes trusted or untrusted.
      */
     public onDidChangeWorkspaceTrust = onDidChangeWorkspaceTrust;
 
@@ -210,12 +204,9 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         // will be created with the appropriate meta data. If not called the user will
         // see errors when creating a profile of any type.
         const zoweDir = FileManagement.getZoweDir();
-        // The APPROVED project directory, like every other config reader: the live root while
-        // trusted equals it, and a gated session keeps reading the last trusted root instead
-        // of a pending one. Without an approved root (cold-start restricted, or after a
-        // revocation) pass `false` to disable project config discovery entirely - Imperative
-        // auto-trusts both a caller-supplied projectDir and an omitted one (which falls back
-        // to the extension host's working directory).
+        // Use the approved project folder, like every other config reader. Without one (before
+        // trust, or after it's revoked), pass `false` to turn off project config: leaving it
+        // out would make Imperative search from the extension host's working directory.
         const approvedDir = getApprovedProjectDir();
         const projectDir: string | false = approvedDir != null ? FileManagement.getFullPath(approvedDir) : false;
 
@@ -231,7 +222,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
             await profileInfo.readProfilesFromDisk({
                 homeDir: zoweDir,
                 projectDir,
-                // No prompting while restricted: project discovery is disabled then anyway
+                // Don't ask about untrusted config before trust; project config is off then anyway.
                 trustPromptFn: WorkspaceTrustFlag.isTrusted ? promptForUntrustedConfigDir : undefined,
             });
         } catch (error) {
@@ -243,8 +234,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
             if (this.getProfilesCache() != null) {
                 this.getProfilesCache().addToConfigArray(profileTypeConfigurations);
             } else {
-                // The profiles cache is created during full activation, which is deferred
-                // until the workspace is trusted. Queue the configurations for replay.
+                // The profiles cache doesn't exist until trust is granted; apply these then.
                 ZoweExplorerExtender.pendingProfileConfigs.push(...profileTypeConfigurations);
             }
             ProfilesUtils.updateSchema(profileInfo, profileTypeConfigurations);
@@ -301,6 +291,18 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         return Constants.PROFILES_CACHE.ssoLogout(null, profileName);
     }
 
+    // Profile types whose reloadProfiles ran while profiles were restricted (before trust, or after it was revoked).
+    private static pendingReloadTypes = new Set<string>();
+
+    /** Re-runs reloadProfiles for the profile types requested while profiles were restricted. */
+    public static async replayPendingReloads(): Promise<void> {
+        const types = [...ZoweExplorerExtender.pendingReloadTypes];
+        ZoweExplorerExtender.pendingReloadTypes.clear();
+        for (const profileType of types) {
+            await ZoweExplorerExtender.getInstance().reloadProfiles(profileType);
+        }
+    }
+
     /**
      * After an extenders registered all its API extensions it
      * might want to request that profiles should get reloaded
@@ -310,23 +312,9 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      * @implements IApiExplorerExtender.reloadProfiles()
      * @param profileType optional profile type that the extender can specify
      */
-    // Profile types whose reloadProfiles ran while activation was deferred (no tree
-    // providers existed); replayed by replayPendingReloads once activation completes.
-    private static pendingReloadTypes = new Set<string>();
-
-    /** Re-runs reloadProfiles for types requested while the trust decision was pending. */
-    public static async replayPendingReloads(): Promise<void> {
-        const types = [...ZoweExplorerExtender.pendingReloadTypes];
-        ZoweExplorerExtender.pendingReloadTypes.clear();
-        for (const profileType of types) {
-            await ZoweExplorerExtender.getInstance().reloadProfiles(profileType);
-        }
-    }
-
     public async reloadProfiles(profileType?: string): Promise<void> {
         if ((this.getProfilesCache() as unknown as { restrictedMode?: boolean })?.restrictedMode && profileType != null) {
-            // Tree providers do not exist yet; replayed after deferred activation so that
-            // extender sessions (e.g. the FTP default profile) still populate the trees.
+            // Run it again once trust is granted, so extender sessions (e.g. the FTP default profile) still appear in the trees.
             ZoweExplorerExtender.pendingReloadTypes.add(profileType);
         }
         // sequentially reload the internal profiles cache to satisfy all the newly added profile types

@@ -583,11 +583,7 @@ export class SharedInit {
         );
     }
 
-    /**
-     * (Re-)creates the watcher for zowe.config*.json in the approved project directory.
-     * Called at activation and again when a gated session resumes on a different root, so
-     * the watcher always follows the directory configuration is actually served from.
-     */
+    /** Recreates the team config watcher for the approved project folder. Called at activation and whenever that folder changes. */
     public static rebindProjectConfigWatcher(context: vscode.ExtensionContext): void {
         SharedInit.projectConfigWatcher?.dispose();
         SharedInit.projectConfigWatcher = undefined;
@@ -665,8 +661,7 @@ export class SharedInit {
     }
 
     public static async setupRemoteWorkspaceFolders(e?: vscode.WorkspaceFoldersChangeEvent, profileType?: string): Promise<void> {
-        // Restored zowe-ds/zowe-uss mounts are read with the user's credentials: never do so
-        // automatically before the workspace (including a saved workspace file) is trusted.
+        // Reopened zowe-ds/zowe-uss folders are read with the user's credentials, so don't read them before trust is granted.
         if (!WorkspaceTrustFlag.isTrusted) {
             return;
         }

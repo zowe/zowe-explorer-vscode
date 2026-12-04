@@ -40,10 +40,7 @@ export class ZoweLogger {
         }
     }
 
-    /**
-     * The custom log folder setting. Until the workspace is trusted, only the user-level value
-     * is honored, so that workspace settings cannot direct where Zowe Explorer writes logs.
-     */
+    /** The custom log folder. Until trust is granted, only the user setting is used, so workspace settings can't choose where logs are written. */
     private static getCustomLoggingPath(): string | undefined {
         if (WorkspaceTrustFlag.isTrusted) {
             return ZoweVsCodeExtension.customLoggingPath;
@@ -103,8 +100,7 @@ export class ZoweLogger {
     }
 
     public static getLogSetting(): string {
-        // Until the workspace is trusted, only the user-level log level is honored, so that
-        // workspace settings cannot suppress the pre-trust diagnostic trail.
+        // Until trust is granted, only the user setting is used, so workspace settings can't turn off logging.
         this.zeLogLevel = WorkspaceTrustFlag.isTrusted
             ? vscode.workspace.getConfiguration("zowe").get("logger")
             : vscode.workspace.getConfiguration("zowe").inspect<string>("logger")?.globalValue;

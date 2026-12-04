@@ -160,9 +160,8 @@ export class JobTree extends ZoweTreeProvider<IZoweJobTreeNode> implements Types
     public async getChildren(element?: IZoweJobTreeNode | undefined): Promise<IZoweJobTreeNode[]> {
         ZoweLogger.trace("JobTree.getChildren called.");
         if (!WorkspaceTrustFlag.isTrusted) {
-            // Gated session: serve no children so the view shows the same welcome content
-            // (Enable Zowe Explorer) as an untrusted cold start. Session nodes are retained
-            // and reappear when trust is granted.
+            // While gated, show no sessions so the view shows the "Enable Zowe Explorer"
+            // welcome content. The sessions are kept and come back when trust is granted.
             return [];
         }
         if (element) {

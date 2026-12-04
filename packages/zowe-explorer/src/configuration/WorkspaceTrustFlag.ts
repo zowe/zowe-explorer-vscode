@@ -10,10 +10,11 @@
  */
 
 /**
- * Zowe Explorer's internal record of whether the workspace trust decision allows full
- * functionality. Kept dependency-free and internal to Zowe Explorer on purpose: extenders
- * bundle their own copy of zowe-explorer-api, so a flag on the API package would never be
- * shared with them. Fails closed: the flag is false until the workspace is explicitly trusted.
+ * Whether Zowe Explorer is trusted to run. False until the user grants trust.
+ *
+ * It lives in Zowe Explorer rather than zowe-explorer-api because each extender bundles its
+ * own copy of the API package, so a flag there wouldn't be shared. It has no imports so the
+ * test setup can load it without loading anything else.
  */
 export class WorkspaceTrustFlag {
     private static trusted = false;

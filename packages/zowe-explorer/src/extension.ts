@@ -55,9 +55,8 @@ import {
     suppressBlockedAccessNotification,
 } from "./configuration/WorkspaceTrust";
 
-// Disposables that must stay alive while the session is gated (trust review command,
-// workspace folder listener), so they are kept out of context.subscriptions and disposed
-// in deactivate().
+// The trust review command and folder listener. Kept out of context.subscriptions so they
+// survive a failed activation's cleanup; disposed in deactivate().
 let trustDisposables: vscode.Disposable[] = [];
 
 /**
@@ -68,39 +67,33 @@ let trustDisposables: vscode.Disposable[] = [];
  * @returns {Promise<ZoweExplorerApiRegister>}
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
-    // Attach trust storage BEFORE the first check: a previously trusted .code-workspace is
-    // recorded in globalState, and checking without it mis-reports the file as untrusted.
+    // Must come before the first trust check: trusted .code-workspace files are recorded there.
     initializeWorkspaceTrust(context);
-    // Decide trust before initializing the logger, so that a workspace-scoped log folder
-    // setting is only honored once the workspace is trusted (see ZoweLogger).
+    // Check trust before starting the logger, so a log folder set in workspace settings is
+    // only used once the workspace is trusted.
     const untrustedDirs = getUntrustedTrustSubjects();
     await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
 
     disposeTrustDisposables();
     trustDisposables.push(
-        // Must keep working after a trusted session is torn down (tree banner link).
+        // Used by the tree banner, so it must work before activation completes.
         vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust()),
         vscode.workspace.onDidChangeWorkspaceFolders(() => onWorkspaceFoldersChanged(context))
     );
 
-    // A gated session resumes in place once trust is granted again (no window reload):
-    // approve the current effective root, retarget the profiles cache, re-read the
-    // ProfileInfo that internal readers use, and move the project config watcher. This runs
-    // BEFORE the trusted state is published (a failure keeps the session gated with a retry
-    // path), so extenders are notified separately once the gate has reopened.
+    // Brings a gated session back once trust is granted, without a reload: approve the
+    // current project folder, then point profiles and the config watcher at it.
     setTrustResumeHandler(async () => {
         const projectDir = getEffectiveProjectDir();
         setApprovedProjectDir(projectDir);
         await Profiles.getInstance()?.retargetProjectDir(projectDir);
-        // ProfilesUtils keeps its own ProfileInfo for internal readers; re-read it too.
+        // ProfilesUtils keeps its own copy of the configuration; re-read it too.
         await ProfilesUtils.readConfigFromDisk();
-        // The watcher from activation may point at a previous root (or at nothing, if the
-        // session started without a local root).
+        // The current watcher may point at a previous folder, or at nothing.
         SharedInit.rebindProjectConfigWatcher(context);
-        // Extender reloadProfiles calls made while the session was gated were queued; replay
-        // them now that the cache is unrestricted and points at the approved root. Replay
-        // failures must not keep the whole session gated.
+        // Replay extender reloadProfiles calls queued while profiles were restricted. A failure
+        // here shouldn't keep the session gated.
         try {
             await ZoweExplorerExtender.replayPendingReloads();
         } catch (err) {
@@ -109,56 +102,46 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     });
     setTrustResumedNotifier(() => {
         ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
-        // Reconcile the visible tree sessions with the approved root's profile set (profiles
-        // removed by a root switch disappear, its defaults appear). Detached and after the
-        // gate reopened, so the refresh reads succeed and never inherit the lifecycle lock.
-        // preservePersisted: profiles of the PREVIOUS root are only temporarily unavailable -
-        // their saved sessions, favorites and history must survive a switch back.
+        // Update the trees to match the approved folder's profiles. `true` keeps saved
+        // sessions, favorites and history for profiles of the previous folder, which may come
+        // back if the user switches back to it.
         runDetached(() => SharedActions.refreshAll(true));
     });
-    // Revoking trust of the served root downgrades the shared cache to user-level
-    // configuration so the revoked folder's profiles (and secure fields already in memory)
-    // stop being served; extenders are told profiles changed so they drop stale data.
+    // Revoking trust in the current folder: fall back to user-level configuration, so the
+    // folder's profiles (and credentials already in memory) stop being used, and tell
+    // extenders that profiles changed.
     setTrustRevokeHandler(async () => {
         await Profiles.getInstance()?.downgradeToRestricted();
-        // The revoked root must not keep a live config watcher: the approved directory is
-        // already cleared, so this disposes the old watcher without creating a new one.
+        // The approved folder is already cleared, so this just removes the old watcher.
         SharedInit.rebindProjectConfigWatcher(context);
         ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
     });
-    // Used to roll back a partially registered activation attempt before it is retried.
+    // Undoes a failed activation before it's retried.
     setSessionTeardownHandler(() => teardownSession(context));
 
-    // SDK-backed discovery of ancestor directories containing team configuration, so the
-    // single trust prompt can list every location a decision is required for.
+    // Finds parent directories with team configuration, so the trust prompt can list them too.
     setAncestorConfigDiscovery(() => ProfilesUtils.discoverUntrustedConfigDirs());
 
-    // The whole startup decision runs inside the lifecycle lock: evaluating the decision
-    // set, standing up restricted mode (which records the deferred activation), or running
-    // full activation. A folder change arriving in between queues behind the lock instead of
-    // publishing trust before the deferred activation exists (which would leave empty trees
-    // with neither a session nor the welcome banner).
+    // The startup decision runs as one lifecycle transition. A folder change that arrives
+    // meanwhile waits, rather than granting trust before the deferred activation is set up
+    // (which would leave empty trees with no session and no banner).
     return runExclusive(async () => {
         const trustSet = await getTrustDecisionSet();
         if (trustSet.all.length > 0) {
-            // The early state above only considers workspace subjects; ancestor config
-            // directories discovered via the SDK also require a decision.
+            // The early check above skipped parent config directories; they need a decision too.
             await setWorkspaceTrustState("pending");
-            // Fail closed while the user decides: instead of a blocking modal, defer activation,
-            // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
+            // Don't block the window while the user decides: defer activation and show a toast
+            // plus a banner in the Zowe trees.
             ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
-            // User-level-only profiles cache so that extenders activating before the trust
-            // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
-            // It is upgraded in place (same object) when trust completes activation.
+            // A profiles cache with user-level configuration only, so extenders that start
+            // before the decision still work. Trusting upgrades this same object.
             await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
             enterRestrictedMode(context, () => activateFully(context, true), trustSet);
-            // Still hand extenders the API register: registration methods (registerUssApi, ...)
-            // and the extender API work so extenders can register during their own activation,
-            // while the profile API getters return the disabled proxy until trust is granted.
+            // Return the API register anyway, so extenders can register during their own
+            // activation. Its API getters stay blocked until trust is granted.
             return ZoweExplorerApiRegister.getInstance();
         }
-        // The early state above is a workspace-subjects approximation; publish the combined
-        // decision explicitly before full activation.
+        // The early check above didn't include parent config directories; set the final state now.
         await setWorkspaceTrustState("trusted");
         return activateFully(context, false);
     });
@@ -172,35 +155,28 @@ function disposeTrustDisposables(): void {
 }
 
 /**
- * Re-evaluates trust whenever workspace folders change. A change that leaves an untrusted
- * subject fails closed immediately: the running session is gated (not torn down) before the
- * user is asked, so no command, provider or previously obtained API client keeps working
- * while trust is pending. Removing the last untrusted subject re-enables the session, and a
- * trusted change of the effective project root rebinds the profiles cache and the config
- * watcher to the new root.
+ * Re-checks trust when workspace folders change. If something is now untrusted, the session is
+ * gated (not torn down) before the user is asked. Removing the last untrusted location enables
+ * it again, and switching to another trusted project folder repoints profiles and the config watcher.
  */
 export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext): Promise<void> {
-    // Serialized with the other lifecycle transitions: a folder change during a deferred
-    // activation must not interleave with it; the folder set is re-read once the lock is held.
+    // Waits for any other transition; the folders are read once it runs.
     await runExclusive(async () => {
-        // The folder set changed: any cached trust decision set is stale.
+        // The folders changed, so the cached decision set is out of date.
         invalidateTrustDecisionCache();
         const newUntrustedDirs = getUntrustedTrustSubjects();
         if (newUntrustedDirs.length === 0) {
-            // Everything is trusted. Re-run the trust transition when the state is not
-            // trusted yet (the last untrusted subject was removed), and also when the
-            // EFFECTIVE PROJECT ROOT changed within a trusted session (e.g. a virtual first
-            // folder with a swapped local folder): the new root already has directory trust,
-            // but the profiles cache and project watcher still point at the previous root.
+            // Everything is trusted. Run the trust transition if we weren't trusted yet, or if
+            // the project folder changed to another trusted folder (e.g. the first folder is
+            // virtual and the local folder was swapped): profiles and the watcher still point
+            // at the old folder.
             const rootChanged = isSessionActive() && getEffectiveProjectDir() !== getApprovedProjectDir();
             if (getWorkspaceTrustState() !== "trusted" || rootChanged) {
                 if (rootChanged && getWorkspaceTrustState() === "trusted") {
-                    // Close the gate for the duration of the switch: commands and API clients
-                    // must not run against a half-retargeted cache. applyTrustDecision reopens
-                    // it only once the resume transition succeeded on the new root.
+                    // Gate during the switch so nothing runs against half-updated profiles. The
+                    // gate reopens once the resume succeeds.
                     await setWorkspaceTrustState("pending");
-                    // An extender call racing this brief window must not raise the "no longer
-                    // trusted" notification: nothing was declined, the root is being switched.
+                    // Nothing was declined, so don't tell the user it's "no longer trusted".
                     suppressBlockedAccessNotification();
                 }
                 await applyTrustDecision(true, []);
@@ -208,35 +184,25 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
             return;
         }
         if (getWorkspaceTrustState() === "untrusted" && !hasNewUntrustedSubjects(newUntrustedDirs)) {
-            // The user already declined exactly these subjects; an unrelated folder change
-            // should not re-prompt or flip the state back to pending.
+            // These were already declined; an unrelated folder change shouldn't ask again.
             return;
         }
-        // The effective project directory (or workspace file / an ancestor config source)
-        // is untrusted — e.g. the first folder was virtual or missing and a newly added
-        // local folder became the project root. The running session is NOT torn down: it is
-        // gated (contexts off, API proxies block operations, profile reads keep the last
-        // trusted root) and resumes in place when the user trusts. Secondary folders never
-        // reach this path: they are not trust subjects because they cannot supply
-        // configuration (see getUntrustedDirs and the trust invariant tests).
+        // The project folder, workspace file or a parent config directory is untrusted, e.g.
+        // the first folder was virtual and a newly added local folder became the project
+        // folder. Gate the session (don't tear it down) and ask; it resumes if the user trusts.
+        // Other workspace folders never get here: they can't supply configuration (see getUntrustedDirs).
         await setWorkspaceTrustState("pending");
         const decisionSet = await getTrustDecisionSet();
-        // Detached: the toast settles only when answered, and the user's response must queue
-        // for the lock rather than inherit this transition's ownership of it.
+        // Detached: the toast may stay unanswered, and its answer must wait its turn like any other transition.
         runDetached(() => showTrustNotification(decisionSet));
     });
 }
 
-/**
- * The portion of activation that only runs once the workspace trust decision allows it.
- * Runs immediately when all workspace folders are already trusted, or later from the
- * trust notification / tree banner when the user grants trust.
- */
+/** The part of activation that waits for trust. Runs at startup if everything is trusted, otherwise once the user grants trust. */
 async function activateFully(context: vscode.ExtensionContext, startedRestricted: boolean): Promise<ZoweExplorerApiRegister> {
     setSessionState("activating");
-    // Pin the directory configuration is served from: every config reader (profiles cache,
-    // ProfilesUtils, config watcher) uses this instead of the live workspace root, so a root
-    // that changes while a later decision is pending cannot supply configuration early.
+    // Record which folder configuration comes from. Config readers use this instead of the
+    // current workspace root, so a folder added later can't supply configuration before it's trusted.
     setApprovedProjectDir(getEffectiveProjectDir());
     if (startedRestricted) {
         // The logger was initialized with user-level settings only; apply workspace settings now.
@@ -249,8 +215,7 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
     await ProfilesUtils.initializeZoweProfiles((msg) => ZoweExplorerExtender.showZoweConfigError(msg));
     await ProfilesUtils.handleV1MigrationStatus();
     await Profiles.createInstance(ZoweLogger.imperativeLogger);
-    // Replay profile type configurations contributed by extenders that activated while the
-    // workspace trust decision was still pending (before the profiles cache existed)
+    // Apply profile types that extenders registered before the profiles cache existed.
     ZoweExplorerExtender.applyPendingProfileConfigs();
 
     const providers = await SharedTreeProviders.initializeProviders({
@@ -258,9 +223,8 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
         uss: () => USSInit.initUSSProvider(context),
         job: () => JobInit.initJobsProvider(context),
     });
-    // Re-query the trees on every trust-state change: while gated they serve no root
-    // children, so the views show the untrusted welcome content (Enable Zowe Explorer)
-    // instead of populated-but-inert trees, and they come back in place on resume.
+    // Refresh the trees on each trust change: while gated they show the welcome content
+    // instead of data that can't be used, and they come back on resume.
     setTreeVisibilityRefresher(() => {
         for (const provider of [providers.ds, providers.uss, providers.job]) {
             provider.refresh();
@@ -270,8 +234,7 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
     // eslint-disable-next-line deprecation/deprecation
     SharedInit.registerZosConsoleView(context);
     ZoweExplorerExtender.createInstance(providers.ds, providers.uss, providers.job);
-    // Replay type-specific profile reloads that extenders requested while activation was
-    // deferred (their addSession/favorites calls were skipped when no providers existed)
+    // Replay profile reloads that extenders requested before the tree providers existed.
     await ZoweExplorerExtender.replayPendingReloads();
 
     // Initialize table view context management
@@ -282,20 +245,17 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
 
     setSessionState("active");
     SharedInit.onDidActivateExtensionEmitter.fire();
-    // Notify extenders that subscribed while the workspace trust decision was pending
-    // (e.g. onProfilesUpdate listeners) that profiles are now fully loaded. Harmless at
-    // a cold start, where extenders typically subscribe after this point and refresh anyway.
+    // Tell extenders that subscribed before trust was granted that profiles are loaded.
+    // Harmless at a normal startup.
     ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
 
     return ZoweExplorerApiRegister.getInstance();
 }
 
 /**
- * Rolls back a partially registered activation attempt after a failure, so a retry does not
- * fail on duplicate registrations: flushes the save queue, disposes commands, tree and
- * filesystem providers, stops pollers and downgrades the shared profiles cache to user-level
- * configuration. (Trust revocation does NOT tear the session down anymore — it gates in
- * place.) The logger stays alive so the restricted state (banner, review command) can log.
+ * Undoes a failed activation so a retry doesn't hit duplicate registrations: flushes saves,
+ * disposes commands and providers, stops pollers, and falls back to user-level configuration.
+ * The logger stays running. (Revoking trust doesn't use this; it gates the session instead.)
  */
 async function teardownSession(context: vscode.ExtensionContext): Promise<void> {
     if (!isSessionActive()) {

@@ -19,8 +19,8 @@ import { SettingsConfig } from "../configuration/SettingsConfig";
 
 export class ZoweUriHandler implements UriHandler {
     /**
-     * Opt-in confirmation before an externally received URI triggers a credentialed
-     * mainframe access. Application-scoped so that a workspace cannot disable it.
+     * Optional setting: confirm before a link from another application opens a mainframe
+     * resource. User-level only, so a workspace can't turn it off.
      */
     public static readonly CONFIRM_SETTING = "zowe.security.confirmExternalUriRequests";
 
@@ -74,14 +74,13 @@ export class ZoweUriHandler implements UriHandler {
         }
 
         if (SettingsConfig.getDirectValue<boolean>(ZoweUriHandler.CONFIRM_SETTING, false)) {
-            // Captured before prompting: the profile object may be updated in place meanwhile.
+            // Save this before asking: the profile object can be updated while the dialog is open.
             const approvedEndpoint = ZoweUriHandler.endpointOf(uriInfo);
             if (!(await this.confirmRequest(parsedUri, uriInfo))) {
                 ZoweLogger.info(`The user declined the external URI request for ${parsedUri.toString()}`);
                 return;
             }
-            // The profile could have been refreshed while the confirmation was open: only
-            // proceed if it still targets the endpoint the user approved.
+            // Only continue if the profile still points at the host the user approved.
             let confirmedInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>;
             try {
                 confirmedInfo = FsAbstractUtils.getInfoForUri(parsedUri, Profiles.getInstance());
@@ -99,10 +98,7 @@ export class ZoweUriHandler implements UriHandler {
         await commands.executeCommand("vscode.open", parsedUri, { preview: false });
     }
 
-    /**
-     * Blocking confirmation naming the profile, host and resource path that the external
-     * URI targets. The request proceeds only on explicit approval; dismissal declines it.
-     */
+    /** Asks the user to confirm the profile, host and resource a link will open. Dismissing it counts as no. */
     private async confirmRequest(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): Promise<boolean> {
         const resourcePath = ZoweUriHandler.effectiveResource(parsedUri, uriInfo);
         const host: string = uriInfo.profile.profile?.host ?? "?";
@@ -120,21 +116,17 @@ export class ZoweUriHandler implements UriHandler {
         return choice === openButton;
     }
 
-    /** Host and port of the profile a URI resolves to, for detecting endpoint changes. */
+    /** Host and port of the link's profile, to detect a change while the dialog is open. */
     private static endpointOf(uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri> | undefined): string | undefined {
         const profile = uriInfo?.profile?.profile;
         return profile == null ? undefined : `${String(profile.host)}:${String(profile.port)}`;
     }
 
-    /**
-     * The resource that will actually be fetched: for a profile-root URI this is the data set
-     * pattern or USS search path given in the query, if any.
-     */
+    /** The resource that will actually be fetched, including a data set pattern or USS search path from the query. */
     private static effectiveResource(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): string {
         const query = new URLSearchParams(parsedUri.query);
         if (parsedUri.scheme === (ZoweScheme.USS as string)) {
-            // Mirrors UssFSProvider.listFiles: a searchPath query wins at ANY depth, so the
-            // confirmation must describe it even when the URI path is below the profile root.
+            // Like UssFSProvider.listFiles, a searchPath query overrides the path at any depth.
             const searchPath = query.get("searchPath");
             if (searchPath) {
                 return searchPath;

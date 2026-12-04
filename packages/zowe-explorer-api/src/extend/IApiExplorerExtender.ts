@@ -90,30 +90,27 @@ export interface IApiExplorerExtender {
     ssoLogout?(profile: string | imperative.IProfileLoaded): Promise<boolean>;
 
     /**
-     * Whether Zowe Explorer has completed full activation and workspace trust allows its
-     * commands and providers to run. Returns false during deferred startup and while a
-     * running session is gated. Use onDidChangeWorkspaceTrust to react to a grant or revocation.
+     * Whether Zowe Explorer has finished starting and is allowed to run its commands and
+     * providers. False while it's waiting for trust at startup, and while a running session is
+     * gated. Use onDidChangeWorkspaceTrust to react when trust is granted or revoked.
      * @version 3.7.0 or newer of Zowe Explorer
      */
     isReady?(): boolean;
 
     /**
-     * Whether Zowe Explorer's workspace trust decision currently allows it to operate.
-     * This is Zowe Explorer's own trust gate (scoped to its configuration sources), not
-     * VS Code's `workspace.isTrusted`. A pending (unanswered) decision counts as untrusted,
-     * exactly matching the gate extenders experience: while this returns false, profile data
-     * reads and the mainframe API getters fail with a `TrustPendingError`.
+     * Whether Zowe Explorer is currently trusted to run. This is Zowe Explorer's own trust
+     * check for its configuration folders, not VS Code's `workspace.isTrusted`. An unanswered
+     * prompt counts as untrusted. While this is false, profile reads and the mainframe API
+     * getters throw a `TrustPendingError`.
      * @version 3.7.0 or newer of Zowe Explorer
      */
     isWorkspaceTrusted?(): boolean;
 
     /**
-     * Fires whenever Zowe Explorer's effective workspace trust changes, in both directions:
-     * `true` when the user grants trust (the session starts or resumes in place), `false`
-     * when a pending decision or a revocation gates a running session. Subscribe to defer
-     * extender startup until trust is granted, or to stop issuing requests while gated,
-     * instead of catching `TrustPendingError` per call. Transitions between the pending and
-     * declined states do not fire (both are effectively untrusted).
+     * Fires when Zowe Explorer becomes trusted (`true`) or untrusted (`false`). Use it to wait
+     * for trust before starting, or to pause requests while untrusted, instead of catching
+     * `TrustPendingError` on every call. Moving between "pending" and "declined" doesn't fire,
+     * since both are untrusted.
      * @version 3.7.0 or newer of Zowe Explorer
      */
     onDidChangeWorkspaceTrust?: Event<boolean>;

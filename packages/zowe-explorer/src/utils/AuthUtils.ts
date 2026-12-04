@@ -185,10 +185,8 @@ export class AuthUtils {
      *************************************************************************************************************/
     public static async errorHandling(errorDetails: Error | string, moreInfo: ErrorContext = {}): Promise<boolean> {
         if (TrustPendingError.is(errorDetails)) {
-            // Trust-gated operation: the gate already raises a once-per-decision notification
-            // with a Review Trust action. A per-operation error toast on top of it would turn
-            // every click in a gated session into a separate error, so only log here. (The
-            // profile lookup below would also throw while gated.)
+            // Blocked by the trust gate, which already showed a notification. Log instead of
+            // showing an error for every blocked operation.
             ZoweLogger.warn(`Operation blocked pending the workspace trust decision: ${(errorDetails as Error).message}`);
             return false;
         }

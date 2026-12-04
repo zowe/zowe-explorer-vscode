@@ -115,11 +115,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
 
     private static warnedUntrustedApis = new Set<string>();
 
-    /**
-     * Returns the disabled API proxy when the workspace is not trusted (fail closed: an
-     * undecided trust state counts as untrusted). Logs once per API kind so that extender
-     * failures are diagnosable from the Zowe Explorer log.
-     */
+    /** Returns the disabled API while not trusted (including pending), logging once per API type. */
     private static disabledApiIfUntrusted<T>(apiName: string): T | undefined {
         if (WorkspaceTrustFlag.isTrusted) {
             return undefined;
@@ -136,14 +132,12 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
     }
 
     /**
-     * Wraps an API instance handed out while the workspace is trusted so that trust is
-     * re-checked on every method access. If trust is revoked later (e.g. an untrusted folder
-     * is added), clients obtained earlier stop working too instead of remaining usable.
-     * Non-function members (such as `profile`) are passed through unchanged.
+     * Wraps an API object so each method call checks trust. Objects handed out while trusted
+     * stop working if trust is later lost. Non-method members (such as `profile`) pass through.
      */
     private static gateUntilTrusted<T extends object>(api: T, apiName: string): T {
-        // One wrapper per underlying function so method identity is stable across reads and
-        // properties on the original function (e.g. test mock helpers) remain reachable.
+        // One wrapper per method, so reading a method twice returns the same function and its
+        // own properties (e.g. test mock helpers) stay reachable.
         const wrappers = new WeakMap<object, unknown>();
         const proxy = new Proxy(api, {
             get(target, name, receiver): unknown {
@@ -152,9 +146,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
                     return value;
                 }
                 if (!wrappers.has(value)) {
-                    // Trust is checked when the method is INVOKED, not when it is read: an
-                    // extender can obtain and retain a method reference while trusted, and
-                    // the reference must stop working if trust is later revoked.
+                    // Check on call, not on read: an extender may keep a method reference.
                     wrappers.set(
                         value,
                         new Proxy(value as object, {
@@ -456,10 +448,8 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * @returns the instance of the API for the profile provided
      */
     public getExplorerExtenderApi(): IApiExplorerExtender {
-        // Deliberately not gated behind workspace trust: existing extenders call
-        // initForZowe/reloadProfiles here during their own activation, which may run before
-        // the user answers the trust prompt. ZoweExplorerExtender degrades safely instead
-        // (user-level config only, no project config reads, until the workspace is trusted).
+        // Not blocked before trust: extenders call initForZowe/reloadProfiles during their own
+        // activation, which can happen first. Until trust, these read user-level config only.
         return ZoweExplorerExtender.getInstance();
     }
 

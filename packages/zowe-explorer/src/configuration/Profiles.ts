@@ -43,13 +43,11 @@ import { AuthUtils } from "../utils/AuthUtils";
 export class Profiles extends ProfilesCache {
     // Processing stops if there are no profiles detected
     public static async createInstance(log: imperative.Logger): Promise<Profiles> {
-        // The APPROVED project directory (pinned by activation/resume), not the live
-        // workspace root: all configuration readers must share one root source.
+        // Use the approved project folder, not the current workspace root, like every other config reader.
         const workspacePath = getApprovedProjectDir();
         if (Profiles.loader?.restrictedMode) {
-            // A restricted (user-level only) cache was created while the workspace trust
-            // decision was pending, and extenders may hold references to it. Upgrade it in
-            // place so it remains the same object, now including project-level config.
+            // A user-level-only cache was created before trust was granted, and extenders may
+            // hold references to it. Upgrade that same object to include project config.
             Profiles.loader.restrictedMode = false;
             Profiles.loader.cwd = workspacePath != null ? FileManagement.getFullPath(workspacePath) : undefined;
         } else {
@@ -66,10 +64,8 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
-     * Creates a profiles cache limited to user-level configuration (no project config),
-     * for use while the workspace trust decision is pending. Extenders that activate
-     * before the user answers the trust prompt interact with this cache; it is upgraded
-     * in place by {@link createInstance} once trust is granted.
+     * Creates a profiles cache with user-level configuration only, for extenders that start
+     * before the user grants trust. {@link createInstance} upgrades this same object once trust is granted.
      */
     public static async createRestrictedInstance(log: imperative.Logger): Promise<Profiles> {
         Profiles.loader = new Profiles(log, undefined);
@@ -83,16 +79,12 @@ export class Profiles extends ProfilesCache {
         return Profiles.loader;
     }
 
-    /** True while this cache reads user-level configuration only (workspace trust pending). */
+    /** True while this cache reads user-level configuration only (before trust, or after it's revoked). */
     public restrictedMode = false;
 
     /**
-     * Points the cache at a newly trusted project directory and re-reads configuration.
-     * Used when a gated session resumes in place after trust is granted (no reload): until
-     * then the cache keeps serving the last trusted root, because cwd never retargets while
-     * untrusted. Clears a previous revocation's restricted mode, and PROPAGATES refresh
-     * failures: the resume transition must not publish the trusted state (or notify
-     * extenders) after a failed switch.
+     * Points the cache at a newly trusted project folder and re-reads configuration, when a
+     * gated session resumes. Errors are passed on so a failed switch keeps the session gated.
      */
     public async retargetProjectDir(projectDir: string | undefined): Promise<void> {
         this.restrictedMode = false;
@@ -102,9 +94,8 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
-     * Downgrades the shared cache back to user-level configuration after trust is revoked.
-     * The same object is kept so that references already held by extenders stop seeing
-     * project-level profiles as well.
+     * Switches the cache back to user-level configuration after trust is revoked. The same
+     * object is kept, so extenders holding a reference also stop seeing project profiles.
      */
     public async downgradeToRestricted(): Promise<void> {
         this.restrictedMode = true;
@@ -118,31 +109,27 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
-     * While restricted, pass `projectDir: false` so Imperative skips project config discovery.
-     * Passing `undefined` would make it search upward from the extension host's working directory.
+     * Returns `false` (no project config) while restricted or when there is no project folder.
+     * `undefined` would make Imperative search upward from the extension host's working directory.
      */
     protected getProjectDirForRead(): string | false | undefined {
         const projectDir = this.restrictedMode ? false : super.getProjectDirForRead();
-        // false, not undefined, when there is no local workspace root: undefined makes
-        // Imperative search upward from the extension host's working directory.
         return projectDir ?? false;
     }
 
-    /** Asks the user about team config found in untrusted directories (e.g. ancestors of the
-     * project directory). No prompting while restricted (project discovery is off) and no
-     * prompting while the session is gated: a configuration read during a pending or declined
-     * trust decision (vault watcher, extender refresh) must not open a side-channel consent
-     * dialog — the combined trust flow is the only consent surface until trusted again. */
+    /**
+     * Asks the user about team config found in untrusted directories (e.g. parents of the
+     * project folder). Never asks while restricted or gated: trust is then granted only
+     * through the main trust flow, not from a background config read.
+     */
     protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
         return this.restrictedMode || !WorkspaceTrustFlag.isTrusted ? undefined : promptForUntrustedConfigDir;
     }
 
     /**
-     * Profile data reads and credentialed operations are unavailable while the workspace
-     * trust decision is pending: they throw a consistent, attributable error (and raise a
-     * one-time notification) so dependent extensions fail clearly instead of operating on
-     * partial data. Activation-path members (getProfileInfo, registerCustomProfilesType,
-     * event subscriptions, registration) intentionally remain functional.
+     * Blocks profile reads and sign-in operations while restricted, so extensions get a clear
+     * error instead of incomplete data. Members that extenders use during activation
+     * (getProfileInfo, registerCustomProfilesType, event subscriptions) keep working.
      */
     private checkNotRestricted(member: string): void {
         if (this.restrictedMode) {
@@ -1462,9 +1449,7 @@ export class Profiles extends ProfilesCache {
     public async getConfigLayers(): Promise<imperative.IConfigLayer[]> {
         ZoweLogger.trace("Profiles.getConfigLayers called.");
         const existingLayers: imperative.IConfigLayer[] = [];
-        // The same project-directory source as every other read: the approved root via
-        // getProjectDirForRead, never the live workspace root — a root that changed while a
-        // trust decision is pending must not have its layers resolved here.
+        // Use the approved project folder, not the current workspace root, like every other config reader.
         const config = await imperative.Config.load("zowe", {
             homeDir: FileManagement.getZoweDir(),
             projectDir: this.getProjectDirForRead() ?? false,

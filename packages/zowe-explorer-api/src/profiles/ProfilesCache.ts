@@ -158,18 +158,16 @@ export class ProfilesCache {
     }
 
     /**
-     * Callback passed to Imperative's trusted-config check: asks the user whether a team
-     * configuration found in an untrusted directory (e.g. an ancestor of the project
-     * directory) may be used. Defaults to undefined (untrusted directories are skipped).
+     * Asks the user whether team configuration found in an untrusted directory (e.g. a parent
+     * of the project folder) may be used. By default there's no prompt and those directories are skipped.
      */
     protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
         return undefined;
     }
 
     /**
-     * The project directory passed to Imperative when profiles are read from disk.
-     * Subclasses can return `false` to disable project config discovery entirely
-     * (`undefined` makes Imperative search upward from the process working directory).
+     * The project folder to read team configuration from. Return `false` for no project
+     * configuration; `undefined` makes Imperative search from the process working directory.
      */
     protected getProjectDirForRead(): string | false | undefined {
         return this.cwd;

@@ -111,10 +111,9 @@ process.on("unhandledRejection", (reason) => {
     (globalThis as any).fail(reason);
 });
 
-// Unit tests run as if the workspace trust decision was granted; suites that exercise the
-// untrusted/pending states call WorkspaceTrustFlag.set(false) explicitly. Set at top level too,
-// so that fixtures acquiring API objects during suite collection see a trusted workspace.
-// The flag module is dependency-free, so importing it here does not preload any SDK modules.
+// Tests run as trusted unless they call WorkspaceTrustFlag.set(false). It's also set here at the
+// top level, because some suites get API objects while they load, before beforeEach runs.
+// The flag module has no imports, so this doesn't load the SDK early.
 import { WorkspaceTrustFlag } from "./src/configuration/WorkspaceTrustFlag";
 WorkspaceTrustFlag.set(true);
 beforeEach(() => {

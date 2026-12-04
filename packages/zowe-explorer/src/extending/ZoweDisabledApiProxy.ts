@@ -12,12 +12,10 @@
 import { blockedApiMemberError } from "../configuration/WorkspaceTrust";
 
 /**
- * Stand-in returned by the API register while the workspace is not trusted.
+ * Returned by the API register instead of a real API while Zowe Explorer isn't trusted.
  *
- * Any property access yields a function that throws a descriptive error, so that extender
- * calls fail loudly and diagnosably ("API unavailable: workspace not trusted") instead of
- * with "undefined is not a function". Awaiting the proxy itself is safe: it does not
- * present a `then` property, so it is not treated as a thenable.
+ * Every member is a function that throws a clear error, instead of a confusing "undefined is
+ * not a function". It has no `then` member, so awaiting it doesn't treat it as a promise.
  */
 export const ZoweDisabledApiProxy: unknown = new Proxy({} as Record<string | symbol, unknown>, {
     get(_target, name): unknown {

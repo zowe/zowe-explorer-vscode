@@ -10,10 +10,9 @@
  */
 
 /**
- * Error thrown by Zowe Explorer surfaces (API clients, profile reads, filesystem providers)
- * that are unavailable while the workspace trust decision is pending or declined. The session
- * is gated, not torn down: the same operation succeeds once trust is granted, so callers that
- * retry on a schedule (pollers, watchers) should treat this error as transient.
+ * Thrown by Zowe Explorer features (API clients, profile reads, file systems) while Zowe
+ * Explorer isn't trusted. The same operation works once trust is granted, so code that retries
+ * on a schedule (pollers, watchers) should treat it as temporary.
  */
 export class TrustPendingError extends Error {
     public constructor(message: string) {
@@ -23,8 +22,7 @@ export class TrustPendingError extends Error {
 
     public static readonly errorName = "TrustPendingError";
 
-    /** Recognizes a trust-gate error across package boundaries (by name, not identity:
-     * the error may originate from a different copy or version of this module). */
+    /** Checks by name rather than `instanceof`, since the error may come from another copy of this package. */
     public static is(err: unknown): boolean {
         return err instanceof Error && err.name === TrustPendingError.errorName;
     }

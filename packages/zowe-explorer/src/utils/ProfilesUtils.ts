@@ -389,11 +389,9 @@ export class ProfilesUtils {
     public static async readConfigFromDisk(warnForMissingSchema?: boolean): Promise<void> {
         ZoweLogger.trace("ProfilesUtils.readConfigFromDisk called.");
         const profInfo = await ProfilesUtils.setupProfileInfo();
-        // The APPROVED project directory, not the live workspace root: while a trust decision
-        // for a changed root is pending, reads triggered in the running session (e.g. the
-        // vault watcher) must keep using the last trusted root. The trust prompt is only
-        // supplied while the session is trusted — a gated read must not open a side-channel
-        // consent dialog.
+        // Use the approved project folder, not the current workspace root, so reads while a
+        // decision is pending keep using the last trusted folder. Only ask about untrusted
+        // config while trusted; while gated, trust is granted only through the main trust flow.
         const projectPath = getApprovedProjectDir();
         if (projectPath != null) {
             await profInfo.readProfilesFromDisk({
@@ -402,9 +400,8 @@ export class ProfilesUtils {
                 trustPromptFn: WorkspaceTrustFlag.isTrusted ? promptForUntrustedConfigDir : undefined,
             });
         } else {
-            // projectDir: false (not undefined): with no approved project directory there is
-            // no project to discover config for, and undefined would make Imperative search
-            // upward from the extension host's working directory.
+            // No approved project folder: pass `false`, since `undefined` would make Imperative
+            // search from the extension host's working directory.
             await profInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: false });
         }
         ProfilesUtils.mProfileInfo = profInfo;
@@ -981,12 +978,9 @@ export class ProfilesUtils {
     }
 
     /**
-     * Enumerates the untrusted directories the SDK would load team configuration from, for
-     * the combined trust prompt. Uses the SDK itself as the oracle: a load without a trust
-     * callback skips untrusted project config files and records them in
-     * Config.untrustedConfigFiles, so only directories that actually contain a team config
-     * file are listed, and the discovery read loads nothing from (and persists nothing for)
-     * those directories.
+     * Lists untrusted directories that the SDK would load team configuration from, for the
+     * trust prompt. The SDK does the search: it records each untrusted config file it skips,
+     * so only directories that really contain team config are listed, and nothing is loaded from them.
      */
     public static async discoverUntrustedConfigDirs(): Promise<string[]> {
         const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
@@ -994,9 +988,7 @@ export class ProfilesUtils {
             return [];
         }
         try {
-            // noLoad resolves the layer paths (recording skipped untrusted candidates) without
-            // reading file contents or touching the credential manager - nothing is loaded or
-            // prompted before the user's combined trust decision.
+            // noLoad finds the config file paths without reading them or the stored credentials.
             const config = await imperative.Config.load("zowe", {
                 homeDir: FileManagement.getZoweDir(),
                 projectDir: FileManagement.getFullPath(workspacePath),
@@ -1009,8 +1001,7 @@ export class ProfilesUtils {
             }
             return [...new Set(Object.keys(skippedFiles).map((configFile) => path.dirname(configFile)))];
         } catch (err) {
-            // Fall back to the workspace-only decision; config errors resurface through the
-            // normal initialization path once trust is granted.
+            // Fall back to asking about the workspace only; real config errors show up again after trust is granted.
             ZoweLogger.warn(`Config discovery for the trust prompt failed: ${err instanceof Error ? err.message : String(err)}`);
             return [];
         }
@@ -1018,9 +1009,8 @@ export class ProfilesUtils {
 
     public static async resolveTypePromise(extenderType: string, profCache: ProfilesCache): Promise<void> {
         if ((profCache as unknown as { restrictedMode?: boolean })?.restrictedMode) {
-            // Full activation is deferred until the workspace trust decision; do not read
-            // profiles here (it would raise the blocked-feature notification for an internal
-            // call) - ZoweExplorerExtender.replayPendingReloads re-runs this after activation.
+            // Profiles can't be read before trust (it would show the blocked notification for an
+            // internal call). ZoweExplorerExtender.replayPendingReloads runs this again later.
             ZoweLogger.debug(`resolveTypePromise: deferred for ${extenderType} until the workspace is trusted`);
             return;
         }
@@ -1028,7 +1018,7 @@ export class ProfilesUtils {
         try {
             profiles = profCache?.getProfiles(extenderType) ?? [];
         } catch (err) {
-            // Profile reads are blocked while the workspace trust decision is pending
+            // Profile reads are blocked until trust is granted.
             ZoweLogger.debug(`resolveTypePromise: profiles unavailable for ${extenderType}: ${err instanceof Error ? err.message : String(err)}`);
         }
         for (const profile of profiles) {
@@ -1039,8 +1029,7 @@ export class ProfilesUtils {
         try {
             await vscode.commands.executeCommand("zowe.setupRemoteWorkspaceFolders", extenderType);
         } catch (err) {
-            // The command is not registered while full activation is deferred pending the
-            // workspace trust decision; remote workspace folders are set up on activation
+            // The command doesn't exist until trust is granted; activation sets up these folders then.
             ZoweLogger.warn(`Unable to set up remote workspace folders for ${extenderType}: ${err instanceof Error ? err.message : String(err)}`);
         }
     }

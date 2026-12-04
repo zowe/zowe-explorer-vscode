@@ -35,10 +35,9 @@ export class Utilities {
     }
 
     /**
-     * These SSH operations connect directly (they do not go through Zowe Explorer's gated
-     * mainframe API clients), so the workspace trust gate must be enforced at the command
-     * entry itself: menu/keybinding `enablement` does not stop programmatic invocations.
-     * Re-checked after user prompts too, since the gate can close while a prompt is open.
+     * Blocks the command if Zowe Explorer isn't trusted. Needed because these SSH commands
+     * connect directly rather than through Zowe Explorer's API, and disabled menu items don't
+     * stop a command being run from code. Checked again after prompts, since trust can change meanwhile.
      */
     private static checkWorkspaceTrusted(zoweExplorerApi: IApiExplorerExtender): boolean {
         if (zoweExplorerApi.isWorkspaceTrusted?.() === false) {
@@ -80,7 +79,7 @@ export class Utilities {
         if (!deployDirectory) {
             return;
         }
-        // The prompts above can sit open while the trust gate closes: re-check before deploying
+        // Trust may have been lost while the prompts were open, so check again.
         if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }
@@ -115,7 +114,7 @@ export class Utilities {
         if (!profile?.profile) {
             return;
         }
-        // The profile prompt can sit open while the trust gate closes: re-check before SSH work
+        // Trust may have been lost while the prompt was open, so check again.
         if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }
@@ -141,7 +140,7 @@ export class Utilities {
         if (!profile?.profile) {
             return;
         }
-        // The profile prompt can sit open while the trust gate closes: re-check before SSH work
+        // Trust may have been lost while the prompt was open, so check again.
         if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }

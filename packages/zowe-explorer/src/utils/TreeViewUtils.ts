@@ -84,10 +84,9 @@ export class TreeViewUtils {
     }
 
     /**
-     * Hides a session (or favorite) node from the tree WITHOUT touching persisted state: no
-     * favorites, file history or saved-session entries are removed. Used when a profile is
-     * only temporarily unavailable (e.g. the approved project root changed on a trust
-     * resume), so that switching back restores the node exactly as it was.
+     * Hides a session or favorite node without removing its saved data (favorites, history,
+     * saved session). Used when a profile may only be unavailable for now, e.g. after the
+     * project folder changed, so switching back restores it.
      */
     public static hideSessionNode(treeProvider: IZoweTree<IZoweTreeNode>, node: IZoweTreeNode): void {
         ZoweLogger.trace("TreeViewUtils.hideSessionNode called.");

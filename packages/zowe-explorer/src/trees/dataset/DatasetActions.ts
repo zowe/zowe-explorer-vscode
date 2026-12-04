@@ -3449,9 +3449,8 @@ export class DatasetActions {
                     });
                 } catch (error) {
                     if (TrustPendingError.is(error)) {
-                        // Trust-gated, not broken: rethrow so the Poller skips this tick and
-                        // keeps the registration - polling (and the completion notification)
-                        // resumes by itself once trust is granted again.
+                        // Blocked by the trust gate, not failed: rethrow so the poller skips
+                        // this round but keeps polling, and resumes once trust is granted.
                         throw error;
                     }
                     // If cant get job status, stop polling

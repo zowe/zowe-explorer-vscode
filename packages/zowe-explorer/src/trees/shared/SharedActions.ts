@@ -328,9 +328,8 @@ export class SharedActions {
                 }
                 treeProvider.refreshElement(sessNode);
             } else if (preservePersisted) {
-                // The profile is only TEMPORARILY unavailable (e.g. the approved project root
-                // changed): hide the node, but keep its saved session, favorites and history
-                // so switching back restores them.
+                // The profile may only be unavailable for now (e.g. the project folder changed):
+                // hide the node but keep its saved session, favorites and history.
                 TreeViewUtils.hideSessionNode(treeProvider, sessNode);
             } else {
                 await TreeViewUtils.removeSession(treeProvider, sessNode.label.toString().trim());
@@ -351,19 +350,18 @@ export class SharedActions {
      * Refreshes profiles and tree providers.
      */
     /**
-     * @param preservePersisted when a session node's profile is missing from the cache, hide
-     * the node but KEEP its saved session, favorites and history (used on trust resume: the
-     * previous root's profiles are only temporarily unavailable). Default false: a missing
-     * profile was genuinely deleted and its persisted state is removed.
+     * @param preservePersisted when a session's profile is missing, hide the session but keep
+     * its saved session, favorites and history. Used on trust resume, where the profile may
+     * only be unavailable for now. By default, a missing profile is treated as deleted and its
+     * saved data is removed.
      */
     public static async refreshAll(preservePersisted = false): Promise<void> {
         ZoweLogger.trace("refresh.refreshAll called.");
 
         if (!WorkspaceTrustFlag.isTrusted) {
-            // A gated session serves no tree children and reads only the last approved (or
-            // user-level) configuration. Reconciling the trees against that reduced profile
-            // set would DELETE saved sessions, favorites and history for project-only
-            // profiles, so skip entirely; the resume path refreshes once trust returns.
+            // While gated, only part of the configuration is available. Refreshing against it
+            // would delete saved sessions, favorites and history for the missing profiles, so
+            // skip; the trees are refreshed when trust is granted.
             ZoweLogger.debug("refreshAll skipped: the session is gated pending a trust decision");
             return;
         }
@@ -391,9 +389,8 @@ export class SharedActions {
     public static async updateSchemaCommand(): Promise<void> {
         let profileInfo: imperative.ProfileInfo;
         const zoweDir = FileManagement.getZoweDir();
-        // The APPROVED project directory, like every other config reader - never the live
-        // workspace root, and false (not undefined) without one: undefined would make
-        // Imperative search upward from the extension host's working directory.
+        // Use the approved project folder, like every other config reader. Without one, pass
+        // `false`: `undefined` would make Imperative search from the extension host's working directory.
         const projectDir = getApprovedProjectDir();
         try {
             profileInfo = await ProfilesUtils.setupProfileInfo();
