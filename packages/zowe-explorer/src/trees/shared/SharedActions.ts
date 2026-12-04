@@ -22,7 +22,6 @@ import {
     IZoweUSSTreeNode,
     Types,
     ZoweScheme,
-    ZoweVsCodeExtension,
 } from "@zowe/zowe-explorer-api";
 import { Profiles } from "../../configuration/Profiles";
 import { Constants } from "../../configuration/Constants";
@@ -38,6 +37,8 @@ import { ZoweExplorerExtender } from "../../extending/ZoweExplorerExtender";
 import type { ZoweTreeProvider } from "../ZoweTreeProvider";
 import { ProfilesUtils } from "../../utils/ProfilesUtils";
 import { ReadOnlyManagement } from "../../management/ReadOnlyManagement";
+import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
+import { getApprovedProjectDir } from "../../configuration/WorkspaceTrust";
 
 export class SharedActions {
     private static refreshInProgress = false;
@@ -343,6 +344,15 @@ export class SharedActions {
     public static async refreshAll(): Promise<void> {
         ZoweLogger.trace("refresh.refreshAll called.");
 
+        if (!WorkspaceTrustFlag.isTrusted) {
+            // A gated session serves no tree children and reads only the last approved (or
+            // user-level) configuration. Reconciling the trees against that reduced profile
+            // set would DELETE saved sessions, favorites and history for project-only
+            // profiles, so skip entirely; the resume path refreshes once trust returns.
+            ZoweLogger.debug("refreshAll skipped: the session is gated pending a trust decision");
+            return;
+        }
+
         if (SharedActions.refreshInProgress) {
             // Discard duplicate calls to `refreshAll` when a tree provider isn't specified
             ZoweLogger.debug("Profile refresh already in progress, skipping");
@@ -366,11 +376,13 @@ export class SharedActions {
     public static async updateSchemaCommand(): Promise<void> {
         let profileInfo: imperative.ProfileInfo;
         const zoweDir = FileManagement.getZoweDir();
-        const workspaceDir = ZoweVsCodeExtension.workspaceRoot?.uri;
-        const projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : undefined;
+        // The APPROVED project directory, like every other config reader - never the live
+        // workspace root, and false (not undefined) without one: undefined would make
+        // Imperative search upward from the extension host's working directory.
+        const projectDir = getApprovedProjectDir();
         try {
             profileInfo = await ProfilesUtils.setupProfileInfo();
-            await profileInfo.readProfilesFromDisk({ homeDir: zoweDir, projectDir });
+            await profileInfo.readProfilesFromDisk({ homeDir: zoweDir, projectDir: projectDir ?? false });
         } catch (error) {
             ZoweLogger.warn(error);
             ZoweExplorerExtender.showZoweConfigError(error.message);
@@ -393,7 +405,7 @@ export class SharedActions {
             if (layer.global) {
                 layersInUse.push(layer);
             }
-            if (layer.path.includes(projectDir)) {
+            if (projectDir != null && layer.path.includes(projectDir)) {
                 layersInUse.push(layer);
             }
         });

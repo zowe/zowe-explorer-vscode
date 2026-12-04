@@ -31,7 +31,7 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
-import { blockedFeatureError, promptForUntrustedConfigDir } from "./WorkspaceTrust";
+import { blockedFeatureError, getApprovedProjectDir, promptForUntrustedConfigDir } from "./WorkspaceTrust";
 import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -43,7 +43,9 @@ import { AuthUtils } from "../utils/AuthUtils";
 export class Profiles extends ProfilesCache {
     // Processing stops if there are no profiles detected
     public static async createInstance(log: imperative.Logger): Promise<Profiles> {
-        const workspacePath = ZoweVsCodeExtension.workspaceRoot?.uri.fsPath;
+        // The APPROVED project directory (pinned by activation/resume), not the live
+        // workspace root: all configuration readers must share one root source.
+        const workspacePath = getApprovedProjectDir();
         if (Profiles.loader?.restrictedMode) {
             // A restricted (user-level only) cache was created while the workspace trust
             // decision was pending, and extenders may hold references to it. Upgrade it in

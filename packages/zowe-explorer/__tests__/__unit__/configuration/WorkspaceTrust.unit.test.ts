@@ -463,6 +463,52 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         }
     });
 
+    it("does not re-prompt when the remaining untrusted locations were all previously declined", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([folder("/declined/project")]);
+        globalMocks.trustedList.mockReturnValue([]);
+        // the user declined this subject earlier in the session
+        await applyTrustDecision(false, ["/declined/project"]);
+        globalMocks.warningMessage.mockClear();
+
+        // an unrelated change re-runs the trust transition (e.g. a secondary folder added)
+        await applyTrustDecision(true, []);
+
+        expect(getWorkspaceTrustState()).toBe("untrusted");
+        expect(globalMocks.warningMessage).not.toHaveBeenCalled();
+    });
+
+    it("stays gated when the effective root changes while the resume transition runs", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project", "/other/root"]);
+        const { setSessionActive, setTrustResumeHandler, setTrustResumedNotifier, setApprovedProjectDir } =
+            await import("../../../src/configuration/WorkspaceTrust");
+        const notify = vi.fn();
+        const resume = vi.fn().mockImplementation(() => {
+            // the real handler pins the root it resumed on; the folder set changes while
+            // the retarget is awaited (the folder listener queues behind the lock)
+            setApprovedProjectDir("/trusted/project");
+            globalMocks.workspaceFolders.mockReturnValue([folder("/other/root")]);
+            return Promise.resolve();
+        });
+        setTrustResumeHandler(resume);
+        setTrustResumedNotifier(notify);
+        setSessionActive(true);
+        await setWorkspaceTrustState("pending");
+        try {
+            await applyTrustDecision(true, []);
+            // trust must not be published for a stale root; the queued listener re-evaluates
+            expect(getWorkspaceTrustState()).toBe("pending");
+            expect(notify).not.toHaveBeenCalled();
+        } finally {
+            setSessionActive(false);
+            setTrustResumeHandler(undefined);
+            setTrustResumedNotifier(undefined);
+            setApprovedProjectDir(undefined);
+        }
+    });
+
     it("a failed resume keeps the session gated and the Retry button re-runs the transition", async () => {
         const globalMocks = createGlobalMocks();
         globalMocks.workspaceFolders.mockReturnValue([]);
@@ -497,6 +543,7 @@ describe("Profiles restricted instance (workspace trust)", () => {
     it("createRestrictedInstance creates a user-level cache that createInstance upgrades in place", async () => {
         const { Profiles } = await import("../../../src/configuration/Profiles");
         const { ZoweVsCodeExtension, FileManagement } = await import("@zowe/zowe-explorer-api");
+        const { setApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
         const refreshSpy = vi.spyOn(Profiles.prototype, "refresh").mockResolvedValue(undefined);
         const getProfileInfoSpy = vi.spyOn(Profiles.prototype, "getProfileInfo").mockResolvedValue({} as any);
         vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p);
@@ -504,6 +551,9 @@ describe("Profiles restricted instance (workspace trust)", () => {
             get: () => ({ uri: { fsPath: "/some/workspace" } }),
             configurable: true,
         });
+        // createInstance reads the APPROVED project directory (pinned by activation), not the
+        // live workspace root
+        setApprovedProjectDir("/some/workspace");
 
         try {
             const restricted = await Profiles.createRestrictedInstance({} as any);
@@ -525,6 +575,7 @@ describe("Profiles restricted instance (workspace trust)", () => {
             expect(upgraded.restrictedMode).toBe(true);
             expect((upgraded as any).cwd).toBeUndefined();
         } finally {
+            setApprovedProjectDir(undefined);
             refreshSpy.mockRestore();
             getProfileInfoSpy.mockRestore();
         }
@@ -761,6 +812,31 @@ describe("reviewWorkspaceTrust full re-review", () => {
         expect(removeSpy).toHaveBeenCalledWith("/home/user/.zowe", "/trusted/project");
         expect(removeSpy).not.toHaveBeenCalledWith("/home/user/.zowe", "/second/project");
         expect(removeSpy).not.toHaveBeenCalledWith("/home/user/.zowe", "/ancestor");
+    });
+
+    it("revoking does not raise the gate announcement on top of the revoke modal", async () => {
+        const globalMocks = createGlobalMocks();
+        vi.spyOn(TrustedConfigManager, "remove").mockImplementation(() => {});
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
+        await setWorkspaceTrustState("trusted");
+        setSessionActive(true);
+        globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
+            Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
+        );
+
+        try {
+            await reviewWorkspaceTrust();
+            await new Promise((resolve) => setImmediate(resolve));
+            // the user just confirmed revocation in the modal: no immediate "disabled" toast
+            // (the first blocked operation still raises the once-per-decision notification)
+            const announceCalls = globalMocks.warningMessage.mock.calls.filter((call: any[]) =>
+                call[1]?.items?.some((item: any) => item?.title === "Review Trust")
+            );
+            expect(announceCalls).toEqual([]);
+        } finally {
+            setSessionActive(false);
+        }
     });
 
     it("revoking runs the revoke handler and stops serving the revoked root", async () => {

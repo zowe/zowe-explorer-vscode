@@ -17,6 +17,7 @@ import { FsAbstractUtils } from "./utils";
 import { Gui } from "../globals/Gui";
 import { ZosEncoding } from "../tree";
 import { ErrorCorrelator, ZoweExplorerApiType } from "../utils/ErrorCorrelator";
+import { TrustPendingError } from "../utils/TrustPendingError";
 
 export class BaseProvider {
     // eslint-disable-next-line no-magic-numbers
@@ -484,6 +485,14 @@ export class BaseProvider {
     }
 
     protected _handleError(err: Error, opts?: HandleErrorOpts): void {
+        if (TrustPendingError.is(err)) {
+            // The session is trust-gated: the gate raises its own once-per-decision
+            // notification with a Review Trust action, and a Retry here would fail the same
+            // way until trust is granted. A per-operation error toast for every blocked save,
+            // stat or read of an open editor would storm, so show nothing. Callers still see
+            // the error (it is thrown at the call site), and dirty editors stay dirty.
+            return;
+        }
         ErrorCorrelator.getInstance()
             .displayError(opts?.apiType ?? ZoweExplorerApiType.All, err, {
                 additionalContext: opts?.additionalContext,

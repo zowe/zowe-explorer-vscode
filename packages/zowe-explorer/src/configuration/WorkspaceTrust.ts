@@ -421,13 +421,13 @@ export function getUntrustedTrustSubjects(): string[] {
  * only if no untrusted folder remains afterwards; otherwise the state stays pending and the
  * user is asked about the remaining folders.
  */
-export function applyTrustDecision(trusted: boolean, subjects: string[]): Promise<void> {
+export function applyTrustDecision(trusted: boolean, subjects: string[], options?: { announceGate?: boolean }): Promise<void> {
     // Serialized (re-entrant) with the other lifecycle transitions: revocations triggered
     // from prompts must not interleave with an in-flight activation or folder change.
-    return runExclusive(() => applyTrustDecisionInternal(trusted, subjects));
+    return runExclusive(() => applyTrustDecisionInternal(trusted, subjects, options));
 }
 
-async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]): Promise<void> {
+async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], options?: { announceGate?: boolean }): Promise<void> {
     invalidateTrustDecisionCache();
     const workspaceFilePath = currentWorkspaceFilePath();
     const dirs = workspaceFilePath != null ? subjects.filter((subject) => subject !== workspaceFilePath) : subjects;
@@ -453,6 +453,14 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
         }
         const remaining = await getTrustDecisionSet();
         if (remaining.all.length > 0) {
+            if (!hasNewUntrustedSubjects(remaining.all)) {
+                // Everything still untrusted was already declined in this session (e.g. an
+                // ancestor config source): an unrelated change (a secondary folder added)
+                // must not re-raise the prompt for the same declined locations.
+                ZoweLogger.debug(`Remaining untrusted locations were all previously declined: ${remaining.all.join(",")}`);
+                await setWorkspaceTrustState("untrusted");
+                return;
+            }
             // Locations appeared after the prompt was shown: they were not part of the consent.
             ZoweLogger.info(`Locations still require a trust decision: ${remaining.all.join(",")}`);
             await setWorkspaceTrustState("pending");
@@ -488,6 +496,15 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
                 });
                 return;
             }
+            // Confirm the resumed root is still the effective one: the folder set can change
+            // while the retarget awaited (the folder listener queues behind this lock and
+            // will re-evaluate), and trust must not be published for a stale root.
+            invalidateTrustDecisionCache();
+            if (getEffectiveProjectDir() !== getApprovedProjectDir()) {
+                ZoweLogger.info("The effective project directory changed during resume; the session stays gated for re-evaluation.");
+                await setWorkspaceTrustState("pending");
+                return;
+            }
             await setWorkspaceTrustState("trusted");
             trustResumedNotifier?.();
         } else {
@@ -506,9 +523,11 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[]):
         // providers keep their session nodes but serve no root children), and profile reads
         // keep using the last trusted project directory (the profiles cache cwd never
         // retargets while untrusted). Granting trust again resumes in place with no reload.
-        if (sessionActive) {
+        if (sessionActive && options?.announceGate !== false) {
             // Announce the gate once, up front, instead of waiting for the first blocked
             // operation to raise it (notifyZoweNotStarted stays once-per-decision either way).
+            // Suppressed for revocation: the user just confirmed it in the revoke modal, and
+            // the first blocked operation still re-raises the notification if needed.
             runDetached(() => notifyZoweNotStarted());
         }
     }
@@ -802,32 +821,37 @@ async function reviewTrustedSubjects(): Promise<void> {
                   { items: [keepButton, revokeButton], vsCodeOpts: { modal: true } }
               );
     if (choice === revokeButton) {
-        const workspaceFilePath = currentWorkspaceFilePath();
-        for (const subject of subjects) {
-            if (subject === workspaceFilePath) {
-                const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
-                await trustStorage?.update(
-                    TRUSTED_WORKSPACE_FILES_KEY,
-                    trustedFiles.filter((file) => file !== subject)
-                );
-            } else {
-                try {
-                    TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
-                } catch (err) {
-                    ZoweLogger.warn(`Unable to remove trusted directory ${subject}: ${err instanceof Error ? err.message : String(err)}`);
+        // One lock scope for the whole revocation: no other transition may observe the
+        // untrusted state with the old approved root (and an un-downgraded cache) still set.
+        await runExclusive(async () => {
+            const workspaceFilePath = currentWorkspaceFilePath();
+            for (const subject of subjects) {
+                if (subject === workspaceFilePath) {
+                    const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
+                    await trustStorage?.update(
+                        TRUSTED_WORKSPACE_FILES_KEY,
+                        trustedFiles.filter((file) => file !== subject)
+                    );
+                } else {
+                    try {
+                        TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
+                    } catch (err) {
+                        ZoweLogger.warn(`Unable to remove trusted directory ${subject}: ${err instanceof Error ? err.message : String(err)}`);
+                    }
                 }
             }
-        }
-        await applyTrustDecision(false, subjects);
-        // Unlike declining a NEW root (where the last trusted root stays valid), revocation
-        // targets the root currently being served: stop serving it, including profiles and
-        // secure fields already loaded into memory.
-        setApprovedProjectDir(undefined);
-        try {
-            await trustRevokeHandler?.();
-        } catch (err) {
-            ZoweLogger.error(`Cache downgrade after revocation failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
+            // No up-front gate announcement: the user just confirmed this in the revoke modal.
+            await applyTrustDecision(false, subjects, { announceGate: false });
+            // Unlike declining a NEW root (where the last trusted root stays valid), revocation
+            // targets the root currently being served: stop serving it, including profiles and
+            // secure fields already loaded into memory.
+            setApprovedProjectDir(undefined);
+            try {
+                await trustRevokeHandler?.();
+            } catch (err) {
+                ZoweLogger.error(`Cache downgrade after revocation failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        });
         return;
     }
     // Kept: re-read configuration so untrusted ancestor config directories prompt again.

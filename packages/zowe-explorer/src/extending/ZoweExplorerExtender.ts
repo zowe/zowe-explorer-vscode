@@ -31,7 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
-import { onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { getApprovedProjectDir, onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -206,17 +206,14 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         // will be created with the appropriate meta data. If not called the user will
         // see errors when creating a profile of any type.
         const zoweDir = FileManagement.getZoweDir();
-        // Until the workspace is trusted, read user-level configuration only. Imperative
-        // auto-trusts both a caller-supplied projectDir and an omitted one (which falls back to
-        // the extension host's working directory), so pass `false` to disable project config
-        // discovery entirely.
-        let projectDir: string | false | undefined = false;
-        if (WorkspaceTrustFlag.isTrusted) {
-            const workspaceDir = ZoweVsCodeExtension.workspaceRoot?.uri;
-            // false, not undefined: with no local workspace there is no project to discover
-            // config for, and undefined makes Imperative search from the host's working dir.
-            projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : false;
-        }
+        // The APPROVED project directory, like every other config reader: the live root while
+        // trusted equals it, and a gated session keeps reading the last trusted root instead
+        // of a pending one. Without an approved root (cold-start restricted, or after a
+        // revocation) pass `false` to disable project config discovery entirely - Imperative
+        // auto-trusts both a caller-supplied projectDir and an omitted one (which falls back
+        // to the extension host's working directory).
+        const approvedDir = getApprovedProjectDir();
+        const projectDir: string | false = approvedDir != null ? FileManagement.getFullPath(approvedDir) : false;
 
         /**
          * This should create initialize the loadedConfig if it is not already

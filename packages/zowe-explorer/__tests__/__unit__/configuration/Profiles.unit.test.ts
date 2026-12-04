@@ -317,7 +317,7 @@ describe("Profiles Unit Test - Function createInstance", () => {
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
-        expect(mockWorkspaceFolders).toHaveBeenCalledTimes(1);
+        // no approved project directory (fresh module): the cache reads user-level config only
         expect(profilesInstance.cwd).toBeUndefined();
     });
 
@@ -328,7 +328,6 @@ describe("Profiles Unit Test - Function createInstance", () => {
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
-        expect(mockWorkspaceFolders).toHaveBeenCalledTimes(1);
         expect(profilesInstance.cwd).toBeUndefined();
     });
 
@@ -342,10 +341,13 @@ describe("Profiles Unit Test - Function createInstance", () => {
         /* eslint-disable-next-line @typescript-eslint/no-var-requires */
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
         const { FileManagement } = await import("@zowe/zowe-explorer-api");
+        const { setApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
         vi.spyOn(FileManagement, "getFullPath").mockImplementation((p) => p);
+        // createInstance reads the APPROVED project directory (pinned at activation/resume),
+        // not the live workspace root
+        setApprovedProjectDir("fakePath");
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
-        expect(mockWorkspaceFolders).toHaveBeenCalledTimes(1);
         expect(profilesInstance.cwd).toBe("fakePath");
     });
 

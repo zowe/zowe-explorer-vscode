@@ -19,6 +19,7 @@ import { ZoweLogger } from "./tools/ZoweLogger";
 import { ZoweSaveQueue } from "./tools/ZoweSaveQueue";
 import { DatasetInit } from "./trees/dataset/DatasetInit";
 import { JobInit } from "./trees/job/JobInit";
+import { SharedActions } from "./trees/shared/SharedActions";
 import { SharedInit } from "./trees/shared/SharedInit";
 import { SharedTreeProviders } from "./trees/shared/SharedTreeProviders";
 import { USSInit } from "./trees/uss/USSInit";
@@ -96,13 +97,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         // The watcher from activation may point at a previous root (or at nothing, if the
         // session started without a local root).
         SharedInit.rebindProjectConfigWatcher(context);
+        // Extender reloadProfiles calls made while the session was gated were queued; replay
+        // them now that the cache is unrestricted and points at the approved root. Replay
+        // failures must not keep the whole session gated.
+        try {
+            await ZoweExplorerExtender.replayPendingReloads();
+        } catch (err) {
+            ZoweLogger.error(`Replaying extender profile reloads after resume failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
     });
-    setTrustResumedNotifier(() => ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE));
+    setTrustResumedNotifier(() => {
+        ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
+        // Reconcile the visible tree sessions with the approved root's profile set (profiles
+        // removed by a root switch disappear, its defaults appear). Detached and after the
+        // gate reopened, so the refresh reads succeed and never inherit the lifecycle lock.
+        runDetached(() => SharedActions.refreshAll());
+    });
     // Revoking trust of the served root downgrades the shared cache to user-level
     // configuration so the revoked folder's profiles (and secure fields already in memory)
     // stop being served; extenders are told profiles changed so they drop stale data.
     setTrustRevokeHandler(async () => {
         await Profiles.getInstance()?.downgradeToRestricted();
+        // The revoked root must not keep a live config watcher: the approved directory is
+        // already cleared, so this disposes the old watcher without creating a new one.
+        SharedInit.rebindProjectConfigWatcher(context);
         ZoweExplorerApiRegister.getInstance().onProfilesUpdateEmitter.fire(Validation.EventType.UPDATE);
     });
     // Used to roll back a partially registered activation attempt before it is retried.
@@ -169,6 +187,12 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
             // but the profiles cache and project watcher still point at the previous root.
             const rootChanged = isSessionActive() && getEffectiveProjectDir() !== getApprovedProjectDir();
             if (getWorkspaceTrustState() !== "trusted" || rootChanged) {
+                if (rootChanged && getWorkspaceTrustState() === "trusted") {
+                    // Close the gate for the duration of the switch: commands and API clients
+                    // must not run against a half-retargeted cache. applyTrustDecision reopens
+                    // it only once the resume transition succeeded on the new root.
+                    await setWorkspaceTrustState("pending");
+                }
                 await applyTrustDecision(true, []);
             }
             return;

@@ -128,9 +128,13 @@ describe("extension workspace folder trust listener", () => {
 
         await onWorkspaceFoldersChanged({ subscriptions: [] } as unknown as vscode.ExtensionContext);
 
+        // the gate closes for the duration of the switch: commands and API clients must not
+        // run against a half-retargeted cache
+        expect(trustMocks.setWorkspaceTrustState).toHaveBeenCalledWith("pending");
         // applyTrustDecision(true, []) re-runs the resume transition, which rebinds the
         // cache, re-reads config and moves the watcher before reopening the gate
         expect(trustMocks.applyTrustDecision).toHaveBeenCalledWith(true, []);
+        expect(trustMocks.setWorkspaceTrustState.mock.invocationCallOrder[0]).toBeLessThan(trustMocks.applyTrustDecision.mock.invocationCallOrder[0]);
         expect(trustMocks.showTrustNotification).not.toHaveBeenCalled();
     });
 });

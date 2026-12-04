@@ -44,6 +44,7 @@ import { SharedTreeProviders } from "../../../../src/trees/shared/SharedTreeProv
 import { ReadOnlyManagement } from "../../../../src/management/ReadOnlyManagement";
 import { TreeViewUtils } from "../../../../src/utils/TreeViewUtils";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
+import { setApprovedProjectDir } from "../../../../src/configuration/WorkspaceTrust";
 import { ZoweExplorerExtender } from "../../../../src/extending/ZoweExplorerExtender";
 import { ZoweExplorerApiRegister } from "../../../../src/extending/ZoweExplorerApiRegister";
 import { AuthUtils } from "../../../../src/utils/AuthUtils";
@@ -813,6 +814,24 @@ describe("Shared Actions Unit Tests - Function refreshAll", () => {
         expect(removeSessionSpy).toHaveBeenCalledTimes(6);
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
     });
+
+    it("skips entirely while the session is gated: destructive reconciliation must not run", async () => {
+        createGlobalMocks();
+        const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+        const refreshProfilesSpy = vi.spyOn(SharedActions, "refreshProfiles").mockResolvedValue(undefined);
+        refreshProfilesSpy.mockClear();
+        WorkspaceTrustFlag.set(false);
+        try {
+            // a vault/config event during a revoked session reaches refreshAll with a
+            // user-level-only cache; reconciling trees against it would delete saved
+            // sessions, favorites and history for project-only profiles
+            await SharedActions.refreshAll();
+            expect(refreshProfilesSpy).not.toHaveBeenCalled();
+        } finally {
+            WorkspaceTrustFlag.set(true);
+            refreshProfilesSpy.mockRestore();
+        }
+    });
 });
 
 describe("Shared Actions Unit Tests - Function refreshProfiles", () => {
@@ -1126,6 +1145,8 @@ describe("Shared Actions Unit Tests - Function updateSchemaCommand", () => {
             value: vi.fn().mockReturnValue(newMocks.mockProjectDir.fsPath),
             configurable: true,
         });
+        // updateSchemaCommand reads the APPROVED project directory, not the live workspace root
+        setApprovedProjectDir(newMocks.mockProjectDir.fsPath);
         Object.defineProperty(Profiles, "getInstance", {
             value: vi.fn(() => {
                 return {
@@ -1147,6 +1168,9 @@ describe("Shared Actions Unit Tests - Function updateSchemaCommand", () => {
     }
     beforeEach(() => {
         vi.restoreAllMocks();
+    });
+    afterAll(() => {
+        setApprovedProjectDir(undefined);
     });
     it("updates only global layer without prompt", async () => {
         const blockMocks = createBlockMocks();
