@@ -872,6 +872,47 @@ describe("Shared Actions Unit Tests - Function refreshProfiles", () => {
 });
 
 describe("Shared Actions Unit Tests - Function refreshProvider", () => {
+    it("hides (without purging) sessions for missing profiles when preservePersisted is set", async () => {
+        const spies = [
+            vi.spyOn(TreeViewUtils, "addDefaultSession").mockClear().mockResolvedValue(undefined),
+            vi
+                .spyOn(ZoweExplorerApiRegister, "getInstance")
+                .mockClear()
+                .mockReturnValue({ registeredApiTypes: vi.fn().mockReturnValue([]) } as any),
+            vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined),
+            vi.spyOn(Profiles, "getInstance").mockReturnValue({ allProfiles: [] } as any),
+        ];
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
+        const hideSessionNodeSpy = vi
+            .spyOn(TreeViewUtils, "hideSessionNode")
+            .mockClear()
+            .mockImplementation(() => {});
+        const staleNode = { label: "oldRootProfile", getProfileName: () => "oldRootProfile" } as unknown as IZoweTreeNode;
+        const treeProvider: IZoweTree<IZoweTreeNode> = {
+            mSessionNodes: [staleNode],
+            mFavorites: [],
+            refresh: vi.fn(),
+        } as any;
+
+        // the profile exists only in the PREVIOUS approved root: hide the node, keep the
+        // saved session, favorites and history so switching back restores them
+        await SharedActions.refreshProvider(treeProvider, false, true);
+        expect(hideSessionNodeSpy).toHaveBeenCalledWith(treeProvider, staleNode);
+        expect(removeSessionSpy).not.toHaveBeenCalled();
+
+        // without the flag (a genuine config deletion), persisted state is removed as before
+        hideSessionNodeSpy.mockClear();
+        treeProvider.mSessionNodes = [staleNode];
+        await SharedActions.refreshProvider(treeProvider, false, false);
+        expect(removeSessionSpy).toHaveBeenCalledWith(treeProvider, "oldRootProfile");
+        expect(hideSessionNodeSpy).not.toHaveBeenCalled();
+
+        // persistent mocks would poison the rest of this describe (no per-test restore here)
+        for (const spy of [...spies, removeSessionSpy, hideSessionNodeSpy]) {
+            spy.mockRestore();
+        }
+    });
+
     it("refreshes the tree provider and adds default sessions for API types", async () => {
         const addDefaultSessionMock = vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValueOnce(undefined);
         const registeredApiTypesMock = vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValueOnce({

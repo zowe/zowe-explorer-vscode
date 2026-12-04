@@ -489,8 +489,13 @@ export class BaseProvider {
             // The session is trust-gated: the gate raises its own once-per-decision
             // notification with a Review Trust action, and a Retry here would fail the same
             // way until trust is granted. A per-operation error toast for every blocked save,
-            // stat or read of an open editor would storm, so show nothing. Callers still see
+            // stat or read of an open editor would storm, so only log. Callers still see
             // the error (it is thrown at the call site), and dirty editors stay dirty.
+            try {
+                imperative.Logger.getAppLogger().debug("Blocked filesystem operation while the trust decision is pending: %s", err.message);
+            } catch (logErr) {
+                // the logger may not be initialized in all hosts; losing the debug line is fine
+            }
             return;
         }
         ErrorCorrelator.getInstance()

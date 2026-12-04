@@ -34,8 +34,31 @@ export class Utilities {
         ];
     }
 
+    /**
+     * These SSH operations connect directly (they do not go through Zowe Explorer's gated
+     * mainframe API clients), so the workspace trust gate must be enforced at the command
+     * entry itself: menu/keybinding `enablement` does not stop programmatic invocations.
+     * Re-checked after user prompts too, since the gate can close while a prompt is open.
+     */
+    private static checkWorkspaceTrusted(zoweExplorerApi: IApiExplorerExtender): boolean {
+        if (zoweExplorerApi.isWorkspaceTrusted?.() === false) {
+            imperative.Logger.getAppLogger().warn("zowex command blocked: the workspace trust decision is pending or declined");
+            void Gui.warningMessage(
+                vscode.l10n.t(
+                    "This command is unavailable until the workspace trust decision allows Zowe Explorer to run. " +
+                        "Run 'Zowe Explorer: Review Folder Trust' to decide."
+                )
+            );
+            return false;
+        }
+        return true;
+    }
+
     private static async connectCallback(zoweExplorerApi: IApiExplorerExtender, profName?: string): Promise<void> {
         imperative.Logger.getAppLogger().trace("Running connect command for profile %s", profName);
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+            return;
+        }
         const profCache = zoweExplorerApi.getProfilesCache();
         const vscePromptApi = new VscePromptApi(await profCache.getProfileInfo());
         const profile = await vscePromptApi.promptForProfile(profName, { prioritizeProjectLevelConfig: false });
@@ -55,6 +78,10 @@ export class Utilities {
             ? configuredServerPath
             : await vscePromptApi.promptForDeployDirectory(profile.profile.host, configuredServerPath);
         if (!deployDirectory) {
+            return;
+        }
+        // The prompts above can sit open while the trust gate closes: re-check before deploying
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }
         let deployStatus = false;
@@ -79,10 +106,17 @@ export class Utilities {
 
     private static async restartCallback(zoweExplorerApi: IApiExplorerExtender, profName?: string): Promise<void> {
         imperative.Logger.getAppLogger().trace("Running restart command for profile %s", profName);
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+            return;
+        }
         const profCache = zoweExplorerApi.getProfilesCache();
         const vscePromptApi = new VscePromptApi(await profCache.getProfileInfo());
         const profile = await vscePromptApi.promptForProfile(profName, { prioritizeProjectLevelConfig: false, disableCreateNewProfile: true });
         if (!profile?.profile) {
+            return;
+        }
+        // The profile prompt can sit open while the trust gate closes: re-check before SSH work
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }
 
@@ -98,10 +132,17 @@ export class Utilities {
 
     private static async uninstallCallback(zoweExplorerApi: IApiExplorerExtender, profName?: string): Promise<void> {
         imperative.Logger.getAppLogger().trace("Running uninstall command for profile %s", profName);
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+            return;
+        }
         const profCache = zoweExplorerApi.getProfilesCache();
         const vscePromptApi = new VscePromptApi(await profCache.getProfileInfo());
         const profile = await vscePromptApi.promptForProfile(profName, { prioritizeProjectLevelConfig: false, disableCreateNewProfile: true });
         if (!profile?.profile) {
+            return;
+        }
+        // The profile prompt can sit open while the trust gate closes: re-check before SSH work
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
             return;
         }
 

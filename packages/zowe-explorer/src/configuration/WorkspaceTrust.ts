@@ -297,11 +297,27 @@ async function notifyZoweNotStarted(): Promise<void> {
     }
 }
 
+// The trust value last PUBLISHED to extenders through onDidChangeWorkspaceTrust. Tracked
+// separately from the flag: on a cold start the flag must flip before the deferred
+// activation runs (activation reads it), but `true` is published only once the activation
+// succeeded, so a listener that reacts to it never finds a restricted cache or missing
+// providers. See publishTrustToExtenders / completeDeferredActivation.
+let lastPublishedTrust = false;
+
+function publishTrustToExtenders(effectiveTrusted: boolean): void {
+    if (effectiveTrusted === lastPublishedTrust) {
+        return;
+    }
+    lastPublishedTrust = effectiveTrusted;
+    // Detached: listeners are third-party code and must not inherit the lifecycle lock's
+    // AsyncLocalStorage context through the synchronous emit.
+    runDetached(() => Promise.resolve(trustChangeEmitter.fire(effectiveTrusted)));
+}
+
 export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
     if (state !== currentTrustState) {
         notifiedBlockedAccess = false;
     }
-    const wasEffectivelyTrusted = currentTrustState === "trusted";
     currentTrustState = state;
     // "pending" counts as untrusted for the boolean flag and context that gate commands, panel views and extender APIs.
     const effectiveTrusted = state === "trusted";
@@ -314,12 +330,20 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     if (sessionActive) {
         treeVisibilityRefresher?.();
     }
-    if (effectiveTrusted !== wasEffectivelyTrusted) {
-        // Fired last, once the flag, contexts and tree state are consistent. On resume this
-        // runs AFTER the resume transition succeeded (the trusted state is only published
-        // then), so extenders reacting to the event never hit a still-closed gate.
-        trustChangeEmitter.fire(effectiveTrusted);
+    // Publish last, once the flag, contexts and tree state are consistent. On resume this
+    // runs AFTER the resume transition succeeded (the trusted state is only published then).
+    // On a COLD-START grant a deferred activation is still queued: hold the `true` event
+    // until completeDeferredActivation succeeds, so a listener that defers its startup to
+    // this event never hits the still-restricted cache or unregistered providers.
+    if (!(effectiveTrusted && pendingActivation != null)) {
+        publishTrustToExtenders(effectiveTrusted);
     }
+}
+
+/** Suppresses the once-per-decision blocked-access notification for the CURRENT state, e.g.
+ * during the brief gate of a trusted root switch, where "no longer trusted" would mislead. */
+export function suppressBlockedAccessNotification(): void {
+    notifiedBlockedAccess = true;
 }
 
 /**
@@ -692,6 +716,11 @@ async function completeDeferredActivation(): Promise<void> {
             pendingActivation = undefined;
             try {
                 await run();
+                // The deferred activation succeeded: the profiles cache is upgraded and the
+                // providers are registered, so the extender trust event can be published now.
+                if (currentTrustState === "trusted") {
+                    publishTrustToExtenders(true);
+                }
             } catch (err) {
                 // Activation failed after trust was granted: return to a recoverable
                 // restricted state instead of a session that is marked active but empty.
@@ -825,6 +854,7 @@ async function reviewTrustedSubjects(): Promise<void> {
         // untrusted state with the old approved root (and an un-downgraded cache) still set.
         await runExclusive(async () => {
             const workspaceFilePath = currentWorkspaceFilePath();
+            const failedRemovals: string[] = [];
             for (const subject of subjects) {
                 if (subject === workspaceFilePath) {
                     const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
@@ -836,9 +866,15 @@ async function reviewTrustedSubjects(): Promise<void> {
                     try {
                         TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
                     } catch (err) {
+                        failedRemovals.push(subject);
                         ZoweLogger.warn(`Unable to remove trusted directory ${subject}: ${err instanceof Error ? err.message : String(err)}`);
                     }
                 }
+            }
+            if (failedRemovals.length > 0) {
+                // The local gate still closes below, but a failed trust-store write means the
+                // location stays trusted for OTHER windows and Zowe clients: say so and retry.
+                notifyFailedRevocations(failedRemovals);
             }
             // No up-front gate announcement: the user just confirmed this in the revoke modal.
             await applyTrustDecision(false, subjects, { announceGate: false });
@@ -860,6 +896,41 @@ async function reviewTrustedSubjects(): Promise<void> {
     } catch (err) {
         ZoweLogger.warn(`Trust review refresh failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+}
+
+/**
+ * Surfaces trust-store write failures from a revocation: the current window gates either
+ * way, but a directory that could not be removed from trustedProjectDirs would silently
+ * re-enable a later window (and other Zowe clients). Offers a retry per failure.
+ */
+function notifyFailedRevocations(failedDirs: string[]): void {
+    runDetached(async () => {
+        const retryButton: vscode.MessageItem = { title: vscode.l10n.t("Retry") };
+        const choice = await Gui.errorMessage(
+            vscode.l10n.t({
+                message:
+                    "Trust could not be revoked for: {0}. Until this succeeds, these locations stay trusted for new windows and other Zowe clients.",
+                args: [failedDirs.join(", ")],
+                comment: ["List of directories"],
+            }),
+            { items: [retryButton] }
+        );
+        if (choice !== retryButton) {
+            return;
+        }
+        const stillFailing: string[] = [];
+        for (const dir of failedDirs) {
+            try {
+                TrustedConfigManager.remove(FileManagement.getZoweDir(), dir);
+            } catch (err) {
+                stillFailing.push(dir);
+                ZoweLogger.warn(`Unable to remove trusted directory ${dir}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        if (stillFailing.length > 0) {
+            notifyFailedRevocations(stillFailing);
+        }
+    });
 }
 
 /** Clears per-session ancestor-config decisions so a trust review can re-prompt them. */

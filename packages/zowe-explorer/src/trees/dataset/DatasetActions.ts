@@ -29,6 +29,7 @@ import {
     MessageSeverity,
     Poller,
     DsType,
+    TrustPendingError,
 } from "@zowe/zowe-explorer-api";
 import { ZoweDatasetNode } from "./ZoweDatasetNode";
 import { DatasetUtils } from "./DatasetUtils";
@@ -3447,6 +3448,12 @@ export class DatasetActions {
                         }
                     });
                 } catch (error) {
+                    if (TrustPendingError.is(error)) {
+                        // Trust-gated, not broken: rethrow so the Poller skips this tick and
+                        // keeps the registration - polling (and the completion notification)
+                        // resumes by itself once trust is granted again.
+                        throw error;
+                    }
                     // If cant get job status, stop polling
                     Poller.pollRequests[pollKey].dispose = true;
                     ZoweLogger.error(

@@ -2453,6 +2453,12 @@
   "Troubleshoot Error": "Troubleshoot Error",
   "Trust": "Trust",
   "Trust and continue": "Trust and continue",
+  "Trust could not be revoked for: {0}. Until this succeeds, these locations stay trusted for new windows and other Zowe clients./List of directories": {
+    "message": "Trust could not be revoked for: {0}. Until this succeeds, these locations stay trusted for new windows and other Zowe clients.",
+    "comment": [
+      "List of directories"
+    ]
+  },
   "Two new settings give you more control over your filter search history:": "Two new settings give you more control over your filter search history:",
   "Type": "Type",
   "Type the new pattern to add to history": "Type the new pattern to add to history",

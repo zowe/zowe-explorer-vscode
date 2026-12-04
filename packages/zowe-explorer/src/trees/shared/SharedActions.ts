@@ -309,7 +309,11 @@ export class SharedActions {
         await Promise.all(updatePromises);
     }
 
-    public static async refreshProvider(treeProvider: IZoweTree<IZoweTreeNode>, refreshProfiles?: boolean): Promise<void> {
+    public static async refreshProvider(
+        treeProvider: IZoweTree<IZoweTreeNode>,
+        refreshProfiles?: boolean,
+        preservePersisted?: boolean
+    ): Promise<void> {
         if (refreshProfiles) {
             await SharedActions.refreshProfiles();
         }
@@ -323,6 +327,11 @@ export class SharedActions {
                     AuthUtils.syncSessionNode((profile) => ZoweExplorerApiRegister.getCommonApi(profile), sessNode);
                 }
                 treeProvider.refreshElement(sessNode);
+            } else if (preservePersisted) {
+                // The profile is only TEMPORARILY unavailable (e.g. the approved project root
+                // changed): hide the node, but keep its saved session, favorites and history
+                // so switching back restores them.
+                TreeViewUtils.hideSessionNode(treeProvider, sessNode);
             } else {
                 await TreeViewUtils.removeSession(treeProvider, sessNode.label.toString().trim());
             }
@@ -341,7 +350,13 @@ export class SharedActions {
     /**
      * Refreshes profiles and tree providers.
      */
-    public static async refreshAll(): Promise<void> {
+    /**
+     * @param preservePersisted when a session node's profile is missing from the cache, hide
+     * the node but KEEP its saved session, favorites and history (used on trust resume: the
+     * previous root's profiles are only temporarily unavailable). Default false: a missing
+     * profile was genuinely deleted and its persisted state is removed.
+     */
+    public static async refreshAll(preservePersisted = false): Promise<void> {
         ZoweLogger.trace("refresh.refreshAll called.");
 
         if (!WorkspaceTrustFlag.isTrusted) {
@@ -363,7 +378,7 @@ export class SharedActions {
         await SharedActions.refreshProfiles();
 
         for (const provider of Object.values(SharedTreeProviders.providers)) {
-            await SharedActions.refreshProvider(provider);
+            await SharedActions.refreshProvider(provider, false, preservePersisted);
         }
 
         SharedActions.refreshInProgress = false;

@@ -52,6 +52,7 @@ import {
     getApprovedProjectDir,
     getEffectiveProjectDir,
     setTreeVisibilityRefresher,
+    suppressBlockedAccessNotification,
 } from "./configuration/WorkspaceTrust";
 
 // Disposables that must stay alive while the session is gated (trust review command,
@@ -111,7 +112,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         // Reconcile the visible tree sessions with the approved root's profile set (profiles
         // removed by a root switch disappear, its defaults appear). Detached and after the
         // gate reopened, so the refresh reads succeed and never inherit the lifecycle lock.
-        runDetached(() => SharedActions.refreshAll());
+        // preservePersisted: profiles of the PREVIOUS root are only temporarily unavailable -
+        // their saved sessions, favorites and history must survive a switch back.
+        runDetached(() => SharedActions.refreshAll(true));
     });
     // Revoking trust of the served root downgrades the shared cache to user-level
     // configuration so the revoked folder's profiles (and secure fields already in memory)
@@ -130,28 +133,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     // single trust prompt can list every location a decision is required for.
     setAncestorConfigDiscovery(() => ProfilesUtils.discoverUntrustedConfigDirs());
 
-    const trustSet = await getTrustDecisionSet();
-    if (trustSet.all.length > 0) {
-        // The early state above only considers workspace subjects; ancestor config
-        // directories discovered via the SDK also require a decision.
-        await setWorkspaceTrustState("pending");
-        // Fail closed while the user decides: instead of a blocking modal, defer activation,
-        // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
-        ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
-        // User-level-only profiles cache so that extenders activating before the trust
-        // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
-        // It is upgraded in place (same object) when trust completes activation.
-        await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
-        enterRestrictedMode(context, () => activateFully(context, true), trustSet);
-        // Still hand extenders the API register: registration methods (registerUssApi, ...)
-        // and the extender API work so extenders can register during their own activation,
-        // while the profile API getters return the disabled proxy until trust is granted.
-        return ZoweExplorerApiRegister.getInstance();
-    }
-    // The early state above is a workspace-subjects approximation; publish the combined
-    // decision explicitly before full activation. Activation runs inside the lifecycle lock
-    // so a folder change arriving mid-activation queues instead of interleaving.
+    // The whole startup decision runs inside the lifecycle lock: evaluating the decision
+    // set, standing up restricted mode (which records the deferred activation), or running
+    // full activation. A folder change arriving in between queues behind the lock instead of
+    // publishing trust before the deferred activation exists (which would leave empty trees
+    // with neither a session nor the welcome banner).
     return runExclusive(async () => {
+        const trustSet = await getTrustDecisionSet();
+        if (trustSet.all.length > 0) {
+            // The early state above only considers workspace subjects; ancestor config
+            // directories discovered via the SDK also require a decision.
+            await setWorkspaceTrustState("pending");
+            // Fail closed while the user decides: instead of a blocking modal, defer activation,
+            // show a non-modal notification, and leave a persistent banner in the Zowe tree views.
+            ZoweLocalStorage.initializeZoweLocalStorage(context.globalState, context.workspaceState);
+            // User-level-only profiles cache so that extenders activating before the trust
+            // decision (getProfilesCache/initForZowe/reloadProfiles consumers) keep working.
+            // It is upgraded in place (same object) when trust completes activation.
+            await Profiles.createRestrictedInstance(ZoweLogger.imperativeLogger);
+            enterRestrictedMode(context, () => activateFully(context, true), trustSet);
+            // Still hand extenders the API register: registration methods (registerUssApi, ...)
+            // and the extender API work so extenders can register during their own activation,
+            // while the profile API getters return the disabled proxy until trust is granted.
+            return ZoweExplorerApiRegister.getInstance();
+        }
+        // The early state above is a workspace-subjects approximation; publish the combined
+        // decision explicitly before full activation.
         await setWorkspaceTrustState("trusted");
         return activateFully(context, false);
     });
@@ -192,6 +199,9 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
                     // must not run against a half-retargeted cache. applyTrustDecision reopens
                     // it only once the resume transition succeeded on the new root.
                     await setWorkspaceTrustState("pending");
+                    // An extender call racing this brief window must not raise the "no longer
+                    // trusted" notification: nothing was declined, the root is being switched.
+                    suppressBlockedAccessNotification();
                 }
                 await applyTrustDecision(true, []);
             }

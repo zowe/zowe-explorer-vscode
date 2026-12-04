@@ -839,6 +839,34 @@ describe("reviewWorkspaceTrust full re-review", () => {
         }
     });
 
+    it("surfaces a failed trust-store write on revocation and retries it", async () => {
+        const globalMocks = createGlobalMocks();
+        const removeSpy = vi
+            .spyOn(TrustedConfigManager, "remove")
+            .mockImplementationOnce(() => {
+                throw new Error("EACCES: imperative.json is read-only");
+            })
+            .mockImplementation(() => {});
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
+        await setWorkspaceTrustState("trusted");
+        globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
+            Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
+        );
+        const errorMessage = vi
+            .spyOn(Gui, "errorMessage")
+            .mockImplementation((_msg: string, opts?: any) => Promise.resolve(opts?.items?.find((item: any) => item?.title === "Retry")));
+
+        await reviewWorkspaceTrust();
+
+        // the failure is surfaced (the location stays trusted for other windows/clients
+        // until the write succeeds), and Retry re-attempts the removal
+        await vi.waitFor(() => expect(errorMessage).toHaveBeenCalledWith(expect.stringContaining("/trusted/project"), expect.anything()));
+        await vi.waitFor(() => expect(removeSpy).toHaveBeenCalledTimes(2));
+        // the local window still gated regardless
+        expect(getWorkspaceTrustState()).toBe("untrusted");
+    });
+
     it("revoking runs the revoke handler and stops serving the revoked root", async () => {
         const globalMocks = createGlobalMocks();
         const { setTrustRevokeHandler, setApprovedProjectDir, getApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
@@ -866,8 +894,13 @@ describe("reviewWorkspaceTrust full re-review", () => {
 
 describe("onDidChangeWorkspaceTrust (extender event)", () => {
     it("fires only when the EFFECTIVE trust flips; pending and untrusted are equivalent", async () => {
-        createGlobalMocks();
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([]);
         const { onDidChangeWorkspaceTrust } = await import("../../../src/configuration/WorkspaceTrust");
+        // Drain any deferred activation left by earlier tests: a pending cold-start
+        // activation deliberately holds back the `true` publication (see the cold-start
+        // ordering test), which would otherwise suppress this test's events.
+        await applyTrustDecision(true, []);
         await setWorkspaceTrustState("pending");
         const events: boolean[] = [];
         const subscription = onDidChangeWorkspaceTrust((trusted) => events.push(trusted));
@@ -883,6 +916,30 @@ describe("onDidChangeWorkspaceTrust (extender event)", () => {
             await setWorkspaceTrustState("trusted");
             expect(lateEvents).toEqual([true]);
             late.dispose();
+        } finally {
+            subscription.dispose();
+        }
+    });
+
+    it("holds the `true` event until a deferred cold-start activation succeeds", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([folder("/some/other/project")]);
+        const { onDidChangeWorkspaceTrust } = await import("../../../src/configuration/WorkspaceTrust");
+        const order: string[] = [];
+        const deferredActivation = vi.fn().mockImplementation(() => {
+            order.push("activation");
+            return Promise.resolve();
+        });
+        await setWorkspaceTrustState("pending");
+        enterRestrictedMode({ subscriptions: [] } as unknown as vscode.ExtensionContext, deferredActivation, decisionSet(["/some/other/project"]));
+        const subscription = onDidChangeWorkspaceTrust((trusted) => order.push(`event:${String(trusted)}`));
+        try {
+            await applyTrustDecision(true, ["/some/other/project"]);
+            // An extender deferring its startup to the event must find the cache upgraded and
+            // the providers registered: the event fires only AFTER the activation succeeded.
+            await vi.waitFor(() => expect(order).toContain("event:true"));
+            expect(order).toEqual(["activation", "event:true"]);
+            expect(getWorkspaceTrustState()).toBe("trusted");
         } finally {
             subscription.dispose();
         }
@@ -911,6 +968,27 @@ describe("trust gate errors", () => {
         } finally {
             setSessionActive(false);
         }
+    });
+
+    it("suppressBlockedAccessNotification silences the notification for the current state only", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.warningMessage.mockResolvedValue(undefined);
+        const { blockedFeatureError, suppressBlockedAccessNotification } = await import("../../../src/configuration/WorkspaceTrust");
+        await setWorkspaceTrustState("trusted");
+        await setWorkspaceTrustState("pending");
+        globalMocks.warningMessage.mockClear();
+
+        // e.g. the brief gate of a trusted root switch: nothing was declined, so an extender
+        // call racing the window must not raise "no longer trusted"
+        suppressBlockedAccessNotification();
+        blockedFeatureError("getProfiles");
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(globalMocks.warningMessage).not.toHaveBeenCalled();
+
+        // a real decision change re-arms it
+        await setWorkspaceTrustState("untrusted");
+        blockedFeatureError("getProfiles");
+        await vi.waitFor(() => expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1));
     });
 
     it("the blocked-access notification offers Review Trust", async () => {
