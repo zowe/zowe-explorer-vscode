@@ -201,16 +201,21 @@ export function setApprovedProjectDir(dir: string | undefined): void {
 export function getApprovedProjectDir(): string | undefined {
     return approvedProjectDir;
 }
-// True while a fully activated session (commands, tree and FS providers) is registered.
-// Tracked here instead of Constants.ACTIVATED, which only flips once a Zowe tree is shown.
-let sessionActive = false;
 
+type SessionState = "inactive" | "activating" | "active";
+let sessionState: SessionState = "inactive";
+
+// A session owns registrations from the start of activation so a failed attempt can roll them back.
 export function isSessionActive(): boolean {
-    return sessionActive;
+    return sessionState !== "inactive";
 }
 
-export function setSessionActive(active: boolean): void {
-    sessionActive = active;
+export function isSessionReady(): boolean {
+    return sessionState === "active" && WorkspaceTrustFlag.isTrusted;
+}
+
+export function setSessionState(state: SessionState): void {
+    sessionState = state;
 }
 
 let restrictedViews: vscode.Disposable[] = [];
@@ -243,7 +248,7 @@ export function blockedFeatureError(member: string): Error {
  * internal callers that handle the restricted state themselves. */
 export function createBlockedFeatureError(member: string): Error {
     // A gated session HAS started; "has not started" is only accurate before first activation.
-    const message = sessionActive
+    const message = isSessionActive()
         ? vscode.l10n.t({
               message:
                   "{0} is unavailable: Zowe Explorer is disabled because its folders or configuration sources are no longer trusted. " +
@@ -264,7 +269,7 @@ export function createBlockedFeatureError(member: string): Error {
 /** Blocked-access error for extender API members (single localized sentence), with notification. */
 export function blockedApiMemberError(memberName: string): Error {
     runDetached(() => notifyZoweNotStarted());
-    const message = sessionActive
+    const message = isSessionActive()
         ? vscode.l10n.t({
               message:
                   "Zowe Explorer API member '{0}' is unavailable: Zowe Explorer is disabled because its folders or configuration " +
@@ -287,7 +292,7 @@ async function notifyZoweNotStarted(): Promise<void> {
         return;
     }
     notifiedBlockedAccess = true;
-    const message = sessionActive
+    const message = isSessionActive()
         ? vscode.l10n.t("Zowe Explorer is disabled because its folders or configuration sources are no longer trusted.")
         : vscode.l10n.t(
               "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted."
@@ -328,7 +333,7 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     }
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, effectiveTrusted);
-    if (sessionActive) {
+    if (isSessionActive()) {
         treeVisibilityRefresher?.();
     }
     // Publish last, once the flag, contexts and tree state are consistent. On resume this
@@ -492,7 +497,7 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], 
             runDetached(() => showTrustNotification(remaining));
             return;
         }
-        if (sessionActive) {
+        if (isSessionActive()) {
             // A gated (but still registered) session resumes in place: the handler points the
             // profiles cache and watchers at the now-trusted project directory and re-reads
             // configuration. It runs BEFORE the trusted state is published so commands and
@@ -548,7 +553,7 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], 
         // providers keep their session nodes but serve no root children), and profile reads
         // keep using the last trusted project directory (the profiles cache cwd never
         // retargets while untrusted). Granting trust again resumes in place with no reload.
-        if (sessionActive && options?.announceGate !== false) {
+        if (isSessionActive() && options?.announceGate !== false) {
             // Announce the gate once, up front, instead of waiting for the first blocked
             // operation to raise it (notifyZoweNotStarted stays once-per-decision either way).
             // Suppressed for revocation: the user just confirmed it in the revoke modal, and
@@ -733,7 +738,7 @@ async function completeDeferredActivation(): Promise<void> {
                 } catch (teardownErr) {
                     ZoweLogger.warn(`Rollback after failed activation: ${teardownErr instanceof Error ? teardownErr.message : String(teardownErr)}`);
                 }
-                setSessionActive(false);
+                setSessionState("inactive");
                 pendingActivation = run;
                 await setWorkspaceTrustState("pending");
                 if (trustContext != null) {
@@ -812,7 +817,7 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                 return true;
             }
             ZoweLogger.warn(`Declined team configuration from untrusted directory: ${dir}`);
-            if (sessionActive) {
+            if (isSessionActive()) {
                 // Zowe Explorer requires complete trust for every configuration source; a
                 // declined source that appears mid-session disables the extension. Detached:
                 // this runs inside a config read that may hold the lifecycle lock, and the

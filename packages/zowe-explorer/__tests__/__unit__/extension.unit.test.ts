@@ -537,8 +537,14 @@ describe("Extension Unit Tests", () => {
         expect(allCommands.map((c) => c.cmd)).toEqual(globalMocks.expectedCommands);
     });
 
-    it("Tests that TableViewUtils.initialize is called during activation", async () => {
-        const initializeSpy = vi.spyOn(TableViewUtils, "initialize");
+    it("reports readiness through the extender API only after full activation completes", async () => {
+        const extender = ZoweExplorerApiRegister.getExplorerExtenderApi();
+        const initialize = TableViewUtils.initialize.bind(TableViewUtils);
+        const initializeSpy = vi.spyOn(TableViewUtils, "initialize").mockImplementationOnce((context) => {
+            expect(extender.isWorkspaceTrusted()).toBe(true);
+            expect(extender.isReady()).toBe(false);
+            return initialize(context);
+        });
 
         globalMocks.mockReadFileSync.mockReturnValueOnce('{ "overrides": { "CredentialManager": "Managed by ANO" }}');
         globalMocks.mockExistsSync.mockReturnValueOnce(false);
@@ -557,6 +563,7 @@ describe("Extension Unit Tests", () => {
         await extension.activate(globalMocks.mockExtension);
 
         expect(initializeSpy).toHaveBeenCalledWith(globalMocks.mockExtension);
+        expect(extender.isReady()).toBe(true);
         initializeSpy.mockRestore();
     });
 
@@ -588,6 +595,7 @@ describe("Extension Unit Tests", () => {
         const spyAwaitAllSaves = vi.spyOn(ZoweSaveQueue, "all");
         await extension.deactivate();
         expect(spyAwaitAllSaves).toHaveBeenCalled();
+        expect(ZoweExplorerApiRegister.getExplorerExtenderApi().isReady()).toBe(false);
         // Test that upload operations complete before cleaning temp dir
         expect(Constants.ACTIVATED).toBe(false);
     });

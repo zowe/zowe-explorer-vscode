@@ -29,7 +29,8 @@ import {
     raiseTrustPrompt,
     reviewWorkspaceTrust,
     enterRestrictedMode,
-    setSessionActive,
+    isSessionReady,
+    setSessionState,
     getUntrustedTrustSubjects,
     applyTrustDecision,
     initializeWorkspaceTrust,
@@ -398,27 +399,28 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
 
     it("declining leaves the session registered but gated: state untrusted, flag off", async () => {
         const globalMocks = createGlobalMocks();
-        const { setSessionActive, isSessionActive } = await import("../../../src/configuration/WorkspaceTrust");
-        setSessionActive(true);
+        const { isSessionActive } = await import("../../../src/configuration/WorkspaceTrust");
+        setSessionState("active");
         try {
             await applyTrustDecision(false, ["/some/other/project"]);
             expect(getWorkspaceTrustState()).toBe("untrusted");
             expect(WorkspaceTrustFlag.isTrusted).toBe(false);
             // the session is NOT torn down: it stays active and resumes in place on trust
             expect(isSessionActive()).toBe(true);
+            expect(isSessionReady()).toBe(false);
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
         }
     });
 
     it("declining mid-session announces the gate immediately and re-queries the trees", async () => {
         const globalMocks = createGlobalMocks();
-        const { setSessionActive, setTreeVisibilityRefresher } = await import("../../../src/configuration/WorkspaceTrust");
+        const { setTreeVisibilityRefresher } = await import("../../../src/configuration/WorkspaceTrust");
         const treeRefresh = vi.fn();
         setTreeVisibilityRefresher(treeRefresh);
         globalMocks.warningMessage.mockResolvedValue(undefined);
         await setWorkspaceTrustState("trusted");
-        setSessionActive(true);
+        setSessionState("active");
         try {
             await applyTrustDecision(false, ["/some/other/project"]);
             // trees are re-queried so they fall back to the untrusted welcome content
@@ -430,7 +432,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
                 })
             );
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
             setTreeVisibilityRefresher(undefined);
         }
     });
@@ -438,16 +440,16 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
     it("granting trust to a gated session resumes it in place via the resume handler", async () => {
         const globalMocks = createGlobalMocks();
         globalMocks.workspaceFolders.mockReturnValue([]);
-        const { setSessionActive, setTrustResumeHandler } = await import("../../../src/configuration/WorkspaceTrust");
+        const { setTrustResumeHandler } = await import("../../../src/configuration/WorkspaceTrust");
         const resume = vi.fn().mockResolvedValue(undefined);
         setTrustResumeHandler(resume);
-        setSessionActive(true);
+        setSessionState("active");
         try {
             await applyTrustDecision(true, []);
             expect(getWorkspaceTrustState()).toBe("trusted");
             expect(resume).toHaveBeenCalledTimes(1);
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
             setTrustResumeHandler(undefined);
         }
     });
@@ -458,6 +460,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         const { setTrustResumeHandler, setTrustResumedNotifier } = await import("../../../src/configuration/WorkspaceTrust");
         const order: string[] = [];
         const resume = vi.fn().mockImplementation(() => {
+            expect(isSessionReady()).toBe(false);
             // commands and API clients must still be gated while the transition runs
             order.push(`resume:${getWorkspaceTrustState()}:${String(WorkspaceTrustFlag.isTrusted)}`);
             return Promise.resolve();
@@ -467,13 +470,14 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         });
         setTrustResumeHandler(resume);
         setTrustResumedNotifier(notify);
-        setSessionActive(true);
+        setSessionState("active");
         await setWorkspaceTrustState("pending");
         try {
             await applyTrustDecision(true, []);
             expect(order).toEqual(["resume:pending:false", "notify:trusted"]);
+            expect(isSessionReady()).toBe(true);
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
             setTrustResumeHandler(undefined);
             setTrustResumedNotifier(undefined);
         }
@@ -498,8 +502,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         const globalMocks = createGlobalMocks();
         globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
         globalMocks.trustedList.mockReturnValue(["/trusted/project", "/other/root"]);
-        const { setSessionActive, setTrustResumeHandler, setTrustResumedNotifier, setApprovedProjectDir } =
-            await import("../../../src/configuration/WorkspaceTrust");
+        const { setTrustResumeHandler, setTrustResumedNotifier, setApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
         const notify = vi.fn();
         const resume = vi.fn().mockImplementation(() => {
             // the real handler pins the root it resumed on; the folder set changes while
@@ -510,7 +513,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
         });
         setTrustResumeHandler(resume);
         setTrustResumedNotifier(notify);
-        setSessionActive(true);
+        setSessionState("active");
         await setWorkspaceTrustState("pending");
         try {
             await applyTrustDecision(true, []);
@@ -518,7 +521,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
             expect(getWorkspaceTrustState()).toBe("pending");
             expect(notify).not.toHaveBeenCalled();
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
             setTrustResumeHandler(undefined);
             setTrustResumedNotifier(undefined);
             setApprovedProjectDir(undefined);
@@ -536,7 +539,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
             .mockImplementation((_msg: string, opts?: any) => Promise.resolve(opts?.items?.find((item: any) => item?.title === "Retry")));
         setTrustResumeHandler(resume);
         setTrustResumedNotifier(notify);
-        setSessionActive(true);
+        setSessionState("active");
         try {
             await applyTrustDecision(true, []);
             // the first attempt failed: still gated, extenders not notified
@@ -548,7 +551,7 @@ describe("trust decline while a session is running (gated, no teardown)", () => 
             expect(resume).toHaveBeenCalledTimes(2);
             expect(notify).toHaveBeenCalledTimes(1);
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
             setTrustResumeHandler(undefined);
             setTrustResumedNotifier(undefined);
         }
@@ -836,7 +839,7 @@ describe("reviewWorkspaceTrust full re-review", () => {
         globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
         globalMocks.trustedList.mockReturnValue(["/trusted/project"]);
         await setWorkspaceTrustState("trusted");
-        setSessionActive(true);
+        setSessionState("active");
         globalMocks.warningMessage.mockImplementation((_msg: string, opts: any) =>
             Promise.resolve(opts?.items?.find((item: any) => item?.title === "Revoke Trust"))
         );
@@ -851,7 +854,7 @@ describe("reviewWorkspaceTrust full re-review", () => {
             );
             expect(announceCalls).toEqual([]);
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
         }
     });
 
@@ -972,7 +975,7 @@ describe("trust gate errors", () => {
         expect(cold.name).toBe("TrustPendingError");
         expect(cold.message).toContain("has not started");
         // mid-session gate: the extension HAS started, the wording must say disabled
-        setSessionActive(true);
+        setSessionState("active");
         try {
             const gated = createBlockedFeatureError("getProfiles");
             expect(gated.name).toBe("TrustPendingError");
@@ -982,7 +985,7 @@ describe("trust gate errors", () => {
             expect(gatedApi.name).toBe("TrustPendingError");
             expect(gatedApi.message).toContain("disabled");
         } finally {
-            setSessionActive(false);
+            setSessionState("inactive");
         }
     });
 

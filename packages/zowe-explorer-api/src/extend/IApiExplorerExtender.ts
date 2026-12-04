@@ -90,6 +90,14 @@ export interface IApiExplorerExtender {
     ssoLogout?(profile: string | imperative.IProfileLoaded): Promise<boolean>;
 
     /**
+     * Whether Zowe Explorer has completed full activation and workspace trust allows its
+     * commands and providers to run. Returns false during deferred startup and while a
+     * running session is gated. Use onDidChangeWorkspaceTrust to react to a grant or revocation.
+     * @version 3.7.0 or newer of Zowe Explorer
+     */
+    isReady?(): boolean;
+
+    /**
      * Whether Zowe Explorer's workspace trust decision currently allows it to operate.
      * This is Zowe Explorer's own trust gate (scoped to its configuration sources), not
      * VS Code's `workspace.isTrusted`. A pending (unanswered) decision counts as untrusted,

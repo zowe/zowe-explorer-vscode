@@ -25,8 +25,8 @@ const trustMocks = vi.hoisted(() => {
         hasNewUntrustedSubjects: vi.fn().mockReturnValue(true),
         getWorkspaceTrustState: vi.fn().mockReturnValue("trusted"),
         isSessionActive: vi.fn(() => active),
-        setSessionActive: vi.fn((value: boolean) => {
-            active = value;
+        setSessionState: vi.fn((state: string) => {
+            active = state !== "inactive";
         }),
         setWorkspaceTrustState: vi.fn().mockResolvedValue(undefined),
         showTrustNotification: vi.fn().mockResolvedValue(undefined),
@@ -63,7 +63,7 @@ describe("extension workspace folder trust listener", () => {
     afterEach(async () => {
         // Let any not-awaited listener continuations settle before mocks are restored
         await new Promise((resolve) => setImmediate(resolve));
-        trustMocks.setSessionActive(false);
+        trustMocks.setSessionState("inactive");
         vi.clearAllMocks();
         vi.restoreAllMocks();
     });
@@ -76,7 +76,7 @@ describe("extension workspace folder trust listener", () => {
         vi.spyOn(Profiles, "getInstance").mockReturnValue({ downgradeToRestricted: downgrade } as any);
         trustMocks.getUntrustedTrustSubjects.mockReturnValue(["/untrusted"]);
         trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: ["/untrusted"], ancestors: [], all: ["/untrusted"] });
-        trustMocks.setSessionActive(true);
+        trustMocks.setSessionState("active");
 
         await onWorkspaceFoldersChanged(context);
 
@@ -106,7 +106,7 @@ describe("extension workspace folder trust listener", () => {
         trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
         trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
-        trustMocks.setSessionActive(true);
+        trustMocks.setSessionState("active");
         trustMocks.getEffectiveProjectDir.mockReturnValue("/same/root");
         trustMocks.getApprovedProjectDir.mockReturnValue("/same/root");
 
@@ -120,7 +120,7 @@ describe("extension workspace folder trust listener", () => {
         trustMocks.getUntrustedTrustSubjects.mockReturnValue([]);
         trustMocks.getTrustDecisionSet.mockResolvedValue({ workspace: [], ancestors: [], all: [] });
         trustMocks.getWorkspaceTrustState.mockReturnValue("trusted");
-        trustMocks.setSessionActive(true);
+        trustMocks.setSessionState("active");
         // the new effective root already has directory trust, but the profiles cache and
         // project watcher still point at the previously approved root
         trustMocks.getEffectiveProjectDir.mockReturnValue("/new/root");

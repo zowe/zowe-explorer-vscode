@@ -31,7 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
-import { getApprovedProjectDir, onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { getApprovedProjectDir, isSessionReady, onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -177,6 +177,10 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      */
     public getErrorCorrelator(): ErrorCorrelator {
         return ErrorCorrelator.getInstance();
+    }
+
+    public isReady(): boolean {
+        return isSessionReady();
     }
 
     /**

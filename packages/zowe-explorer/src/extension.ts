@@ -36,7 +36,7 @@ import {
     getWorkspaceTrustState,
     isSessionActive,
     reviewWorkspaceTrust,
-    setSessionActive,
+    setSessionState,
     setTrustResumeHandler,
     setTrustResumedNotifier,
     setTrustRevokeHandler,
@@ -233,7 +233,7 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
  * trust notification / tree banner when the user grants trust.
  */
 async function activateFully(context: vscode.ExtensionContext, startedRestricted: boolean): Promise<ZoweExplorerApiRegister> {
-    setSessionActive(true);
+    setSessionState("activating");
     // Pin the directory configuration is served from: every config reader (profiles cache,
     // ProfilesUtils, config watcher) uses this instead of the live workspace root, so a root
     // that changes while a later decision is pending cannot supply configuration early.
@@ -280,6 +280,7 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
     SharedInit.watchConfigProfile(context);
     await SharedInit.watchForZoweButtonClick();
 
+    setSessionState("active");
     SharedInit.onDidActivateExtensionEmitter.fire();
     // Notify extenders that subscribed while the workspace trust decision was pending
     // (e.g. onProfilesUpdate listeners) that profiles are now fully loaded. Harmless at
@@ -300,7 +301,7 @@ async function teardownSession(context: vscode.ExtensionContext): Promise<void> 
     if (!isSessionActive()) {
         return;
     }
-    setSessionActive(false);
+    setSessionState("inactive");
     Constants.ACTIVATED = false;
     // Flush pending saves while the filesystem providers are still registered.
     await ZoweSaveQueue.all();
@@ -325,7 +326,7 @@ async function teardownSession(context: vscode.ExtensionContext): Promise<void> 
 export async function deactivate(): Promise<void> {
     await ZoweSaveQueue.all();
     disposeTrustDisposables();
-    setSessionActive(false);
+    setSessionState("inactive");
     Constants.ACTIVATED = false;
     ZoweLogger.disposeZoweLogger();
 }
