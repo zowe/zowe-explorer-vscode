@@ -2111,21 +2111,18 @@ describe("discoverUntrustedConfigDirs", () => {
             configurable: true,
         });
         vi.spyOn(FileManagement, "getFullPath").mockImplementation((p: string) => p);
-        const readProfilesFromDisk = vi.fn().mockResolvedValue(undefined);
-        vi.spyOn(ProfilesUtils, "setupProfileInfo").mockResolvedValue({
-            readProfilesFromDisk,
-            getTeamConfig: () => ({
-                untrustedConfigFiles: {
-                    "/ws/zowe.config.json": "skipped: /ws is not trusted",
-                    "/ws/zowe.config.user.json": "skipped: /ws is not trusted",
-                },
-                untrustedConfigFilesMessage: "skipped: /ws is not trusted",
-            }),
+        const configLoad = vi.spyOn(imperative.Config, "load").mockResolvedValue({
+            untrustedConfigFiles: {
+                "/ws/zowe.config.json": "skipped: /ws is not trusted",
+                "/ws/zowe.config.user.json": "skipped: /ws is not trusted",
+            },
+            untrustedConfigFilesMessage: "skipped: /ws is not trusted",
         } as any);
 
         await expect(ProfilesUtils.discoverUntrustedConfigDirs()).resolves.toEqual(["/ws"]);
-        // discovery passes no trust callback, so nothing is prompted or persisted
-        expect(readProfilesFromDisk.mock.calls[0][0].trustPromptFn).toBeUndefined();
+        // noLoad and no trust callback: nothing is read, prompted, or persisted during discovery
+        expect(configLoad.mock.calls[0][1]).toEqual(expect.objectContaining({ noLoad: true }));
+        expect((configLoad.mock.calls[0][1] as any).trustPromptFn).toBeUndefined();
     });
 
     it("returns an empty list when no workspace is open or discovery fails", async () => {
@@ -2136,7 +2133,7 @@ describe("discoverUntrustedConfigDirs", () => {
             get: () => ({ uri: { fsPath: "/ws/project" } }),
             configurable: true,
         });
-        vi.spyOn(ProfilesUtils, "setupProfileInfo").mockRejectedValue(new Error("no config"));
+        vi.spyOn(imperative.Config, "load").mockRejectedValue(new Error("no config"));
         await expect(ProfilesUtils.discoverUntrustedConfigDirs()).resolves.toEqual([]);
     });
 });

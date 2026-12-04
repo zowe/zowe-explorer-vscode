@@ -198,7 +198,9 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         let projectDir: string | false | undefined = false;
         if (WorkspaceTrustFlag.isTrusted) {
             const workspaceDir = ZoweVsCodeExtension.workspaceRoot?.uri;
-            projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : undefined;
+            // false, not undefined: with no local workspace there is no project to discover
+            // config for, and undefined makes Imperative search from the host's working dir.
+            projectDir = workspaceDir ? FileManagement.getFullPath(workspaceDir.fsPath) : false;
         }
 
         /**

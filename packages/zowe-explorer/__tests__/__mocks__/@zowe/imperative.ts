@@ -368,6 +368,10 @@ export class ConfigBuilder {
 
 export class CredentialManagerFactory {}
 
+export class Config {
+    public static load = vi.fn().mockResolvedValue({ untrustedConfigFiles: {}, untrustedConfigFilesMessage: "" });
+}
+
 export class DefaultCredentialManager {
     public test: "test";
 }

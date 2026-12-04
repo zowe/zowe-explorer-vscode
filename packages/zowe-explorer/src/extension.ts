@@ -44,6 +44,8 @@ import {
     REVIEW_TRUST_COMMAND,
     getTrustDecisionSet,
     setAncestorConfigDiscovery,
+    setSessionTeardownHandler,
+    invalidateTrustDecisionCache,
 } from "./configuration/WorkspaceTrust";
 
 // Disposables that must outlive a torn-down session (trust review command, workspace folder
@@ -58,13 +60,15 @@ let trustDisposables: vscode.Disposable[] = [];
  * @returns {Promise<ZoweExplorerApiRegister>}
  */
 export async function activate(context: vscode.ExtensionContext): Promise<ZoweExplorerApiRegister> {
+    // Attach trust storage BEFORE the first check: a previously trusted .code-workspace is
+    // recorded in globalState, and checking without it mis-reports the file as untrusted.
+    initializeWorkspaceTrust(context);
     // Decide trust before initializing the logger, so that a workspace-scoped log folder
     // setting is only honored once the workspace is trusted (see ZoweLogger).
     const untrustedDirs = getUntrustedTrustSubjects();
     await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
 
-    initializeWorkspaceTrust(context);
     disposeTrustDisposables();
     trustDisposables.push(
         // Must keep working after a trusted session is torn down (tree banner link).
@@ -76,6 +80,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     // return the tree views to the restricted state (Trust Workspace button) instead of
     // leaving half-dead trees on screen. Re-enabling afterwards requires a window reload.
     setTrustRevokedHandler(() => revokeSession(context));
+    // Used to roll back a partially registered activation attempt before it is retried.
+    setSessionTeardownHandler(() => teardownSession(context));
 
     // SDK-backed discovery of ancestor directories containing team configuration, so the
     // single trust prompt can list every location a decision is required for.
@@ -99,6 +105,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
         // while the profile API getters return the disabled proxy until trust is granted.
         return ZoweExplorerApiRegister.getInstance();
     }
+    // The early state above is a workspace-subjects approximation; publish the combined
+    // decision explicitly before full activation.
+    await setWorkspaceTrustState("trusted");
     return activateFully(context, false);
 }
 
@@ -119,6 +128,8 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
     // Serialized with activation/teardown: a folder change during a deferred activation or a
     // teardown must not interleave with it; the folder set is re-read once the lock is held.
     await runExclusive(async () => {
+        // The folder set changed: any cached trust decision set is stale.
+        invalidateTrustDecisionCache();
         const newUntrustedDirs = getUntrustedTrustSubjects();
         if (newUntrustedDirs.length === 0) {
             if (getWorkspaceTrustState() !== "trusted") {

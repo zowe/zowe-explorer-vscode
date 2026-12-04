@@ -32,6 +32,7 @@ import {
     getUntrustedTrustSubjects,
     applyTrustDecision,
     initializeWorkspaceTrust,
+    invalidateTrustDecisionCache,
 } from "../../../src/configuration/WorkspaceTrust";
 import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
@@ -49,7 +50,9 @@ function createGlobalMocks(): { [key: string]: Mock } {
 
     // Simulates the persisted trustedProjectDirs list: add() makes a directory trusted for later list() calls.
     const persistedTrustedDirs = ["/trusted/project"];
+    invalidateTrustDecisionCache();
     const trustedList = vi.spyOn(TrustedConfigManager, "list").mockImplementation(() => [...persistedTrustedDirs]);
+    vi.spyOn(TrustedConfigManager, "isDirTrustedWithoutPrompt").mockImplementation((dir: string) => (trustedList() as string[]).includes(dir));
 
     const trustStorageData: Record<string, unknown> = {};
     initializeWorkspaceTrust({
@@ -595,5 +598,29 @@ describe("reviewWorkspaceTrust full re-review", () => {
         expect(removeSpy).toHaveBeenCalledWith("/home/user/.zowe", "/trusted/project");
         expect(globalMocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([]);
         expect(getWorkspaceTrustState()).toBe("untrusted");
+    });
+});
+
+describe("lifecycle lock re-entrancy", () => {
+    it("does not deadlock when a locked transition applies trust and completes activation", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.workspaceFolders.mockReturnValue([]);
+        const deferredActivation = vi.fn().mockResolvedValue(undefined);
+        await setWorkspaceTrustState("pending");
+        enterRestrictedMode({ subscriptions: [] } as unknown as vscode.ExtensionContext, deferredActivation, decisionSet([]));
+
+        // Mirrors onWorkspaceFoldersChanged: applyTrustDecision runs INSIDE the lock.
+        const { runExclusive, applyTrustDecision } = await import("../../../src/configuration/WorkspaceTrust");
+        const transition = runExclusive(async () => {
+            await applyTrustDecision(true, []);
+        });
+        const result = await Promise.race([
+            transition.then(() => "completed"),
+            new Promise((resolve) => setTimeout(() => resolve("deadlocked"), 1500)),
+        ]);
+
+        expect(result).toBe("completed");
+        expect(deferredActivation).toHaveBeenCalledTimes(1);
+        expect(getWorkspaceTrustState()).toBe("trusted");
     });
 });

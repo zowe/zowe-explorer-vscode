@@ -261,7 +261,7 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
         // The SDK no longer auto-trusts the home directory; this fixture resolves project
         // config from above the Zowe home, so trust both locations explicitly
-        vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([zoweDir, (require("os") as typeof import("os")).homedir()]);
+        vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([zoweDir, (require("path") as typeof import("path")).dirname(zoweDir)]);
         const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).not.toContain(zoweDir);

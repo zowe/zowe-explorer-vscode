@@ -990,19 +990,23 @@ export class ProfilesUtils {
             return [];
         }
         try {
-            const profInfo = await ProfilesUtils.setupProfileInfo();
-            await profInfo.readProfilesFromDisk({
+            // noLoad resolves the layer paths (recording skipped untrusted candidates) without
+            // reading file contents or touching the credential manager - nothing is loaded or
+            // prompted before the user's combined trust decision.
+            const config = await imperative.Config.load("zowe", {
                 homeDir: FileManagement.getZoweDir(),
                 projectDir: FileManagement.getFullPath(workspacePath),
+                noLoad: true,
             });
-            const teamConfig = profInfo.getTeamConfig();
-            const skippedFiles = teamConfig?.untrustedConfigFiles ?? {};
-            const message: string = teamConfig?.untrustedConfigFilesMessage ?? "";
+            const skippedFiles = config.untrustedConfigFiles;
+            const message: string = config.untrustedConfigFilesMessage;
             if (message.length > 0) {
                 ZoweLogger.debug(`Untrusted config sources pending a trust decision: ${message}`);
             }
             return [...new Set(Object.keys(skippedFiles).map((configFile) => path.dirname(configFile)))];
         } catch (err) {
+            // Fall back to the workspace-only decision; config errors resurface through the
+            // normal initialization path once trust is granted.
             ZoweLogger.warn(`Config discovery for the trust prompt failed: ${err instanceof Error ? err.message : String(err)}`);
             return [];
         }

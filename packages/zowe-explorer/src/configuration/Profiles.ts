@@ -104,7 +104,10 @@ export class Profiles extends ProfilesCache {
      * Passing `undefined` would make it search upward from the extension host's working directory.
      */
     protected getProjectDirForRead(): string | false | undefined {
-        return this.restrictedMode ? false : super.getProjectDirForRead();
+        const projectDir = this.restrictedMode ? false : super.getProjectDirForRead();
+        // false, not undefined, when there is no local workspace root: undefined makes
+        // Imperative search upward from the extension host's working directory.
+        return projectDir ?? false;
     }
 
     /** Asks the user about team config found in untrusted directories (e.g. ancestors of the
@@ -1440,7 +1443,7 @@ export class Profiles extends ProfilesCache {
         const existingLayers: imperative.IConfigLayer[] = [];
         const config = await imperative.Config.load("zowe", {
             homeDir: FileManagement.getZoweDir(),
-            projectDir: this.restrictedMode ? false : ZoweVsCodeExtension.workspaceRoot?.uri.fsPath,
+            projectDir: this.restrictedMode ? false : (ZoweVsCodeExtension.workspaceRoot?.uri.fsPath ?? false),
         });
         const layers = config.layers;
         layers.forEach((layer) => {
