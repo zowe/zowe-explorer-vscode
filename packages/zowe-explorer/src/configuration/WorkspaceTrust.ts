@@ -27,8 +27,9 @@ import { Constants } from "./Constants";
 export type WorkspaceTrustState = "trusted" | "untrusted" | "pending";
 
 export const TRUST_PROMPT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Trust") };
-export const TRUST_PROMPT_DONT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Don't Trust"), isCloseAffordance: true };
-export const TRUST_PROMPT_BUTTONS: vscode.MessageItem[] = [TRUST_PROMPT_TRUST_BUTTON, TRUST_PROMPT_DONT_TRUST_BUTTON];
+export const TRUST_PROMPT_DONT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Don't Trust") };
+// VS Code defaults to the first regular button and supplies Cancel separately.
+export const TRUST_PROMPT_BUTTONS: vscode.MessageItem[] = [TRUST_PROMPT_DONT_TRUST_BUTTON, TRUST_PROMPT_TRUST_BUTTON];
 export const TRUST_TOAST_REVIEW_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Review Trust") };
 
 export const REVIEW_TRUST_COMMAND = "zowe.reviewWorkspaceTrust";
@@ -665,7 +666,7 @@ export async function reviewWorkspaceTrust(): Promise<void> {
         return;
     }
     const result = await raiseTrustPrompt(decisionSet);
-    // In a modal dialog, cancelling (Esc) returns the close-affordance item ("Don't Trust").
+    // Cancel and Escape return undefined and follow the same path as "Don't Trust".
     await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet.all);
 }
 

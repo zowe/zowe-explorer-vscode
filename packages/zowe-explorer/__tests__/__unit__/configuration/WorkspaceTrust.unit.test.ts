@@ -26,6 +26,7 @@ import {
     getWorkspaceTrustState,
     setWorkspaceTrustState,
     showTrustNotification,
+    raiseTrustPrompt,
     reviewWorkspaceTrust,
     enterRestrictedMode,
     setSessionActive,
@@ -302,6 +303,21 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledTimes(1);
             expect(globalMocks.trustedConfigAdd).toHaveBeenCalledWith("/home/user/.zowe", "/kept");
             expect(getWorkspaceTrustState()).toBe("trusted");
+        });
+    });
+
+    describe("raiseTrustPrompt", () => {
+        it("passes Don't Trust to VS Code as the first regular button", async () => {
+            const showWarningMessage = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
+
+            await raiseTrustPrompt(decisionSet(["/some/other/project"]));
+
+            expect(showWarningMessage).toHaveBeenCalledWith(
+                expect.any(String),
+                expect.objectContaining({ modal: true }),
+                { title: "Don't Trust" },
+                { title: "Trust" }
+            );
         });
     });
 
