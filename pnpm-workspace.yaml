@@ -6,6 +6,8 @@ shamefullyHoist: true
 publicHoistPattern:
   - "*"
 linkWorkspacePackages: true
+# Fail `pnpm install` on a Node.js version below `engines.node` in package.json, instead of only warning.
+engineStrict: true
 allowBuilds:
   "@vscode/vsce-sign": true
   "@zowe/secrets-for-zowe-sdk": true

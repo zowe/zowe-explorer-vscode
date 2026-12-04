@@ -13,6 +13,9 @@
     "packages/zowe-explorer/src/webviews"
   ],
   "packageManager": "pnpm@11.28.2",
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
     "@vscode/l10n": "^0.0.18",
     "disposablestack": "^1.1.7"
@@ -68,6 +71,7 @@
     "test:packages": "pnpm run -r --sequential --color --reporter=append-only test",
     "test:parallel": "pnpm -r --parallel --color test",
     "package": "pnpm run -r --sequential package",
+    "sandbox": "node scripts/sandbox.js",
     "preinstall": "npx only-allow pnpm",
     "update-sdks": "pnpm -r update \"@zowe/*@zowe-v3-lts\" \"!@zowe/zowe-explorer-api\" \"!@zowe/zos-ftp-for-zowe-cli\" \"!@zowe/zowex-for-zowe-sdk\""
   }
