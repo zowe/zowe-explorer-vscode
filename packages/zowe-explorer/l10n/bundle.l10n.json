@@ -43,6 +43,12 @@
   "Enable Zowe Explorer": "Enable Zowe Explorer",
   "Keep Trusting": "Keep Trusting",
   "Revoke Trust": "Revoke Trust",
+  "The setting '{0}' is no longer supported in workspace settings and is ignored there. Set it in your user settings instead./Setting name": {
+    "message": "The setting '{0}' is no longer supported in workspace settings and is ignored there. Set it in your user settings instead.",
+    "comment": [
+      "Setting name"
+    ]
+  },
   "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
   "(default)": "(default)",
   "(unknown)": "(unknown)",

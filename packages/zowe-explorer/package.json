@@ -2589,7 +2589,7 @@
           "type": "boolean",
           "default": true,
           "description": "%zowe.confirmSshServerDeploy%",
-          "scope": "window"
+          "scope": "application"
         },
         "zowex.zowex.keepAliveInterval": {
           "type": "number",

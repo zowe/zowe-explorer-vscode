@@ -12,6 +12,7 @@
 import * as vscode from "vscode";
 import { Constants } from "./configuration/Constants";
 import { Profiles } from "./configuration/Profiles";
+import { SettingsConfig } from "./configuration/SettingsConfig";
 import { ZoweExplorerApiRegister } from "./extending/ZoweExplorerApiRegister";
 import { ZoweExplorerExtender } from "./extending/ZoweExplorerExtender";
 import { ZoweLocalStorage } from "./tools/ZoweLocalStorage";
@@ -204,6 +205,9 @@ async function activateFully(context: vscode.ExtensionContext, startedRestricted
     SharedInit.watchConfigProfile(context);
     await SharedInit.watchForZoweButtonClick();
 
+    // Security-control settings are application-scoped; tell users whose workspaces still
+    // carry stale values that those are now ignored and belong in user settings.
+    void SettingsConfig.warnAboutIgnoredWorkspaceSettings(["zowe.confirmSshServerDeploy"]);
     SharedInit.onDidActivateExtensionEmitter.fire();
     // Notify extenders that subscribed while the workspace trust decision was pending
     // (e.g. onProfilesUpdate listeners) that profiles are now fully loaded. Harmless at

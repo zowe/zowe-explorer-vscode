@@ -512,3 +512,50 @@ describe("SettingsConfig Unit Tests", () => {
         });
     });
 });
+
+describe("warnAboutIgnoredWorkspaceSettings", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        (SettingsConfig as any).warnedIgnoredSettings = new Set<string>();
+    });
+
+    function mockWorkspaceFiles(contents: string) {
+        Object.defineProperty(vscode.workspace, "workspaceFolders", {
+            value: [{ uri: vscode.Uri.from({ scheme: "file", path: "/ws/project" }), name: "project", index: 0 }],
+            configurable: true,
+        });
+        vi.spyOn(vscode.workspace.fs, "readFile").mockResolvedValue(new TextEncoder().encode(contents));
+    }
+
+    it("warns when an application-scoped setting is still present in a workspace settings file", async () => {
+        const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+        mockWorkspaceFiles('{ "zowe.confirmSshServerDeploy": false }');
+
+        await SettingsConfig.warnAboutIgnoredWorkspaceSettings(["zowe.confirmSshServerDeploy"]);
+        expect(warningMessage).toHaveBeenCalledWith(expect.stringContaining("zowe.confirmSshServerDeploy"));
+
+        // once per session: a second check does not warn again
+        await SettingsConfig.warnAboutIgnoredWorkspaceSettings(["zowe.confirmSshServerDeploy"]);
+        expect(warningMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays silent when the workspace settings files do not contain the setting", async () => {
+        const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+        mockWorkspaceFiles('{ "editor.tabSize": 2 }');
+
+        await SettingsConfig.warnAboutIgnoredWorkspaceSettings(["zowe.confirmSshServerDeploy"]);
+        expect(warningMessage).not.toHaveBeenCalled();
+    });
+
+    it("stays silent when settings files are missing", async () => {
+        const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+        Object.defineProperty(vscode.workspace, "workspaceFolders", {
+            value: [{ uri: vscode.Uri.from({ scheme: "file", path: "/ws/project" }), name: "project", index: 0 }],
+            configurable: true,
+        });
+        vi.spyOn(vscode.workspace.fs, "readFile").mockRejectedValue(new Error("ENOENT"));
+
+        await SettingsConfig.warnAboutIgnoredWorkspaceSettings(["zowe.confirmSshServerDeploy"]);
+        expect(warningMessage).not.toHaveBeenCalled();
+    });
+});

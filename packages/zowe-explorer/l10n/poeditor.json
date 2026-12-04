@@ -6,6 +6,7 @@
   "Enable Zowe Explorer": "",
   "Keep Trusting": "",
   "Revoke Trust": "",
+  "The setting '{0}' is no longer supported in workspace settings and is ignored there. Set it in your user settings instead.": "",
   "Trust decisions are stored in Zowe's global settings.": "",
   "All workspace folders are trusted Zowe project directories.": "",
   "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link.": "",

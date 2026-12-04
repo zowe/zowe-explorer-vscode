@@ -291,4 +291,43 @@ export class SettingsConfig {
             void Gui.errorMessage(`Failed to migrate showHiddenFiles setting: ${errorMsg}`);
         }
     }
+    private static warnedIgnoredSettings = new Set<string>();
+
+    /**
+     * Warns (once per key per session) about settings that are no longer honored at workspace
+     * scope: their contribution is application-scoped, so VS Code ignores workspace values and
+     * also filters them out of the configuration models - inspect() cannot see them. The
+     * workspace's own settings files are checked instead.
+     */
+    public static async warnAboutIgnoredWorkspaceSettings(keys: string[]): Promise<void> {
+        const settingsFiles: vscode.Uri[] = (vscode.workspace.workspaceFolders ?? [])
+            .filter((folder) => folder.uri.scheme === "file")
+            .map((folder) => folder.uri.with({ path: `${folder.uri.path}/.vscode/settings.json` }));
+        if (vscode.workspace.workspaceFile?.scheme === "file") {
+            settingsFiles.push(vscode.workspace.workspaceFile);
+        }
+        let combined = "";
+        for (const file of settingsFiles) {
+            try {
+                combined += new TextDecoder().decode(await vscode.workspace.fs.readFile(file));
+            } catch (err) {
+                // Settings file does not exist - nothing to warn about
+            }
+        }
+        for (const key of keys) {
+            const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (!SettingsConfig.warnedIgnoredSettings.has(key) && new RegExp(`"${escapedKey}"\\s*:`).test(combined)) {
+                SettingsConfig.warnedIgnoredSettings.add(key);
+                Gui.warningMessage(
+                    vscode.l10n.t({
+                        message:
+                            "The setting '{0}' is no longer supported in workspace settings and is ignored there. " +
+                            "Set it in your user settings instead.",
+                        args: [key],
+                        comment: ["Setting name"],
+                    })
+                );
+            }
+        }
+    }
 }
