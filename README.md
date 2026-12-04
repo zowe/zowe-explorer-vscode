@@ -13,7 +13,7 @@ Join our [Slack channel](https://slack.openmainframeproject.org/) to connect wit
 
 Client-side prerequisites for development:
 
-- Install [Node.js](https://nodejs.org/en/download/) v20.0 or later.
+- Install [Node.js](https://nodejs.org/en/download/) v24.0 or later.
 - Install [PNPM](https://pnpm.io/installation).
 
 Host-side prerequisites for connection:
