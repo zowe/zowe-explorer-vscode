@@ -6,6 +6,8 @@ All notable changes to the "eslint-plugin-zowe-explorer" package will be documen
 
 ### Bug fixes
 
+## `3.7.0`
+
 ## `3.6.1`
 
 ## `3.6.0`
