@@ -176,7 +176,7 @@ export async function onWorkspaceFoldersChanged(context: vscode.ExtensionContext
                     // Gate during the switch so nothing runs against half-updated profiles. The
                     // gate reopens once the resume succeeds.
                     await setWorkspaceTrustState("pending");
-                    // Nothing was declined, so don't tell the user it's "no longer trusted".
+                    // Nothing was declined, so don't show the "Zowe Explorer is disabled" notification.
                     suppressBlockedAccessNotification();
                 }
                 await applyTrustDecision(true, []);

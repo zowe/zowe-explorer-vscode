@@ -31,7 +31,13 @@ import {
 import { Constants } from "../configuration/Constants";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
-import { getApprovedProjectDir, isSessionReady, onDidChangeWorkspaceTrust, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import {
+    getApprovedProjectDir,
+    isSessionReady,
+    onDidChangeWorkspaceTrust,
+    promptForUntrustedConfigDir,
+    trustLogWorkspace,
+} from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 /**
@@ -53,7 +59,7 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
             // Before trust, config can be read before profiles are fully set up (e.g. by an
             // extender's initForZowe), so the error may not be real. Log it; activation reads
             // the config again after trust and shows the error then if it persists.
-            ZoweLogger.warn(`Zowe config error while workspace trust is pending: ${errorDetails}`);
+            ZoweLogger.warn(`Zowe config error pending the folder trust decision in workspace ${trustLogWorkspace()}: ${errorDetails}`);
             return;
         }
         Gui.errorMessage(vscode.l10n.t('Error encountered when loading your Zowe config. Click "Show Config" for more details.'), {

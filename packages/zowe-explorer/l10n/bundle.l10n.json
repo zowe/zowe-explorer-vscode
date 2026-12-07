@@ -30,12 +30,10 @@
       "Directory path"
     ]
   },
-  "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.": "An extension requested Zowe Explorer features, but Zowe Explorer has not started because the opened folders have not been trusted.",
   "Keep Trusting": "Keep Trusting",
   "Reload Window": "Reload Window",
   "Revoke Trust": "Revoke Trust",
   "(default)": "(default)",
-  "(no untrusted workspace folders)": "(no untrusted workspace folders)",
   "(unknown)": "(unknown)",
   "**BREAKING** Moved data set templates out of data set history settings into new setting \"zowe.ds.templates\". <a>#2345</a>": "**BREAKING** Moved data set templates out of data set history settings into new setting \"zowe.ds.templates\". <a>#2345</a>",
   "**Behavior:** Each command opens a dedicated terminal panel (for example, only MVS commands in the MVS terminal).": "**Behavior:** Each command opens a dedicated terminal panel (for example, only MVS commands in the MVS terminal).",
@@ -1935,7 +1933,6 @@
   "Ported the following enhancements from v2:": "Ported the following enhancements from v2:",
   "Ported the following fixes from v2:": "Ported the following fixes from v2:",
   "Position": "Position",
-  "Possible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json in the project or a parent folder": "Possible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json in the project or a parent folder",
   "Power users and developers can now build links to efficiently open mainframe resources in Zowe Explorer. Use the **Copy External Link** option in the context menu to get the URL for a data set or USS resource, or create a link in the format vscode://Zowe.vscode-extension-for-zowe?<ZoweResourceUri>. For more information on building resource URIs, see the <a>FileSystemProvider wiki article</a>. <a>#3271</a>": "Power users and developers can now build links to efficiently open mainframe resources in Zowe Explorer. Use the **Copy External Link** option in the context menu to get the URL for a data set or USS resource, or create a link in the format vscode://Zowe.vscode-extension-for-zowe?<ZoweResourceUri>. For more information on building resource URIs, see the <a>FileSystemProvider wiki article</a>. <a>#3271</a>",
   "Prefix": "Prefix",
   "Prevent drag-and-drop between profiles when the source and target resolve to the same physical object. The operation is now blocked and an explanatory error is shown. Users should refresh the target profile to see changes. <a>#3827</a>": "Prevent drag-and-drop between profiles when the source and target resolve to the same physical object. The operation is now blocked and an explanatory error is shown. Users should refresh the target profile to see changes. <a>#3827</a>",
@@ -2452,9 +2449,6 @@
     ]
   },
   "Trust decisions are stored in Zowe's global settings.": "Trust decisions are stored in Zowe's global settings.",
-  "Trust these locations in Zowe Explorer?": "Trust these locations in Zowe Explorer?",
-  "Trust this location in Zowe Explorer?": "Trust this location in Zowe Explorer?",
-  "Trusting allows files in these locations, now and in the future, to:\n  • Change Zowe Explorer settings\n  • Define mainframe connections": "Trusting allows files in these locations, now and in the future, to:\n  • Change Zowe Explorer settings\n  • Define mainframe connections",
   "Two new settings give you more control over your filter search history:": "Two new settings give you more control over your filter search history:",
   "Type": "Type",
   "Type the new pattern to add to history": "Type the new pattern to add to history",
@@ -2705,7 +2699,6 @@
     ]
   },
   "Zowe Explorer has activated successfully.": "Zowe Explorer has activated successfully.",
-  "Zowe Explorer is disabled because its folders or configuration sources are no longer trusted.": "Zowe Explorer is disabled because its folders or configuration sources are no longer trusted.",
   "Zowe Explorer log level: {0}/Log setting": {
     "message": "Zowe Explorer log level: {0}",
     "comment": [
@@ -2723,7 +2716,6 @@
   "Zowe Explorer now supports being able to directly download data sets, data set members, USS files & USS directories to the local machine filesystem - with a multitude of basic and advanced options built into the download menus.": "Zowe Explorer now supports being able to directly download data sets, data set members, USS files & USS directories to the local machine filesystem - with a multitude of basic and advanced options built into the download menus.",
   "Zowe Explorer profiles are being set as secured.": "Zowe Explorer profiles are being set as secured.",
   "Zowe Explorer profiles are being set as unsecured.": "Zowe Explorer profiles are being set as unsecured.",
-  "Zowe Explorer requires trust for all listed locations.": "Zowe Explorer requires trust for all listed locations.",
   "Zowe Explorer's default credential manager is not supported in your environment. Consider installing a custom solution for your platform. Click Reload to start Zowe Explorer without a credential manager.": "Zowe Explorer's default credential manager is not supported in your environment. Consider installing a custom solution for your platform. Click Reload to start Zowe Explorer without a credential manager.",
   "Zowe Explorer: Cancel job": "Zowe Explorer: Cancel job",
   "Zowe Explorer: Core Changes": "Zowe Explorer: Core Changes",
@@ -2926,5 +2918,24 @@
     "comment": [
       "Number of favorited members out of total members in a PDS"
     ]
-  }
+  },
+  "An extension tried to use Zowe Explorer, but Zowe Explorer is disabled until you review folder trust in this workspace.": "An extension tried to use Zowe Explorer, but Zowe Explorer is disabled until you review folder trust in this workspace.",
+  "Couldn't revoke trust for: {0}. Until it's revoked, these folders are still trusted in new windows and in other Zowe tools, such as the Zowe CLI.": "Couldn't revoke trust for: {0}. Until it's revoked, these folders are still trusted in new windows and in other Zowe tools, such as the Zowe CLI.",
+  "Couldn't trust this folder: {0}": "Couldn't trust this folder: {0}",
+  "Trust these folders in Zowe Explorer?": "Trust these folders in Zowe Explorer?",
+  "Trust this folder in Zowe Explorer?": "Trust this folder in Zowe Explorer?",
+  "Trusting allows files in these folders, now and in the future, to:\n  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n  • Define mainframe connections (zowe.config.json, zowe.config.user.json)": "Trusting allows files in these folders, now and in the future, to:\n  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n  • Define mainframe connections (zowe.config.json, zowe.config.user.json)",
+  "Zowe Explorer API member '{0}' is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.": "Zowe Explorer API member '{0}' is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.",
+  "Zowe Explorer couldn't resume after you granted trust: {0}": "Zowe Explorer couldn't resume after you granted trust: {0}",
+  "Zowe Explorer couldn't start after you granted trust: {0}": "Zowe Explorer couldn't start after you granted trust: {0}",
+  "Zowe Explorer is disabled until you review folder trust in this workspace.": "Zowe Explorer is disabled until you review folder trust in this workspace.",
+  "Zowe Explorer requires trust for all listed folders.": "Zowe Explorer requires trust for all listed folders.",
+  "Zowe Explorer trusts these folders:\n\n{0}\n\nIf you revoke trust, Zowe Explorer is disabled until you trust them again from the Zowe views or with 'Zowe Explorer: Review Folder Trust'.": "Zowe Explorer trusts these folders:\n\n{0}\n\nIf you revoke trust, Zowe Explorer is disabled until you trust them again from the Zowe views or with 'Zowe Explorer: Review Folder Trust'.",
+  "Zowe team configuration was found in a parent folder:\n\n{0}\n\nTrusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json). If you don't trust it, Zowe Explorer stays disabled until you review folder trust.": "Zowe team configuration was found in a parent folder:\n\n{0}\n\nTrusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json). If you don't trust it, Zowe Explorer stays disabled until you review folder trust.",
+  "{0} is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.": "{0} is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.",
+  "If you select '{0}', Zowe Explorer stays disabled until you review folder trust.": "If you select '{0}', Zowe Explorer stays disabled until you review folder trust.",
+  "Trusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).": "Trusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).",
+  "Trusting allows files in these folders, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).": "Trusting allows files in these folders, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).",
+  "Trusting allows files in this folder, now and in the future, to:\n  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n  • Define mainframe connections (zowe.config.json, zowe.config.user.json)": "Trusting allows files in this folder, now and in the future, to:\n  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n  • Define mainframe connections (zowe.config.json, zowe.config.user.json)",
+  "{0} (parent folder with Zowe team configuration)": "{0} (parent folder with Zowe team configuration)"
 }

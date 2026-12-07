@@ -91,32 +91,32 @@
     "viewsWelcome": [
       {
         "view": "zowe.ds.explorer",
-        "contents": "%workspaceTrust.welcome.pending%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'pending'"
       },
       {
         "view": "zowe.uss.explorer",
-        "contents": "%workspaceTrust.welcome.pending%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'pending'"
       },
       {
         "view": "zowe.jobs.explorer",
-        "contents": "%workspaceTrust.welcome.pending%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'pending'"
       },
       {
         "view": "zowe.ds.explorer",
-        "contents": "%workspaceTrust.welcome.untrusted%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'untrusted'"
       },
       {
         "view": "zowe.uss.explorer",
-        "contents": "%workspaceTrust.welcome.untrusted%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'untrusted'"
       },
       {
         "view": "zowe.jobs.explorer",
-        "contents": "%workspaceTrust.welcome.untrusted%",
+        "contents": "%workspaceTrust.welcome%",
         "when": "zowe.workspaceTrustState == 'untrusted'"
       }
     ],

@@ -28,6 +28,7 @@ import { ZoweLogger } from "../tools/ZoweLogger";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { ZoweDisabledApiProxy } from "./ZoweDisabledApiProxy";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
+import { trustLogWorkspace } from "../configuration/WorkspaceTrust";
 
 /**
  * The Zowe Explorer API Register singleton that gets exposed to other VS Code
@@ -127,7 +128,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
     private static warnUntrustedOnce(apiName: string): void {
         if (!ZoweExplorerApiRegister.warnedUntrustedApis.has(apiName)) {
             ZoweExplorerApiRegister.warnedUntrustedApis.add(apiName);
-            ZoweLogger.warn(`Returning disabled API for ${apiName}: the workspace has not been trusted.`);
+            ZoweLogger.warn(`Returning disabled API for ${apiName} pending the folder trust decision in workspace ${trustLogWorkspace()}.`);
         }
     }
 

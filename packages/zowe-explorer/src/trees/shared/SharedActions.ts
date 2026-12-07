@@ -38,7 +38,7 @@ import type { ZoweTreeProvider } from "../ZoweTreeProvider";
 import { ProfilesUtils } from "../../utils/ProfilesUtils";
 import { ReadOnlyManagement } from "../../management/ReadOnlyManagement";
 import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
-import { getApprovedProjectDir } from "../../configuration/WorkspaceTrust";
+import { getApprovedProjectDir, trustLogWorkspace } from "../../configuration/WorkspaceTrust";
 
 export class SharedActions {
     private static refreshInProgress = false;
@@ -362,7 +362,7 @@ export class SharedActions {
             // While gated, only part of the configuration is available. Refreshing against it
             // would delete saved sessions, favorites and history for the missing profiles, so
             // skip; the trees are refreshed when trust is granted.
-            ZoweLogger.debug("refreshAll skipped: the session is gated pending a trust decision");
+            ZoweLogger.debug(`refreshAll skipped pending the folder trust decision in workspace ${trustLogWorkspace()}`);
             return;
         }
 

@@ -292,7 +292,7 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(WorkspaceTrustFlag.isTrusted).toBe(false);
             // The user is asked again about the remaining subject
             expect(globalMocks.warningMessage).toHaveBeenCalledTimes(3);
-            expect(globalMocks.warningMessage.mock.calls[2][0]).toContain("1");
+            expect(globalMocks.warningMessage.mock.calls[2][0]).toBe("Zowe Explorer is disabled until you review folder trust in this workspace.");
         });
 
         it("does not trust folders shown in the toast that were removed before the user answered", async () => {
@@ -310,16 +310,52 @@ describe("WorkspaceTrust Unit Tests", () => {
     });
 
     describe("raiseTrustPrompt", () => {
+        it("uses 'this folder' in the bullets when one workspace folder is listed", async () => {
+            const showWarningMessage = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
+
+            await raiseTrustPrompt(decisionSet(["/projects/my-app"]));
+
+            const detail: string = (showWarningMessage.mock.calls[0][1] as vscode.MessageOptions).detail;
+            expect(detail).toContain("Trusting allows files in this folder, now and in the future, to:\n  • Change Zowe Explorer settings");
+        });
+
+        it.each([
+            {
+                ancestors: ["/projects"],
+                header: "/projects (parent folder with Zowe team configuration)",
+                effects: "Trusting allows files in this folder, now and in the future, to define mainframe connections",
+            },
+            {
+                ancestors: ["/projects", "/home/me"],
+                header: "/projects (parent folder with Zowe team configuration)\n/home/me (parent folder with Zowe team configuration)",
+                effects: "Trusting allows files in these folders, now and in the future, to define mainframe connections",
+            },
+        ])("lists only labelled parent folders when only $ancestors need trust", async ({ ancestors, header, effects }) => {
+            const showWarningMessage = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
+
+            await raiseTrustPrompt(decisionSet([], ancestors));
+
+            const detail: string = (showWarningMessage.mock.calls[0][1] as vscode.MessageOptions).detail;
+            expect(detail.startsWith(`${header}\n\n${effects}`)).toBe(true);
+            expect(detail).not.toContain("no untrusted workspace folders");
+            // each folder is listed once
+            for (const dir of ancestors) {
+                expect(detail.split(dir).length - 1).toBe(1);
+            }
+            // Zowe Explorer reads no settings from parent folders
+            expect(detail).not.toContain("Change Zowe Explorer settings");
+        });
+
         it.each([
             {
                 subjects: decisionSet(["/projects/my-app"]),
-                heading: "Trust this location in Zowe Explorer?",
+                heading: "Trust this folder in Zowe Explorer?",
                 paths: "/projects/my-app",
             },
             {
                 subjects: decisionSet(["/projects/my-app", "/projects/team.code-workspace"], ["/projects"]),
-                heading: "Trust these locations in Zowe Explorer?",
-                paths: "/projects/my-app\n/projects/team.code-workspace\n\nZowe team configuration will also load from:\n/projects",
+                heading: "Trust these folders in Zowe Explorer?",
+                paths: "/projects/my-app\n/projects/team.code-workspace\n/projects (parent folder with Zowe team configuration)",
             },
         ])("shows $heading above the paths and explanation and defaults to Don't Trust", async ({ subjects, heading, paths }) => {
             const showWarningMessage = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
@@ -337,11 +373,13 @@ describe("WorkspaceTrust Unit Tests", () => {
             );
             expect(showWarningMessage.mock.calls[0][1]).toMatchObject({
                 detail: expect.stringContaining(
-                    "\n\nPossible files\n  • .vscode/settings.json\n  • The saved .code-workspace file\n  • zowe.config.json"
+                    "  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n" +
+                        "  • Define mainframe connections (zowe.config.json, zowe.config.user.json)\n\n"
                 ),
             });
+            expect(showWarningMessage.mock.calls[0][1].detail).not.toContain("Possible files");
             expect(showWarningMessage.mock.calls[0][1]).toMatchObject({
-                detail: expect.stringMatching(/disabled for this session\. Trust decisions are stored in Zowe's global settings\.$/),
+                detail: expect.stringMatching(/disabled until you review folder trust\. Trust decisions are stored in Zowe's global settings\.$/),
             });
         });
     });
@@ -656,13 +694,15 @@ describe("blocked feature access while trust is pending", () => {
             () => restricted.getDefaultProfile("endevor"),
             () => restricted.loadNamedProfile("lpar.zosmf"),
         ]) {
-            expect(call).toThrow(/Zowe Explorer has not started/);
+            expect(call).toThrow(/Zowe Explorer is disabled/);
         }
-        await expect(restricted.fetchAllProfiles()).rejects.toThrow(/have not been trusted/);
-        await expect(restricted.ssoLogin(undefined, "lpar.zosmf")).rejects.toThrow(/have not been trusted/);
+        await expect(restricted.fetchAllProfiles()).rejects.toThrow(/Review Folder Trust/);
+        await expect(restricted.ssoLogin(undefined, "lpar.zosmf")).rejects.toThrow(/Review Folder Trust/);
         // the user is notified once (not once per blocked call)
         expect(globalMocks.warningMessage).toHaveBeenCalledTimes(1);
-        expect(globalMocks.warningMessage.mock.calls[0][0]).toContain("Zowe Explorer has not started");
+        expect(globalMocks.warningMessage.mock.calls[0][0]).toBe(
+            "An extension tried to use Zowe Explorer, but Zowe Explorer is disabled until you review folder trust in this workspace."
+        );
     });
 
     it("activation-path members keep working on the restricted cache", async () => {
@@ -988,24 +1028,27 @@ describe("onDidChangeWorkspaceTrust (extender event)", () => {
 });
 
 describe("trust gate errors", () => {
-    it("carry the TrustPendingError name and state-appropriate wording", async () => {
+    it("carry the TrustPendingError name and the same wording before and after Zowe Explorer starts", async () => {
         createGlobalMocks();
         const { createBlockedFeatureError, blockedApiMemberError } = await import("../../../src/configuration/WorkspaceTrust");
         await setWorkspaceTrustState("pending");
-        // before first activation: "has not started" is accurate
+        const expectedFeature =
+            "getProfiles is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.";
+        const expectedApi =
+            "Zowe Explorer API member 'getUssApi' is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.";
+        // before Zowe Explorer has started
         const cold = createBlockedFeatureError("getProfiles");
         expect(cold.name).toBe("TrustPendingError");
-        expect(cold.message).toContain("has not started");
-        // mid-session gate: the extension HAS started, the wording must say disabled
+        expect(cold.message).toBe(expectedFeature);
+        // a running session that is gated
         setSessionState("active");
         try {
             const gated = createBlockedFeatureError("getProfiles");
             expect(gated.name).toBe("TrustPendingError");
-            expect(gated.message).toContain("disabled");
-            expect(gated.message).not.toContain("has not started");
+            expect(gated.message).toBe(expectedFeature);
             const gatedApi = blockedApiMemberError("getUssApi");
             expect(gatedApi.name).toBe("TrustPendingError");
-            expect(gatedApi.message).toContain("disabled");
+            expect(gatedApi.message).toBe(expectedApi);
         } finally {
             setSessionState("inactive");
         }
@@ -1020,7 +1063,7 @@ describe("trust gate errors", () => {
         globalMocks.warningMessage.mockClear();
 
         // e.g. the brief gate of a trusted root switch: nothing was declined, so an extender
-        // call racing the window must not raise "no longer trusted"
+        // call racing the window must not raise the "disabled" notification
         suppressBlockedAccessNotification();
         blockedFeatureError("getProfiles");
         await new Promise((resolve) => setImmediate(resolve));

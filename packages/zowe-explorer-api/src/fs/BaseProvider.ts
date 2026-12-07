@@ -490,7 +490,13 @@ export class BaseProvider {
             // fail the same way. Log instead of showing an error for every blocked read or save.
             // The caller still gets the error, and unsaved editors stay unsaved.
             try {
-                imperative.Logger.getAppLogger().debug("Blocked filesystem operation while the trust decision is pending: %s", err.message);
+                const workspace =
+                    vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri.fsPath ?? "(no local folder)";
+                imperative.Logger.getAppLogger().debug(
+                    "Blocked file system operation pending the folder trust decision in workspace %s: %s",
+                    workspace,
+                    err.message
+                );
             } catch (logErr) {
                 // The logger may not be set up yet; losing this debug line is fine.
             }

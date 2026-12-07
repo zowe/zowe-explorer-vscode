@@ -41,12 +41,10 @@ export class Utilities {
      */
     private static checkWorkspaceTrusted(zoweExplorerApi: IApiExplorerExtender): boolean {
         if (zoweExplorerApi.isWorkspaceTrusted?.() === false) {
-            imperative.Logger.getAppLogger().warn("zowex command blocked: the workspace trust decision is pending or declined");
+            const workspace = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri.fsPath ?? "(no local folder)";
+            imperative.Logger.getAppLogger().warn(`zowex command blocked pending the folder trust decision in workspace ${workspace}`);
             void Gui.warningMessage(
-                vscode.l10n.t(
-                    "This command is unavailable until the workspace trust decision allows Zowe Explorer to run. " +
-                        "Run 'Zowe Explorer: Review Folder Trust' to decide."
-                )
+                vscode.l10n.t("This command is unavailable while Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.")
             );
             return false;
         }

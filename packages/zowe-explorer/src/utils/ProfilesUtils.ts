@@ -31,7 +31,7 @@ import {
 import { Constants } from "../configuration/Constants";
 import { SettingsConfig } from "../configuration/SettingsConfig";
 import { ZoweLogger } from "../tools/ZoweLogger";
-import { getApprovedProjectDir, promptForUntrustedConfigDir } from "../configuration/WorkspaceTrust";
+import { getApprovedProjectDir, promptForUntrustedConfigDir, trustLogWorkspace } from "../configuration/WorkspaceTrust";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
 import { AuthUtils } from "./AuthUtils";
 import { ZoweLocalStorage } from "../tools/ZoweLocalStorage";
@@ -997,7 +997,7 @@ export class ProfilesUtils {
             const skippedFiles = config.untrustedConfigFiles;
             const message: string = config.untrustedConfigFilesMessage;
             if (message.length > 0) {
-                ZoweLogger.debug(`Untrusted config sources pending a trust decision: ${message}`);
+                ZoweLogger.debug(`Team configuration pending the folder trust decision in workspace ${trustLogWorkspace()}: ${message}`);
             }
             return [...new Set(Object.keys(skippedFiles).map((configFile) => path.dirname(configFile)))];
         } catch (err) {
@@ -1011,7 +1011,9 @@ export class ProfilesUtils {
         if ((profCache as unknown as { restrictedMode?: boolean })?.restrictedMode) {
             // Profiles can't be read before trust (it would show the blocked notification for an
             // internal call). ZoweExplorerExtender.replayPendingReloads runs this again later.
-            ZoweLogger.debug(`resolveTypePromise: deferred for ${extenderType} until the workspace is trusted`);
+            ZoweLogger.debug(
+                `resolveTypePromise: deferred for ${extenderType} pending the folder trust decision in workspace ${trustLogWorkspace()}`
+            );
             return;
         }
         let profiles: IProfileLoaded[] = [];

@@ -20,6 +20,7 @@ vi.mock("vscode", () => ({
         registerCommand: vi.fn((_name: string, cb: (...args: unknown[]) => unknown) => ({ dispose: vi.fn(), cb })),
     },
     l10n: { t: (msg: string) => msg },
+    workspace: { workspaceFolders: [{ uri: { scheme: "file", fsPath: "/projects/my-app" } }] },
 }));
 vi.mock("@zowe/zowe-explorer-api", () => ({
     Gui: { warningMessage },
@@ -52,6 +53,7 @@ describe("zowex command trust gate", () => {
 
         expect(getProfilesCache).not.toHaveBeenCalled();
         expect(warningMessage).toHaveBeenCalledWith(expect.stringContaining("Review Folder Trust"));
+        expect(noopLogger.warn).toHaveBeenCalledWith("zowex command blocked pending the folder trust decision in workspace /projects/my-app");
     });
 
     it("proceeds when the extender API reports the workspace trusted, or predates the trust API", async () => {

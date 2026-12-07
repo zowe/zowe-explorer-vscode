@@ -30,6 +30,7 @@ import { ZoweLogger } from "../tools/ZoweLogger";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
 import { SettingsConfig } from "../configuration/SettingsConfig";
 import { SharedContext } from "../trees/shared/SharedContext";
+import { trustLogWorkspace } from "../configuration/WorkspaceTrust";
 
 interface ErrorContext {
     apiType?: ZoweExplorerApiType;
@@ -187,7 +188,9 @@ export class AuthUtils {
         if (TrustPendingError.is(errorDetails)) {
             // Blocked by the trust gate, which already showed a notification. Log instead of
             // showing an error for every blocked operation.
-            ZoweLogger.warn(`Operation blocked pending the workspace trust decision: ${(errorDetails as Error).message}`);
+            ZoweLogger.warn(
+                `Operation blocked pending the folder trust decision in workspace ${trustLogWorkspace()}: ${(errorDetails as Error).message}`
+            );
             return false;
         }
         // Use util.inspect instead of JSON.stringify to handle circular references

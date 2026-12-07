@@ -567,7 +567,7 @@ describe("showZoweConfigError while trust is pending", () => {
         try {
             ZoweExplorerExtender.showZoweConfigError("Error parsing JSON in the file '/some/config'");
             expect(errorMessage).not.toHaveBeenCalled();
-            expect(loggerWarn).toHaveBeenCalledWith(expect.stringContaining("trust is pending"));
+            expect(loggerWarn).toHaveBeenCalledWith(expect.stringContaining("pending the folder trust decision in workspace"));
         } finally {
             errorMessage.mockRestore();
             loggerWarn.mockRestore();
