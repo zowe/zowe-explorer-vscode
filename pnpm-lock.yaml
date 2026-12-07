@@ -194,23 +194,23 @@ importers:
         specifier: ^0.0.35
         version: 0.0.35
       '@zowe/core-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/imperative':
-        specifier: ^8.43.0
-        version: 8.43.0(supports-color@8.1.1)
+        specifier: ^8.44.0
+        version: 8.44.0(supports-color@8.1.1)
       '@zowe/secrets-for-zowe-sdk':
-        specifier: ^8.39.1
-        version: 8.39.1
+        specifier: ^8.44.0
+        version: 8.44.0
       '@zowe/zos-files-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-jobs-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zosmf-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zowe-explorer-api':
         specifier: workspace:*
         version: link:../zowe-explorer-api
@@ -315,32 +315,32 @@ importers:
         specifier: ~1.101.0
         version: 1.101.0
       '@zowe/core-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/imperative':
-        specifier: ^8.43.0
-        version: 8.43.0(supports-color@8.1.1)
+        specifier: ^8.44.0
+        version: 8.44.0(supports-color@8.1.1)
       '@zowe/secrets-for-zowe-sdk':
-        specifier: ^8.39.1
-        version: 8.39.1
+        specifier: ^8.44.0
+        version: 8.44.0
       '@zowe/zos-console-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-files-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-jobs-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-tso-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-uss-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zosmf-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       async-mutex:
         specifier: ^0.5.0
         version: 0.5.0
@@ -376,14 +376,14 @@ importers:
   packages/zowe-explorer-ftp-extension:
     dependencies:
       '@zowe/zos-files-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-ftp-for-zowe-cli':
         specifier: ^3.0.0
-        version: 3.0.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        version: 3.0.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-jobs-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zowe-explorer-api':
         specifier: workspace:*
         version: link:../zowe-explorer-api
@@ -453,14 +453,14 @@ importers:
   packages/zowex-for-zowe-explorer:
     dependencies:
       '@zowe/core-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zowe-explorer-api':
         specifier: workspace:*
         version: link:../zowe-explorer-api
       '@zowe/zowex-for-zowe-sdk':
         specifier: ^1.1.0
-        version: 1.1.0(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)
+        version: 1.1.0(@zowe/imperative@8.44.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(rxjs@7.8.2)
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0
@@ -469,14 +469,14 @@ importers:
         specifier: ^1.15.5
         version: 1.15.5
       '@zowe/zos-files-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-jobs-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
       '@zowe/zos-uss-for-zowe-sdk':
-        specifier: ^8.43.0
-        version: 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+        specifier: ^8.44.0
+        version: 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
 
 packages:
 
@@ -2301,29 +2301,29 @@ packages:
     resolution: {integrity: sha512-RQ4h9F6DOiHxpdocUDrOl6xBM+yOtz+LkUol47AVWcfebGBDpZ7w7Xvz9PS24JgXvLGiXXzSAfdCdVy1tPlaFA==}
     engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
 
-  '@zowe/core-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-kInBoET1FJZK9puwcLaH5byoe+u4iBIQMIBbALrIKRCmjPhuGVv8T58zXXVmUAXHZris5iqwjC3o3hbxqx7eLg==}
+  '@zowe/core-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-3pI7GmSnCjarkjS7autv4dAmrdSRqf85D81NvsRCqokUD3KHtybsbsBdxxYe+4aWbzRDWbBCCR0E6WALLJoBOQ==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/imperative@8.43.0':
-    resolution: {integrity: sha512-A09AZUdzk1M5meIF60kPUp0yDZTAZ03sj8xt/22CrG3NdH+a5Bqzh+Sd3IUMi8hSJRxGiOkRsd48UYgVTGlJnA==}
+  '@zowe/imperative@8.44.0':
+    resolution: {integrity: sha512-bvfWhISRrO025EDrbqczvksSIlfQm0yJoNhmtvybNSSnpbe21kkABET7E7VHtduR3o2amMEcu3yHMmXpEyLE8A==}
     engines: {node: '>=22.11.0'}
 
-  '@zowe/secrets-for-zowe-sdk@8.39.1':
-    resolution: {integrity: sha512-N4IyH1b8aEA1XS/JsEtSMMQVqu3bQiEQlnDF6kmGctKj1XDAmiYN874koBh8wJf5cOco/67LrNBzBH6mxVZdZQ==}
+  '@zowe/secrets-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-EBZEGe7+t2Cd2wmTZnuP39AIGOwY1Q9X1c380OLyo7+hbONJc04ZJTOHjaOPVOVueZl/VyXhRcgobhJ6aTU9Gg==}
     engines: {node: '>=14'}
 
-  '@zowe/zos-console-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-0en4ftfWNDVS5pU0hylI3iV9hX8UDYAoiSkiWVAvDID7jhk65JC+Y7niXEtFnkxrSi1QuD+zaHmFdzAVr7y4qA==}
+  '@zowe/zos-console-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-IkQAC5LJYoKvieT6g1Y9z8MmAIedOkQjRodBNMOg+7WxEv2B3m05kAaeeMfxbSNVwJxeedkbOwzvX9lqCGWoOg==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/core-for-zowe-sdk': ^8.0.0
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zos-files-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-FRqsrCbW2d7uJwA1vqzR77GfphPaQntkuiLE8sDGFMApbVZpTjhkv/hjZMHMPG3qwLBTTyjPTuZvoGbYn3bpRg==}
+  '@zowe/zos-files-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-MVV3vCgqVZLmnK4KwiGUnIGkGWM8p71GG+dWB6vHtWstnOu9lRDOEiTGZe9QgWjSc94gVvWxkSNTKUuTy4zQ/g==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/core-for-zowe-sdk': ^8.0.0
@@ -2334,28 +2334,28 @@ packages:
     peerDependencies:
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zos-jobs-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-BVjANMAxfc3Few/G9P3ouoYJAopE4BYWMgALwcTq67IDy8bKYZF4GFCPyU0qg6WtThIxu7uXY9lqAtHBeZMCTQ==}
+  '@zowe/zos-jobs-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-04rMnJr50KbhMSedzsX+kflVj73/+reP/pTNFbM0RgcPejb7J3DWaDuwpLU1TxpzYbHkjHJFNZyrNpsx30sjeQ==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/core-for-zowe-sdk': ^8.0.0
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zos-tso-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-YveErb1nhKHQiEnxSBV9weyrREU30Z9QgyVVORtPw9uu75MbuKmtsXtRRJdFJW37JNUxJan9W9XJPvPDa5g8eQ==}
+  '@zowe/zos-tso-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-K5IkuM7Hled12CBGnL0C/K/6OkRDGPmv9pxoZrkzVKUYfrYQw9YQalMGWENQbbaR6SgjiH1uasKrXvZGk815RQ==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/core-for-zowe-sdk': ^8.0.0
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zos-uss-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-7LXyE+qjgPqL6yopTc1tZEivobBFXh7HGqQS1ZWR5O7n+HjfArXJUGhwpbQ1vbqoJoQntq9kJH/IVhJYdA+PFg==}
+  '@zowe/zos-uss-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-ZdbJZKcFq9lKTjx/1FJwpD7fpPHiJthcF11I5SKCx31griThCPBXg5Ys0IRLpScGuFe+yBnX4ikSUmSfv3BiKw==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zosmf-for-zowe-sdk@8.43.0':
-    resolution: {integrity: sha512-1ps1hDO3CEjPGsSoO6KR8pTRSDnUfEmAWk6xIn4fn6nV/rxHWhNwv0HrY7Ddt0UcbrrEamcmjWeeYc15mFznfQ==}
+  '@zowe/zosmf-for-zowe-sdk@8.44.0':
+    resolution: {integrity: sha512-5sN/+G68/Xfq1TEESWTj8va2Ay6ggzEFYJIIlUcz2hsTlvpoAHlUD+oni+jeFIx/QHnr4WceL5elnVCSLYqGjg==}
     engines: {node: '>=22.11.0'}
     peerDependencies:
       '@zowe/core-for-zowe-sdk': ^8.0.0
@@ -3137,9 +3137,6 @@ packages:
 
   dayjs@1.11.11:
     resolution: {integrity: sha512-okzr3f11N6WuqYtZSvm+F776mB41wRZMhKP+hc34YdW+KmtYYK9iqvHSwo2k9FEH3fhGXvOPV6yz2IcSrfRUDg==}
-
-  dayjs@1.11.13:
-    resolution: {integrity: sha512-oaMBel6gjolK862uaPQOVTA7q3TZhuSvuMQAAglQDOWYO9A91IrAOUJEyKVlqJlHE0vq5p5UXxzdPfMH/x6xNg==}
 
   dayjs@1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
@@ -9452,13 +9449,13 @@ snapshots:
 
   '@zip.js/zip.js@2.8.26': {}
 
-  '@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
       comment-json: 4.2.5
       string-width: 4.2.3
 
-  '@zowe/imperative@8.43.0(supports-color@8.1.1)':
+  '@zowe/imperative@8.44.0(supports-color@8.1.1)':
     dependencies:
       '@types/semver': 7.8.0
       '@types/yargs': 17.0.35
@@ -9468,7 +9465,7 @@ snapshots:
       comment-json: 4.2.5
       cross-spawn: 7.0.6
       dataobject-parser: 1.2.25
-      dayjs: 1.11.13
+      dayjs: 1.11.23
       deepmerge-ts: 8.0.0
       diff: 8.0.4
       diff2html: 3.4.56
@@ -9503,51 +9500,51 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@zowe/secrets-for-zowe-sdk@8.39.1': {}
+  '@zowe/secrets-for-zowe-sdk@8.44.0': {}
 
-  '@zowe/zos-console-for-zowe-sdk@8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-console-for-zowe-sdk@8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/core-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
 
-  '@zowe/zos-files-for-zowe-sdk@8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-files-for-zowe-sdk@8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/core-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
       lodash: 4.18.1
       minimatch: 11.0.4
 
-  '@zowe/zos-ftp-for-zowe-cli@3.0.0(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-ftp-for-zowe-cli@3.0.0(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
       zos-node-accessor: 2.0.11
 
-  '@zowe/zos-jobs-for-zowe-sdk@8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-jobs-for-zowe-sdk@8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
-      '@zowe/zos-files-for-zowe-sdk': 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+      '@zowe/core-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
+      '@zowe/zos-files-for-zowe-sdk': 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
 
-  '@zowe/zos-tso-for-zowe-sdk@8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-tso-for-zowe-sdk@8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
-      '@zowe/zosmf-for-zowe-sdk': 8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))
+      '@zowe/core-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
+      '@zowe/zosmf-for-zowe-sdk': 8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))
 
-  '@zowe/zos-uss-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zos-uss-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
       ssh2: 1.17.0
 
-  '@zowe/zosmf-for-zowe-sdk@8.43.0(@zowe/core-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(@zowe/imperative@8.43.0(supports-color@8.1.1))':
+  '@zowe/zosmf-for-zowe-sdk@8.44.0(@zowe/core-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(@zowe/imperative@8.44.0(supports-color@8.1.1))':
     dependencies:
-      '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
+      '@zowe/core-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
 
-  '@zowe/zowex-for-zowe-sdk@1.1.0(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)':
+  '@zowe/zowex-for-zowe-sdk@1.1.0(@zowe/imperative@8.44.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1)))(rxjs@7.8.2)':
     dependencies:
-      '@zowe/imperative': 8.43.0(supports-color@8.1.1)
-      '@zowe/zos-uss-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
+      '@zowe/imperative': 8.44.0(supports-color@8.1.1)
+      '@zowe/zos-uss-for-zowe-sdk': 8.44.0(@zowe/imperative@8.44.0(supports-color@8.1.1))
       base64-stream: 1.0.0
       es-toolkit: 1.47.1
       node-ssh: 13.2.1
@@ -10319,8 +10316,6 @@ snapshots:
   date-format@4.0.14: {}
 
   dayjs@1.11.11: {}
-
-  dayjs@1.11.13: {}
 
   dayjs@1.11.23: {}
 
