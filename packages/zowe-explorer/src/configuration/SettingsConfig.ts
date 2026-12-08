@@ -10,23 +10,57 @@
  */
 
 import * as vscode from "vscode";
+import { AsyncLocalStorage } from "async_hooks";
 import { Gui, PersistenceSchemaEnum, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { Constants } from "./Constants";
 import { ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { Definitions } from "./Definitions";
+import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
 
 export class SettingsConfig {
+    /**
+     * Settings that decide how profiles and credentials are read. Until Zowe Explorer is trusted,
+     * only their user and default values are used, so a workspace's settings can't change how
+     * user-level profiles are read before the user has reviewed folder trust.
+     */
+    private static readonly USER_LEVEL_UNTIL_TRUSTED = new Set<string>([
+        Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR,
+        Constants.SETTINGS_SECURE_CREDENTIALS_ENABLED,
+        Constants.SETTINGS_CHECK_FOR_CUSTOM_CREDENTIAL_MANAGERS,
+    ]);
+
+    // Marks Zowe Explorer's own resume work for a project the user has just approved, which runs
+    // before the trusted state is set. Scoped to that async work.
+    private static approvedScope = new AsyncLocalStorage<boolean>();
+
+    /**
+     * Runs work for an approved project with its workspace settings, before the trusted state is
+     * set, so it reads the same values as a trusted startup. Other callers still get only user
+     * values for the settings in {@link USER_LEVEL_UNTIL_TRUSTED}.
+     */
+    public static runWithApprovedSettings<T>(task: () => Promise<T>): Promise<T> {
+        return SettingsConfig.approvedScope.run(true, task);
+    }
+
     /**
      * Retrieves a generic setting either in user or workspace.
      * <pre>{@code
      *  SettingsConfig.getDirectValue<boolean>("zowe.commands.alwaysEdit");
      * }</pre>
+     * Until Zowe Explorer is trusted, settings in {@link USER_LEVEL_UNTIL_TRUSTED} return only their
+     * user or default value.
      * @param {string} key - The config property that needs retrieving
      * @param {T} defaultValue - Default value if config property is undefined
      */
     public static getDirectValue<T>(key: string, defaultValue?: T): T {
         const [first, ...rest] = key.split(".");
-        return vscode.workspace.getConfiguration(first)?.get(rest.join("."), defaultValue);
+        const config = vscode.workspace.getConfiguration(first);
+        const approved = WorkspaceTrustFlag.isTrusted || SettingsConfig.approvedScope.getStore() === true;
+        if (!approved && SettingsConfig.USER_LEVEL_UNTIL_TRUSTED.has(key)) {
+            const inspected = config?.inspect?.<T>(rest.join("."));
+            return inspected?.globalValue ?? inspected?.defaultValue ?? defaultValue;
+        }
+        return config?.get(rest.join("."), defaultValue);
     }
 
     /**

@@ -239,18 +239,11 @@ graph TB
 
 ```mermaid
 flowchart TD
-    Start["VS Code starts"] --> Activate["extension.activate() in zowe-explorer"]
-    Activate --> Storage["Initialize ZoweLocalStorage"]
-    Activate --> Logger["Initialize ZoweLogger"]
-    Activate --> Profiles["Initialize Profiles"]
-    Activate --> Trees["Create Tree Providers<br/>(Dataset, USS, Jobs)"]
-    Activate --> Extender["Create ZoweExplorerExtender instance"]
-
-    Storage --> Return["Return ZoweExplorerApiRegister.getInstance()"]
-    Logger --> Return
-    Profiles --> Return
-    Trees --> Return
-    Extender --> Return
+    Start["VS Code starts Zowe Explorer"] --> Activate{"Does any configuration source need trust?"}
+    Activate -->|No| Full["Load profiles, register providers and finish activation"]
+    Activate -->|Yes| Restricted["Read user-level config only, show empty trees and wait for trust"]
+    Full --> Return["Return the API register to extenders"]
+    Restricted --> Return
 
     Return --> FTPActivate["zFTP extension.activate()"]
     FTPActivate --> GetAPI["Call ZoweVsCodeExtension.getZoweExplorerApi('1.15.0')"]
@@ -264,6 +257,24 @@ flowchart TD
     style Return fill:#fff3e0,stroke:#e65100,stroke-width:2px
     style FTPActivate fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
 ```
+
+#### Workspace trust lifecycle
+
+Zowe Explorer tracks two separate things. **Trust** says whether it may use configuration from the workspace. **Session state** says how far startup has got (`inactive`, `activating` or `active`). So a session can be active while its mainframe requests are blocked. Extenders get the API at startup either way. `isReady()` is true only when the session is active and trusted. [Extender API](../packages/zowe-explorer-api/src/extend/IApiExplorerExtender.ts)
+
+Trust covers the project folder (the first local workspace folder), a saved workspace file, and any parent folder where the SDK finds untrusted team configuration. At startup Zowe Explorer fixes the project folder for the life of the extension host, even when the workspace has no local folder. Adding or removing other folders keeps the same project. The **approved** folder is the project that Zowe Explorer currently reads configuration from; it is cleared on revoke.
+
+| Event                        | Normal path                                                                                                                               | If interrupted or declined                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Startup needs a decision     | Show the welcome views and wait before finishing activation.                                                                              | Ignoring the notification leaves trust `pending`. Declining sets it to `untrusted`.                           |
+| Trust granted after startup  | Once every source is trusted, unblock requests, finish activation, then tell extenders.                                                   | If activation fails, undo registrations and show the pending views again so the user can retry.               |
+| Project folder changes       | If VS Code restarts extensions, the new host starts normally. Otherwise block remote requests at once and offer Reload Window.            | Dismissing the offer leaves the trees disabled with a reload action. Only a new host uses the folder.         |
+| Trust granted again (resume) | Restore the same project's profiles and file watcher, check the folder again, tell extenders, then refresh trees and rerun deferred work. | A project change during resume needs a reload. A failed resume offers Retry.                                  |
+| Revoke trust                 | Block requests, remove the project and workspace-file approvals, clear the approved folder, and switch to user-level profiles.            | If storage fails, this window stays disabled anyway. Retry removes what failed, until trust is granted again. |
+
+`WorkspaceTrust.ts` makes the decisions and decides their order. `extension.ts` supplies the steps that activate, resume and disable the session. To follow a grant, start at `applyTrustDecision` and take the branch for the current session state. [Trust decisions](../packages/zowe-explorer/src/configuration/WorkspaceTrust.ts) · [Session operations](../packages/zowe-explorer/src/extension.ts)
+
+**What if the workspace changes while a dialog is open?** Requests to review at the same time share one dialog and one answer. Before applying a grant, the review checks that the locations it showed still match what needs a decision. Trust changes run one at a time through `runExclusive`. A notification that may never be answered uses `runDetached`, so its answer waits its turn behind later folder changes. Tests cover folders added during a dialog, a project change during resume, and the order of extender events. [Decision and ordering tests](../packages/zowe-explorer/__tests__/__unit__/configuration/WorkspaceTrust.unit.test.ts) · [Folder-change tests](../packages/zowe-explorer/__tests__/__unit__/extension.trust.unit.test.ts)
 
 ### 2. API Call Flow (Example: List Datasets)
 

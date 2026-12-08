@@ -139,11 +139,7 @@ export class JobInit {
                 await jobsProvider.pollActiveJobs(node as IZoweJobTreeNode);
             })
         );
-        context.subscriptions.push(
-            vscode.workspace.onDidChangeConfiguration(async (e) => {
-                await jobsProvider.onDidChangeConfiguration(e);
-            })
-        );
+        SharedInit.registerConfigurationListener(context, (e) => jobsProvider.onDidChangeConfiguration(e));
         context.subscriptions.push(
             vscode.commands.registerCommand("zowe.jobs.cancelJob", async (node, nodeList) => {
                 await JobActions.cancelJobs(jobsProvider, SharedUtils.getSelectedNodeList(node, nodeList));

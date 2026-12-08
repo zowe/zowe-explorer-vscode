@@ -46,6 +46,8 @@ export interface CertificatePromptOptions {
 }
 export class ProfilesCache {
     private profileInfo: imperative.ProfileInfo;
+    // The overrideWithEnv value profileInfo was created with; it's fixed at creation.
+    private profileInfoOverrideWithEnv: boolean;
 
     public profilesForValidation: Validation.IValidationProfile[] = [];
     public profilesValidationSetting: Validation.IValidationSetting[] = [];
@@ -174,7 +176,9 @@ export class ProfilesCache {
     }
 
     public async getProfileInfo(_envTheia = false): Promise<imperative.ProfileInfo> {
-        if (this.profileInfo == null) {
+        // The SDK reader takes overrideWithEnv when it's created, so create it again if the value
+        // changed (e.g. a subclass reads it from a setting whose effective value changed).
+        if (this.profileInfo == null || this.profileInfoOverrideWithEnv !== this.overrideWithEnv) {
             // Get credential manager options from imperative.json if available
             const credMgrOptions = ProfilesCache.getCredentialManagerOptions();
             const defaultCredentialManager = imperative.ProfileCredentials.defaultCredMgrWithKeytar(ProfilesCache.requireKeyring);
@@ -188,6 +192,7 @@ export class ProfilesCache {
                 overrideWithEnv: this.overrideWithEnv,
                 credMgrOverride: defaultCredentialManager,
             });
+            this.profileInfoOverrideWithEnv = this.overrideWithEnv;
         }
         await this.profileInfo.readProfilesFromDisk({
             homeDir: FileManagement.getZoweDir(),

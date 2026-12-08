@@ -6,6 +6,7 @@
   "zowe.zosconsole": "z/OS Console",
   "zowe.resources.name": "Zowe Resources",
   "zowe.reviewWorkspaceTrust": "Review Folder Trust",
+  "workspaceTrust.reloadWelcome": "The project folder changed. Reload the window to use Zowe Explorer in this workspace.\n[Reload Window](command:workbench.action.reloadWindow)",
   "workspaceTrust.welcome": "Zowe Explorer is disabled until you review folder trust in this workspace.\n[Enable Zowe Explorer](command:zowe.reviewWorkspaceTrust)",
   "zosconsole": "z/OS Console",
   "zowe.placeholderCommand": "Placeholder",

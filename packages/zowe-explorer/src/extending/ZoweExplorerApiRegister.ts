@@ -132,10 +132,6 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         }
     }
 
-    /**
-     * Wraps an API object so each method call checks trust. Objects handed out while trusted
-     * stop working if trust is later lost. Non-method members (such as `profile`) pass through.
-     */
     /** True when reading `name` off `target` would run an accessor getter (own or inherited). */
     private static hasAccessorGetter(target: object, name: string | symbol): boolean {
         for (let obj: object | null = target; obj != null; obj = Object.getPrototypeOf(obj)) {
@@ -147,6 +143,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         return false;
     }
 
+    /**
+     * Wraps an API object so each method call checks trust. Objects handed out while trusted
+     * stop working if trust is later lost. Non-method members (such as `profile`) pass through.
+     */
     private static gateUntilTrusted<T extends object>(api: T, apiName: string): T {
         // One wrapper per method, so reading a method twice returns the same function and its
         // own properties (e.g. test mock helpers) stay reachable.
@@ -154,10 +154,10 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         const proxy = new Proxy(api, {
             get(target, name, receiver): unknown {
                 if (!WorkspaceTrustFlag.isTrusted && ZoweExplorerApiRegister.hasAccessorGetter(target, name)) {
-                    // Property getters can have side effects (e.g. an SSH API's `client`
-                    // getter connects on read), so while untrusted they must not be
-                    // EVALUATED at all - Reflect.get would run them before the function
-                    // check below ever sees the result. Plain data members stay readable.
+                    // Getters can have side effects (for example, an SSH API's `client` getter
+                    // connects when read), so while untrusted they must not run at all. This check
+                    // must come before Reflect.get, which would run them. Plain data members stay readable.
+
                     ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
                     throw blockedApiMemberError(String(name));
                 }

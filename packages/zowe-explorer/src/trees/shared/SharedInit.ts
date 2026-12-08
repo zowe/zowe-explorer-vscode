@@ -60,7 +60,7 @@ import { JobFSProvider } from "../job/JobFSProvider";
 import { ZosmfRestClient } from "@zowe/core-for-zowe-sdk";
 import * as zowex from "zowex-for-zowe-explorer";
 import { WorkspaceTrustFlag } from "../../configuration/WorkspaceTrustFlag";
-import { getApprovedProjectDir } from "../../configuration/WorkspaceTrust";
+import { gateIfProjectChanged, getApprovedProjectDir, runExclusive } from "../../configuration/WorkspaceTrust";
 
 export class SharedInit {
     public static lastFocusedNode: { provider: IZoweTree<IZoweTreeNode>; node: IZoweTreeNode };
@@ -286,48 +286,68 @@ export class SharedInit {
         );
 
         // Register functions & event listeners
-        context.subscriptions.push(
-            vscode.workspace.onDidChangeConfiguration(async (e) => {
-                if (e.affectsConfiguration(Constants.SETTINGS_EXPERIMENTAL_NATIVE_SSH)) {
-                    zowex.handleNativeSshSettings(context);
+        SharedInit.registerConfigurationListener(context, async (e) => {
+            // Each step can await, and trust can be lost meanwhile: check again before each one.
+            if (e.affectsConfiguration(Constants.SETTINGS_EXPERIMENTAL_NATIVE_SSH)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                // If the log folder location has been changed, update current log folder preference
-                if (e.affectsConfiguration(Constants.SETTINGS_LOGS_FOLDER_PATH) || e.affectsConfiguration(Constants.LOGGER_SETTINGS)) {
-                    await SharedInit.initZoweLogger(context);
+                zowex.handleNativeSshSettings(context);
+            }
+            // If the log folder location has been changed, update current log folder preference
+            if (e.affectsConfiguration(Constants.SETTINGS_LOGS_FOLDER_PATH) || e.affectsConfiguration(Constants.LOGGER_SETTINGS)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                if (e.affectsConfiguration(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION)) {
-                    await Profiles.getInstance().refresh(ZoweExplorerApiRegister.getInstance());
-                    await SharedActions.refreshAll();
+                await SharedInit.initZoweLogger(context);
+            }
+            if (e.affectsConfiguration(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                if (e.affectsConfiguration(Constants.SETTINGS_SECURE_CREDENTIALS_ENABLED)) {
-                    await vscode.commands.executeCommand("zowe.updateSecureCredentials");
+                await Profiles.getInstance().refresh(ZoweExplorerApiRegister.getInstance());
+                await SharedActions.refreshAll();
+            }
+            if (e.affectsConfiguration(Constants.SETTINGS_SECURE_CREDENTIALS_ENABLED)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                if (e.affectsConfiguration(Constants.SETTINGS_ZOSMF_MAX_CONCURRENT_REQUESTS)) {
-                    const maxConcurrentRequests = SettingsConfig.getDirectValue(
-                        Constants.SETTINGS_ZOSMF_MAX_CONCURRENT_REQUESTS,
-                        Constants.ZOSMF_DEFAULT_MAX_CONCURRENT_REQUESTS
-                    );
-                    ZosmfRestClient.setThrottlingOptions({
-                        maxConcurrentRequests,
-                    });
-                    ZoweLogger.info(`z/OSMF throttling set to ${maxConcurrentRequests} concurrent requests.`);
+                await vscode.commands.executeCommand("zowe.updateSecureCredentials");
+            }
+            if (e.affectsConfiguration(Constants.SETTINGS_ZOSMF_MAX_CONCURRENT_REQUESTS)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                if (e.affectsConfiguration(Constants.SETTINGS_ZOSMF_QUEUE_TIMEOUT)) {
-                    const queueTimeout = SettingsConfig.getDirectValue(
-                        Constants.SETTINGS_ZOSMF_QUEUE_TIMEOUT,
-                        Constants.ZOSMF_DEFAULT_REQUEST_QUEUE_TIMEOUT
-                    );
-                    ZosmfRestClient.setThrottlingOptions({
-                        queueTimeout,
-                    });
-                    ZoweLogger.info(`z/OSMF queue timeout set to ${queueTimeout} milliseconds.`);
+                const maxConcurrentRequests = SettingsConfig.getDirectValue(
+                    Constants.SETTINGS_ZOSMF_MAX_CONCURRENT_REQUESTS,
+                    Constants.ZOSMF_DEFAULT_MAX_CONCURRENT_REQUESTS
+                );
+                ZosmfRestClient.setThrottlingOptions({
+                    maxConcurrentRequests,
+                });
+                ZoweLogger.info(`z/OSMF throttling set to ${maxConcurrentRequests} concurrent requests.`);
+            }
+            if (e.affectsConfiguration(Constants.SETTINGS_ZOSMF_QUEUE_TIMEOUT)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-                if (e.affectsConfiguration(Constants.SETTINGS_READ_ONLY_RULES)) {
-                    await SharedTreeProviders.ds?.refresh();
-                    await SharedTreeProviders.uss?.refresh();
+                const queueTimeout = SettingsConfig.getDirectValue(
+                    Constants.SETTINGS_ZOSMF_QUEUE_TIMEOUT,
+                    Constants.ZOSMF_DEFAULT_REQUEST_QUEUE_TIMEOUT
+                );
+                ZosmfRestClient.setThrottlingOptions({
+                    queueTimeout,
+                });
+                ZoweLogger.info(`z/OSMF queue timeout set to ${queueTimeout} milliseconds.`);
+            }
+            if (e.affectsConfiguration(Constants.SETTINGS_READ_ONLY_RULES)) {
+                if (SharedInit.holdIfUntrusted(e)) {
+                    return;
                 }
-            })
-        );
+                await SharedTreeProviders.ds?.refresh();
+                await SharedTreeProviders.uss?.refresh();
+            }
+        });
 
         context.subscriptions.push(
             ZoweExplorerApiRegister.getInstance().onProfileUpdated((profile) => SharedUtils.handleProfileChange(providers, profile))
@@ -583,7 +603,7 @@ export class SharedInit {
         );
     }
 
-    /** Recreates the team config watcher for the approved project folder. Called at activation and whenever that folder changes. */
+    /** Recreates the team config watcher for the approved project folder, or just removes it when there is none. Call whenever trust is granted or revoked. */
     public static rebindProjectConfigWatcher(context: vscode.ExtensionContext): void {
         SharedInit.projectConfigWatcher?.dispose();
         SharedInit.projectConfigWatcher = undefined;
@@ -642,7 +662,19 @@ export class SharedInit {
         ZoweLogger.trace("shared.init.initSubscribers called.");
         const theTreeView = theProvider.getTreeView();
         context.subscriptions.push(theTreeView);
-        context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(async (e) => SharedInit.setupRemoteWorkspaceFolders(e)));
+        context.subscriptions.push(
+            vscode.workspace.onDidChangeWorkspaceFolders(async (e) => {
+                // A changed project folder needs a reload: don't read anything. Checked here too, so
+                // this doesn't depend on the trust listener in extension.ts running first.
+                if (gateIfProjectChanged()) {
+                    return;
+                }
+                // Wait for the trust check this folder change started (it may disable Zowe
+                // Explorer), so remote folders are read only after it finishes.
+                await runExclusive(() => Promise.resolve());
+                await SharedInit.setupRemoteWorkspaceFolders(e);
+            })
+        );
         theTreeView.onDidCollapseElement(async (e) => {
             await theProvider.onCollapsibleStateChange?.(e.element, vscode.TreeItemCollapsibleState.Collapsed);
         });
@@ -660,9 +692,92 @@ export class SharedInit {
         });
     }
 
+    private static configListeners: ((e: vscode.ConfigurationChangeEvent) => Promise<void>)[] = [];
+    private static deferredConfigChanges = new Set<vscode.ConfigurationChangeEvent>();
+
+    /**
+     * Registers a settings listener that only acts while Zowe Explorer is trusted. Changes made
+     * while it isn't are held and replayed by
+     * {@link replayDeferredConfigChanges} once trust is granted, so a workspace setting can't
+     * trigger actions such as a credential manager update or clearing history in the meantime.
+     */
+    public static registerConfigurationListener(
+        context: vscode.ExtensionContext,
+        listener: (e: vscode.ConfigurationChangeEvent) => Promise<void>
+    ): void {
+        SharedInit.configListeners.push(listener);
+        context.subscriptions.push(
+            vscode.workspace.onDidChangeConfiguration(async (e) => {
+                if (!WorkspaceTrustFlag.isTrusted) {
+                    SharedInit.deferredConfigChanges.add(e);
+                    return;
+                }
+                await listener(e);
+            }),
+            { dispose: () => (SharedInit.configListeners = SharedInit.configListeners.filter((l) => l !== listener)) }
+        );
+    }
+
+    /**
+     * For listeners that run several steps: true (and the change is held for later) if Zowe
+     * Explorer is no longer trusted, so the remaining steps wait until trust is granted again.
+     */
+    public static holdIfUntrusted(e: vscode.ConfigurationChangeEvent): boolean {
+        if (WorkspaceTrustFlag.isTrusted) {
+            return false;
+        }
+        SharedInit.deferredConfigChanges.add(e);
+        return true;
+    }
+
+    /**
+     * Replays settings changes held while Zowe Explorer wasn't trusted, merged into one change so
+     * each listener runs once. Listeners read the current values. If Zowe Explorer becomes
+     * untrusted again partway through, the changes stay held.
+     */
+    public static async replayDeferredConfigChanges(): Promise<void> {
+        const changes = [...SharedInit.deferredConfigChanges];
+        if (changes.length === 0) {
+            return;
+        }
+        SharedInit.deferredConfigChanges.clear();
+        const merged: vscode.ConfigurationChangeEvent = {
+            affectsConfiguration: (section, scope) => changes.some((change) => change.affectsConfiguration(section, scope)),
+        };
+        for (const listener of SharedInit.configListeners) {
+            if (!WorkspaceTrustFlag.isTrusted) {
+                // Listeners only read current values, so running one again later is harmless.
+                for (const change of changes) {
+                    SharedInit.deferredConfigChanges.add(change);
+                }
+                return;
+            }
+            try {
+                await listener(merged);
+            } catch (err) {
+                ZoweLogger.warn(`Applying a settings change after trust was granted failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+    }
+
+    // Set when remote workspace folders were skipped because Zowe Explorer wasn't trusted.
+    private static remoteFoldersPending = false;
+
+    /** Reads the remote workspace folders skipped while Zowe Explorer wasn't trusted. Called when a disabled session resumes after trust is granted. */
+
+    public static async replaySkippedRemoteWorkspaceFolders(): Promise<void> {
+        if (!SharedInit.remoteFoldersPending) {
+            return;
+        }
+        SharedInit.remoteFoldersPending = false;
+        await SharedInit.setupRemoteWorkspaceFolders();
+    }
+
     public static async setupRemoteWorkspaceFolders(e?: vscode.WorkspaceFoldersChangeEvent, profileType?: string): Promise<void> {
         // Reopened zowe-ds/zowe-uss folders are read with the user's credentials, so don't read them before trust is granted.
         if (!WorkspaceTrustFlag.isTrusted) {
+            // Read them once trust is granted (all current remote folders, so none are missed).
+            SharedInit.remoteFoldersPending = true;
             return;
         }
         const profInfo = Profiles.getInstance();

@@ -389,9 +389,10 @@ export class ProfilesUtils {
     public static async readConfigFromDisk(warnForMissingSchema?: boolean): Promise<void> {
         ZoweLogger.trace("ProfilesUtils.readConfigFromDisk called.");
         const profInfo = await ProfilesUtils.setupProfileInfo();
-        // Use the approved project folder, not the current workspace root, so reads while a
-        // decision is pending keep using the last trusted folder. Only ask about untrusted
-        // config while trusted; while gated, trust is granted only through the main trust flow.
+        // Use the approved project folder, not the current workspace root, so a folder that isn't
+        // trusted can't supply config. Only ask about untrusted config while trusted; while
+        // disabled, trust is granted only through the main trust prompt.
+
         const projectPath = getApprovedProjectDir();
         if (projectPath != null) {
             await profInfo.readProfilesFromDisk({
@@ -1002,6 +1003,8 @@ export class ProfilesUtils {
             return [...new Set(Object.keys(skippedFiles).map((configFile) => path.dirname(configFile)))];
         } catch (err) {
             // Fall back to asking about the workspace only; real config errors show up again after trust is granted.
+            // This is safe: the scan only builds the trust dialog. Every config read still checks each file
+            // against the trusted list and asks about an untrusted parent folder before using it.
             ZoweLogger.warn(`Config discovery for the trust prompt failed: ${err instanceof Error ? err.message : String(err)}`);
             return [];
         }

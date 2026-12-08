@@ -7,6 +7,7 @@ All notable changes to the "zowe-explorer-ftp-extension" extension will be docum
 ### Bug fixes
 
 - Updated Zowe SDKs to `8.43.0` for technical currency. [#4556](https://github.com/zowe/zowe-explorer-vscode/pull/4556)
+- Updated Zowe SDKs to `8.44.2` for technical currency. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 
 ## `3.6.1`
 

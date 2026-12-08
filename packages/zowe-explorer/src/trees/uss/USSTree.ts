@@ -590,8 +590,9 @@ export class USSTree extends ZoweTreeProvider<IZoweUSSTreeNode> implements Types
     public async getChildren(element?: IZoweUSSTreeNode | undefined): Promise<IZoweUSSTreeNode[]> {
         ZoweLogger.trace("USSTree.getChildren called.");
         if (!WorkspaceTrustFlag.isTrusted) {
-            // While gated, show no sessions so the view shows the "Enable Zowe Explorer"
+            // While untrusted, show no sessions so the view shows the "Enable Zowe Explorer"
             // welcome content. The sessions are kept and come back when trust is granted.
+
             return [];
         }
         if (element) {
@@ -805,7 +806,8 @@ export class USSTree extends ZoweTreeProvider<IZoweUSSTreeNode> implements Types
     public updateFavorites(): void {
         ZoweLogger.trace("USSTree.upldateFavorites called.");
         const favoritesArray = [];
-        this.mFavorites.forEach((profileNode) => {
+        // Includes favorites hidden while trust is revoked, so they stay saved.
+        TreeViewUtils.favoritesToSave(this).forEach((profileNode) => {
             profileNode.children.forEach((fav) => {
                 const favoriteEntry = "[" + profileNode.label.toString() + "]: " + fav.fullPath + "{" + SharedContext.getBaseContext(fav) + "}";
                 favoritesArray.push(favoriteEntry);

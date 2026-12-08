@@ -213,6 +213,21 @@ describe("ProfilesCache", () => {
         existsSync.mockRestore();
     });
 
+    it("getProfileInfo creates the SDK reader again when overrideWithEnv changes, and reuses it otherwise", async () => {
+        const existsSync = vi.spyOn(fs, "existsSync").mockImplementation((() => undefined) as any);
+        vi.spyOn(FileManagement, "getZoweDir").mockReturnValue(fakeZoweDir);
+        const cache = new ProfilesCache(fakeLogger as unknown as imperative.Logger, __dirname);
+        const first = await cache.getProfileInfo();
+        expect(await cache.getProfileInfo()).toBe(first);
+
+        // e.g. the setting's effective value changed once a workspace was trusted
+        (cache as any).overrideWithEnv = true;
+        const second = await cache.getProfileInfo();
+        expect(second).not.toBe(first);
+        expect(await cache.getProfileInfo()).toBe(second);
+        existsSync.mockRestore();
+    });
+
     describe("getCredentialManagerOptions", () => {
         it("should return undefined if imperative.json does not exist", () => {
             vi.spyOn(fs, "existsSync").mockReturnValue(false);

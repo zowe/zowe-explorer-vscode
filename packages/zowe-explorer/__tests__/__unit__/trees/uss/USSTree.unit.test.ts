@@ -513,6 +513,29 @@ describe("USSTree Unit Tests - Function removeFavorite", () => {
         await globalMocks.testTree.removeFavorite(blockMocks.testDir);
         expect(globalMocks.testTree.mFavorites[0].children.length).toEqual(1);
     });
+
+    it("still saves a favorite hidden by revoked trust when another favorite is saved", () => {
+        const globalMocks = createGlobalMocks();
+        const tree = globalMocks.testTree;
+        const favProfile = (label: string, path: string): any => ({
+            label,
+            children: [{ fullPath: path, contextValue: Constants.USS_DIR_CONTEXT + Constants.FAV_SUFFIX }],
+        });
+        const fromA = favProfile("a_only", "/u/a");
+        const shared = favProfile("dev", "/u/dev");
+        tree.mFavorites = [fromA, shared];
+        // Revoking trust in project A hides A's favorite
+        TreeViewUtils.hideSessionNode(tree, fromA);
+        expect(tree.mFavorites).toEqual([shared]);
+        const updateFavorites = vi.spyOn((tree as any).mPersistence, "updateFavorites").mockImplementation(() => {});
+
+        // Editing a remaining favorite saves the whole list
+        tree.updateFavorites();
+
+        const saved: string[] = (updateFavorites.mock.calls[0][0] as any).favorites;
+        expect(saved).toEqual(expect.arrayContaining([expect.stringMatching(/^\[dev\]: \/u\/dev/), expect.stringMatching(/^\[a_only\]: \/u\/a/)]));
+        updateFavorites.mockRestore();
+    });
 });
 
 describe("USSTree Unit Tests - Function removeFavProfile", () => {
@@ -1809,12 +1832,12 @@ describe("USSTree Unit Tests - Function getChildren", () => {
         }
     });
 
-    it("returns no children while the workspace trust flag is off (gated session)", async () => {
+    it("returns no children while Zowe Explorer is disabled by folder trust", async () => {
         const globalMocks = createGlobalMocks();
         WorkspaceTrustFlag.set(false);
 
-        // session nodes are retained but not served, so the view shows the untrusted
-        // welcome content (Enable Zowe Explorer) instead of populated-but-inert trees
+        // Session nodes are kept but not shown, so the view shows the welcome content for an
+        // untrusted folder (Enable Zowe Explorer) instead of trees that don't work
         expect(await globalMocks.testTree.getChildren()).toEqual([]);
 
         WorkspaceTrustFlag.set(true);

@@ -57,9 +57,9 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      */
     public static showZoweConfigError(errorDetails: string): void {
         if (!WorkspaceTrustFlag.isTrusted) {
-            // Before trust, config can be read before profiles are fully set up (e.g. by an
-            // extender's initForZowe), so the error may not be real. Log it; activation reads
-            // the config again after trust and shows the error then if it persists.
+            // Before trust, config can be read before profiles are fully set up (for example, by an
+            // extender's initForZowe), so the error may not be real. Only log it: activation reads
+            // the config again after trust and shows the error then if it's still there.
             ZoweLogger.warn(`Zowe config error pending the folder trust decision in workspace ${trustLogWorkspace()}: ${errorDetails}`);
             return;
         }
@@ -310,15 +310,26 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
         return Constants.PROFILES_CACHE.ssoLogout(null, profileName);
     }
 
-    // Profile types whose reloadProfiles ran while profiles were restricted (before trust, or after it was revoked).
-    private static pendingReloadTypes = new Set<string>();
+    // Profile types whose reloadProfiles ran while Zowe Explorer wasn't trusted (before trust or after it was revoked).
+    // `undefined` stands for a reloadProfiles() call without a profile type.
+    private static pendingReloadTypes = new Set<string | undefined>();
 
-    /** Re-runs reloadProfiles for the profile types requested while profiles were restricted. */
+    /**
+     * Re-runs reloadProfiles for the profile types requested while Zowe Explorer wasn't trusted.
+     * A request that fails stays queued for the next replay, and doesn't stop the others.
+     */
     public static async replayPendingReloads(): Promise<void> {
-        const types = [...ZoweExplorerExtender.pendingReloadTypes];
-        ZoweExplorerExtender.pendingReloadTypes.clear();
-        for (const profileType of types) {
-            await ZoweExplorerExtender.getInstance().reloadProfiles(profileType);
+        for (const profileType of [...ZoweExplorerExtender.pendingReloadTypes]) {
+            // Removed first: if trust is lost again meanwhile, reloadProfiles queues it again.
+            ZoweExplorerExtender.pendingReloadTypes.delete(profileType);
+            try {
+                await ZoweExplorerExtender.getInstance().reloadProfiles(profileType);
+            } catch (err) {
+                ZoweExplorerExtender.pendingReloadTypes.add(profileType);
+                ZoweLogger.warn(
+                    `Replaying reloadProfiles(${profileType ?? ""}) after trust was granted failed: ${err instanceof Error ? err.message : String(err)}`
+                );
+            }
         }
     }
 
@@ -332,14 +343,30 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      * @param profileType optional profile type that the extender can specify
      */
     public async reloadProfiles(profileType?: string): Promise<void> {
-        if ((this.getProfilesCache() as unknown as { restrictedMode?: boolean })?.restrictedMode && profileType != null) {
-            // Run it again once trust is granted, so extender sessions (e.g. the FTP default profile) still appear in the trees.
+        const isPaused = (): boolean =>
+            (this.getProfilesCache() as unknown as { restrictedMode?: boolean })?.restrictedMode === true || !WorkspaceTrustFlag.isTrusted;
+        // While untrusted, profiles can't be read and the trees are empty, so the rest of this
+        // call is replayed after trust is granted. That way extender sessions (for example, the
+        // FTP default profile) still appear. Queue before the refresh, so a grant during the
+        // refresh still replays this type.
+
+        const queuedForTrust = isPaused();
+        if (queuedForTrust) {
             ZoweExplorerExtender.pendingReloadTypes.add(profileType);
         }
         // sequentially reload the internal profiles cache to satisfy all the newly added profile types
         await ZoweExplorerExtender.refreshProfilesQueue.add(async (): Promise<void> => {
             await this.getProfilesCache()?.refresh();
         });
+        if (queuedForTrust) {
+            // The replay after the grant does the rest, whether or not trust arrived meanwhile.
+            return;
+        }
+        if (isPaused()) {
+            // Trust was lost during the refresh.
+            ZoweExplorerExtender.pendingReloadTypes.add(profileType);
+            return;
+        }
         // profileType is used to load a default extender profile if no other profiles are populating the trees
         await this.datasetProvider?.addSession({ profileType });
         await this.datasetProvider?.refreshFavorites(profileType);

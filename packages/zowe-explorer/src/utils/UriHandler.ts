@@ -10,7 +10,7 @@
  */
 
 import { commands, l10n, ProviderResult, Uri, UriHandler } from "vscode";
-import { FsAbstractUtils, Gui, ZoweScheme, handleError } from "../../../zowe-explorer-api/src";
+import { FsAbstractUtils, Gui, UriFsInfo, ZoweScheme, handleError } from "../../../zowe-explorer-api/src";
 import { DatasetFSProvider } from "../trees/dataset/DatasetFSProvider";
 import { UssFSProvider } from "../trees/uss/UssFSProvider";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -60,12 +60,7 @@ export class ZoweUriHandler implements UriHandler {
         }
 
         // Only act on URIs that reference a profile that exists in the user's configuration.
-        let uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>;
-        try {
-            uriInfo = FsAbstractUtils.getInfoForUri(parsedUri, Profiles.getInstance());
-        } catch (err) {
-            uriInfo = undefined;
-        }
+        const uriInfo = ZoweUriHandler.lookupProfile(parsedUri);
         if (uriInfo?.profile == null) {
             ZoweLogger.warn(
                 `Rejected external URI request: profile "${uriInfo?.profileName ?? "<unknown>"}" does not exist in the current configuration.`
@@ -81,13 +76,7 @@ export class ZoweUriHandler implements UriHandler {
                 return;
             }
             // Only continue if the profile still points at the host the user approved.
-            let confirmedInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>;
-            try {
-                confirmedInfo = FsAbstractUtils.getInfoForUri(parsedUri, Profiles.getInstance());
-            } catch (err) {
-                confirmedInfo = undefined;
-            }
-            if (ZoweUriHandler.endpointOf(confirmedInfo) !== approvedEndpoint) {
+            if (ZoweUriHandler.endpointOf(ZoweUriHandler.lookupProfile(parsedUri)) !== approvedEndpoint) {
                 ZoweLogger.warn(`Rejected external URI request: the endpoint of profile "${uriInfo.profileName}" changed during confirmation.`);
                 return;
             }
@@ -99,15 +88,14 @@ export class ZoweUriHandler implements UriHandler {
     }
 
     /** Asks the user to confirm the profile, host and resource a link will open. Dismissing it counts as no. */
-    private async confirmRequest(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): Promise<boolean> {
+    private async confirmRequest(parsedUri: Uri, uriInfo: UriFsInfo): Promise<boolean> {
         const resourcePath = ZoweUriHandler.effectiveResource(parsedUri, uriInfo);
         const host: string = uriInfo.profile.profile?.host ?? "?";
         const openButton = l10n.t("Open");
         const choice = await Gui.warningMessage(
             l10n.t({
                 message:
-                    "An external application is requesting to open {0} with profile {1} (host: {2}). " +
-                    "This accesses the mainframe using your credentials. Only continue if you trust the source of this link.",
+                    "An external application is requesting to open {0} with profile {1} (host: {2}). This accesses the mainframe using your credentials. Only continue if you trust the source of this link.",
                 args: [resourcePath, uriInfo.profile.name, host],
                 comment: ["Resource path", "Profile name", "Host name"],
             }),
@@ -116,14 +104,23 @@ export class ZoweUriHandler implements UriHandler {
         return choice === openButton;
     }
 
+    /** The link's profile in the current configuration, or undefined if it can't be resolved. */
+    private static lookupProfile(uri: Uri): UriFsInfo | undefined {
+        try {
+            return FsAbstractUtils.getInfoForUri(uri, Profiles.getInstance());
+        } catch (err) {
+            return undefined;
+        }
+    }
+
     /** Host and port of the link's profile, to detect a change while the dialog is open. */
-    private static endpointOf(uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri> | undefined): string | undefined {
+    private static endpointOf(uriInfo: UriFsInfo | undefined): string | undefined {
         const profile = uriInfo?.profile?.profile;
         return profile == null ? undefined : `${String(profile.host)}:${String(profile.port)}`;
     }
 
     /** The resource that will actually be fetched, including a data set pattern or USS search path from the query. */
-    private static effectiveResource(parsedUri: Uri, uriInfo: ReturnType<typeof FsAbstractUtils.getInfoForUri>): string {
+    private static effectiveResource(parsedUri: Uri, uriInfo: UriFsInfo): string {
         const query = new URLSearchParams(parsedUri.query);
         if (parsedUri.scheme === (ZoweScheme.USS as string)) {
             // Like UssFSProvider.listFiles, a searchPath query overrides the path at any depth.

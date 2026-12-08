@@ -91,17 +91,19 @@ export interface IApiExplorerExtender {
 
     /**
      * Whether Zowe Explorer has finished starting and is allowed to run its commands and
-     * providers. False while it's waiting for trust at startup, and while a running session is
-     * gated. Use onDidChangeWorkspaceTrust to react when trust is granted or revoked.
+     * providers. False while it's waiting for trust at startup, and while it's disabled after
+     * trust is revoked. Use onDidChangeWorkspaceTrust to react when trust is granted or revoked.
      * @version 3.7.0 or newer of Zowe Explorer
      */
     isReady?(): boolean;
 
     /**
-     * Whether Zowe Explorer is currently trusted to run. This is Zowe Explorer's own trust
-     * check for its configuration folders, not VS Code's `workspace.isTrusted`. An unanswered
-     * prompt counts as untrusted. While this is false, profile reads and the mainframe API
-     * getters throw a `TrustPendingError`.
+     * Whether Zowe Explorer trusts its workspace configuration sources. Zowe Explorer tracks this
+     * separately from VS Code's `workspace.isTrusted`. A decision the user hasn't made yet counts
+     * as untrusted. While untrusted, profile reads (such as `getProfiles` and `loadNamedProfile`)
+     * throw `TrustPendingError`, and mainframe API lookups return a disabled client whose methods
+     * throw on use. Clients obtained while trusted also stop working when trust is revoked. To get
+     * a working client after trust is granted, repeat the lookup.
      * @version 3.7.0 or newer of Zowe Explorer
      */
     isWorkspaceTrusted?(): boolean;
@@ -109,7 +111,7 @@ export interface IApiExplorerExtender {
     /**
      * Fires when Zowe Explorer becomes trusted (`true`) or untrusted (`false`). Use it to wait
      * for trust before starting, or to pause requests while untrusted, instead of catching
-     * `TrustPendingError` on every call. Moving between "pending" and "declined" doesn't fire,
+     * `TrustPendingError` on every call. Going from "not decided yet" to "declined" doesn't fire,
      * since both are untrusted.
      * @version 3.7.0 or newer of Zowe Explorer
      */
@@ -120,7 +122,10 @@ export interface IApiExplorerExtender {
      * "Zowe Explorer: Review Folder Trust" command, so an extension can offer its own way to
      * review trust when Zowe Explorer is disabled. Resolves once the user has
      * answered, to whether Zowe Explorer is trusted afterwards. If it's already trusted, no
-     * dialog is shown and it resolves to `true`.
+     * dialog is shown and it resolves to `true`; unlike the command, it never offers to revoke
+     * trust. If the project folder changed since the window opened, it offers Reload Window
+     * instead and resolves to `false`.
+
      * @version 3.7.0 or newer of Zowe Explorer
      */
     reviewWorkspaceTrust?(): Promise<boolean>;

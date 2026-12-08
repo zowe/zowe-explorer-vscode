@@ -296,7 +296,7 @@ describe("ZosJobsProvider unit tests - Function getChildren", () => {
         expect(context).toContain("_type=zosmf");
     });
 
-    it("returns no children while the workspace trust flag is off (gated session)", async () => {
+    it("returns no children while Zowe Explorer is disabled by folder trust", async () => {
         const globalMocks = await createGlobalMocks();
         const blockMocks = createBlockMocks(globalMocks);
         mocked(vscode.window.createTreeView).mockReturnValueOnce(blockMocks.treeView);
@@ -304,8 +304,8 @@ describe("ZosJobsProvider unit tests - Function getChildren", () => {
         testTree.mSessionNodes.push(blockMocks.jobSessionNode);
         WorkspaceTrustFlag.set(false);
 
-        // session nodes are retained but not served, so the view shows the untrusted
-        // welcome content (Enable Zowe Explorer) instead of populated-but-inert trees
+        // Session nodes are kept but not shown, so the view shows the welcome content for an
+        // untrusted folder (Enable Zowe Explorer) instead of trees that don't work
         expect(await testTree.getChildren()).toEqual([]);
 
         WorkspaceTrustFlag.set(true);

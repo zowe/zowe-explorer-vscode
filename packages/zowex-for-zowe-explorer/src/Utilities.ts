@@ -38,8 +38,9 @@ export class Utilities {
      * Blocks the command if Zowe Explorer isn't trusted. Needed because these SSH commands
      * connect directly rather than through Zowe Explorer's API, and disabled menu items don't
      * stop a command being run from code. Checked again after prompts, since trust can change meanwhile.
-     * Fails closed: an API without isWorkspaceTrusted (never the case in practice, since this
-     * package ships inside the same Zowe Explorer build) also blocks.
+     * An API without isWorkspaceTrusted also blocks the command. That isn't expected, since this
+     * package ships inside the same Zowe Explorer build.
+
      */
     private static checkWorkspaceTrusted(zoweExplorerApi: IApiExplorerExtender): boolean {
         if (zoweExplorerApi.isWorkspaceTrusted?.() !== true) {
@@ -64,6 +65,10 @@ export class Utilities {
         if (!profile?.profile) {
             return;
         }
+        // Trust may have been lost while the profile prompt was open; check before contacting the host.
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+            return;
+        }
         let configuredServerPath = ConfigUtils.getServerPath(profile.profile);
         const sshSession = ZSshUtils.buildSession(profile.profile);
         using sessionHandle = new SessionContext(sshSession);
@@ -85,6 +90,10 @@ export class Utilities {
         }
         let deployStatus = false;
         if (!(await ZSshUtils.lacksWriteAccess(sessionHandle, deployDirectory))) {
+            // The permission check went to the host; check trust again before deploying.
+            if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+                return;
+            }
             deployStatus = await deployWithProgress(sessionHandle, deployDirectory);
             if (!deployStatus) {
                 return;
@@ -152,6 +161,10 @@ export class Utilities {
         }
 
         await ConfigUtils.showSessionInTree(profile.name!, false, zoweExplorerApi);
+        // Trust may have changed while the tree updated; check before contacting the host.
+        if (!Utilities.checkWorkspaceTrusted(zoweExplorerApi)) {
+            return;
+        }
 
         // Create error callback for uninstall operation
         const errorCallback = SshErrorHandler.getInstance().createErrorCallback(ZoweExplorerApiType.All, "Server uninstall");

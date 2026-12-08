@@ -176,11 +176,7 @@ export class USSInit {
                 }
             })
         );
-        context.subscriptions.push(
-            vscode.workspace.onDidChangeConfiguration(async (e) => {
-                await ussFileProvider.onDidChangeConfiguration(e);
-            })
-        );
+        SharedInit.registerConfigurationListener(context, (e) => ussFileProvider.onDidChangeConfiguration(e));
         context.subscriptions.push(
             vscode.workspace.onDidOpenTextDocument((doc) => {
                 if (doc.uri.scheme !== ZoweScheme.USS) {

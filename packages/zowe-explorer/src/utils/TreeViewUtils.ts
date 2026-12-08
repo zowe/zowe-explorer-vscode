@@ -83,16 +83,50 @@ export class TreeViewUtils {
         treeProvider.mOnDidChangeTreeData.fire(node);
     }
 
+    // Session and favorite nodes hidden because their profile disappeared when trust in the project
+    // folder was revoked. Kept so they can be put back unchanged when trust is granted again.
+    private static hiddenNodes = new WeakMap<IZoweTree<IZoweTreeNode>, { node: IZoweTreeNode; favorite: boolean }[]>();
+
     /**
      * Hides a session or favorite node without removing its saved data (favorites, history,
-     * saved session). Used when a profile may only be unavailable for now, e.g. after the
-     * project folder changed, so switching back restores it.
+     * saved session). Used when a profile is unavailable only because trust in the project folder
+     * was revoked; {@link restoreHiddenSessionNodes} puts it back when trust is granted again.
      */
     public static hideSessionNode(treeProvider: IZoweTree<IZoweTreeNode>, node: IZoweTreeNode): void {
         ZoweLogger.trace("TreeViewUtils.hideSessionNode called.");
+        const favorite = treeProvider.mFavorites.includes(node);
         treeProvider.mSessionNodes = treeProvider.mSessionNodes.filter((sessNode) => sessNode !== node);
         treeProvider.mFavorites = treeProvider.mFavorites.filter((favNode) => favNode !== node);
-        treeProvider.refresh();
+        const hidden = TreeViewUtils.hiddenNodes.get(treeProvider) ?? [];
+        hidden.push({ node, favorite });
+        TreeViewUtils.hiddenNodes.set(treeProvider, hidden);
+    }
+
+    /**
+     * The tree's favorites, including those hidden while trust is revoked. Favorites are saved
+     * as a whole list, so saving only the visible ones would delete the hidden ones from storage.
+     */
+    public static favoritesToSave(treeProvider: IZoweTree<IZoweTreeNode>): IZoweTreeNode[] {
+        const hidden = (TreeViewUtils.hiddenNodes.get(treeProvider) ?? []).filter((entry) => entry.favorite).map((entry) => entry.node);
+        return [...treeProvider.mFavorites, ...hidden];
+    }
+
+    /** Puts back hidden session and favorite nodes whose profile is available again. */
+    public static restoreHiddenSessionNodes(treeProvider: IZoweTree<IZoweTreeNode>, isAvailable: (profileName: string) => boolean): void {
+        const hidden = TreeViewUtils.hiddenNodes.get(treeProvider) ?? [];
+        const stillHidden: { node: IZoweTreeNode; favorite: boolean }[] = [];
+        for (const entry of hidden) {
+            const name = entry.node.label.toString().trim();
+            if (!isAvailable(name)) {
+                stillHidden.push(entry);
+                continue;
+            }
+            const nodes = entry.favorite ? treeProvider.mFavorites : treeProvider.mSessionNodes;
+            if (!nodes.some((existing) => existing.label.toString().trim() === name)) {
+                nodes.push(entry.node);
+            }
+        }
+        TreeViewUtils.hiddenNodes.set(treeProvider, stillHidden);
     }
 
     public static async removeSession(treeProvider: IZoweTree<IZoweTreeNode>, profileName: string): Promise<void> {

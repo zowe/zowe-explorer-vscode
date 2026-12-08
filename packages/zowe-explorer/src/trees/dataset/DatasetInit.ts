@@ -207,11 +207,7 @@ export class DatasetInit {
             vscode.commands.registerCommand("zowe.ds.copyName", async (node: IZoweDatasetTreeNode) => DatasetActions.copyName(node))
         );
 
-        context.subscriptions.push(
-            vscode.workspace.onDidChangeConfiguration(async (e) => {
-                await datasetProvider.onDidChangeConfiguration(e);
-            })
-        );
+        SharedInit.registerConfigurationListener(context, (e) => datasetProvider.onDidChangeConfiguration(e));
 
         context.subscriptions.push(
             vscode.commands.registerCommand("zowe.ds.pdsSearchFor", async (node: IZoweDatasetTreeNode) => DatasetSearch.search(context, node))

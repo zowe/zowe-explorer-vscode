@@ -24,9 +24,9 @@ describe("Poller", () => {
         vi.useRealTimers();
     });
 
-    it("keeps polling through trust-gated ticks and resumes once the gate reopens", async () => {
-        // The session gate is transient: the same request succeeds once trust is granted,
-        // so a TrustPendingError must skip the tick instead of killing the registration.
+    it("keeps polling while Zowe Explorer is disabled and succeeds once it is trusted again", async () => {
+        // Being disabled is temporary: the same request works once trust is granted. So a
+        // TrustPendingError must skip this poll instead of removing the request.
         const request = vi
             .fn()
             .mockRejectedValueOnce(new TrustPendingError("gated"))
@@ -36,18 +36,18 @@ describe("Poller", () => {
         const reject = vi.fn();
 
         Poller.addRequest("gated-job", { msInterval: 1000, request, resolve, reject });
-        await vi.advanceTimersByTimeAsync(0); // first (gated) tick
-        await vi.advanceTimersByTimeAsync(1000); // second (gated) tick
+        await vi.advanceTimersByTimeAsync(0); // first poll (blocked)
+        await vi.advanceTimersByTimeAsync(1000); // second poll (blocked)
         expect(reject).not.toHaveBeenCalled();
         expect(resolve).not.toHaveBeenCalled();
 
-        await vi.advanceTimersByTimeAsync(1000); // gate reopened: polling resumed by itself
+        await vi.advanceTimersByTimeAsync(1000); // trusted again: polling resumed by itself
         expect(request).toHaveBeenCalledTimes(3);
         expect(resolve).toHaveBeenCalledWith("gated-job", "spool data");
         expect(reject).not.toHaveBeenCalled();
     });
 
-    it("still rejects and stops on non-gate errors", async () => {
+    it("still rejects and stops on other errors", async () => {
         const request = vi.fn().mockRejectedValue(new Error("connection refused"));
         const reject = vi.fn();
 

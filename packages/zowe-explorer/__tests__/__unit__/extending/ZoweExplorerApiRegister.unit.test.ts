@@ -133,7 +133,7 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             });
         });
 
-        it("fails closed for every API getter", () => {
+        it("returns a disabled API from every API getter", () => {
             const globalMocks = createGlobalMocks();
             const defaultProfile = globalMocks.profiles.getDefaultProfile();
             withTrustState(false, () => {
@@ -153,11 +153,11 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             withTrustState(false, () => {
                 for (const api of apis) {
                     expect(() => api.getSession()).toThrow(/Zowe Explorer is disabled/);
-                    // data members stay readable
+                    // Plain data members stay readable
                     expect(api.profile).toBe(defaultProfile);
                 }
             });
-            // trust restored: the same instances work again
+            // Trusted again: the same instances work again
             for (const api of apis) {
                 expect(typeof api.getSession).toBe("function");
             }
@@ -166,9 +166,9 @@ describe("ZoweExplorerApiRegister unit testing", () => {
         it("does not evaluate side-effectful property getters while untrusted", () => {
             const globalMocks = createGlobalMocks();
             const defaultProfile = globalMocks.profiles.getDefaultProfile();
-            // Mirrors zowex's SshCommonApi: reading `client` CONNECTS. While gated, the gate
-            // must refuse the property access itself - evaluating the getter to inspect the
-            // result would already have fired the side effect.
+            // Like zowex's SshCommonApi, reading `client` connects to the host. While Zowe
+            // Explorer is disabled, reading the property must throw without running the getter,
+            // because running it would already connect.
             const sideEffect = vi.fn();
             class SshLikeApi extends ZoweExplorerZosmf.UssApi {
                 public get client(): object {
@@ -181,7 +181,7 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             withTrustState(false, () => {
                 expect(() => api.client).toThrow(/Zowe Explorer is disabled/);
                 expect(sideEffect).not.toHaveBeenCalled();
-                // plain data members stay readable while gated
+                // Plain data members stay readable
                 expect(api.profile).toBe(defaultProfile);
             });
             // trusted again: the getter works normally through the same reference

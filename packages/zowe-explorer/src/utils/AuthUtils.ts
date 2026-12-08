@@ -186,8 +186,9 @@ export class AuthUtils {
      *************************************************************************************************************/
     public static async errorHandling(errorDetails: Error | string, moreInfo: ErrorContext = {}): Promise<boolean> {
         if (TrustPendingError.is(errorDetails)) {
-            // Blocked by the trust gate, which already showed a notification. Log instead of
-            // showing an error for every blocked operation.
+            // Blocked because Zowe Explorer isn't trusted, and a notification was already shown.
+            // Log instead of showing an error for every blocked operation.
+
             ZoweLogger.warn(
                 `Operation blocked pending the folder trust decision in workspace ${trustLogWorkspace()}: ${(errorDetails as Error).message}`
             );

@@ -815,16 +815,16 @@ describe("Shared Actions Unit Tests - Function refreshAll", () => {
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
     });
 
-    it("skips entirely while the session is gated: destructive reconciliation must not run", async () => {
+    it("does nothing while Zowe Explorer is disabled, so saved sessions aren't deleted", async () => {
         createGlobalMocks();
         const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
         const refreshProfilesSpy = vi.spyOn(SharedActions, "refreshProfiles").mockResolvedValue(undefined);
         refreshProfilesSpy.mockClear();
         WorkspaceTrustFlag.set(false);
         try {
-            // a vault/config event during a revoked session reaches refreshAll with a
-            // user-level-only cache; reconciling trees against it would delete saved
-            // sessions, favorites and history for project-only profiles
+            // After trust is revoked, a credential or config change can still call refreshAll,
+            // but the cache only has user-level profiles. Syncing the trees with it would delete
+            // saved sessions, favorites and history for profiles defined in the project.
             await SharedActions.refreshAll();
             expect(refreshProfilesSpy).not.toHaveBeenCalled();
         } finally {
@@ -872,44 +872,53 @@ describe("Shared Actions Unit Tests - Function refreshProfiles", () => {
 });
 
 describe("Shared Actions Unit Tests - Function refreshProvider", () => {
-    it("hides (without purging) sessions for missing profiles when preservePersisted is set", async () => {
+    it("keeps sessions and favorites while project trust is revoked and restores them when trusted again", async () => {
+        let allProfiles: { name: string }[] = [];
         const spies = [
-            vi.spyOn(TreeViewUtils, "addDefaultSession").mockClear().mockResolvedValue(undefined),
-            vi
-                .spyOn(ZoweExplorerApiRegister, "getInstance")
-                .mockClear()
-                .mockReturnValue({ registeredApiTypes: vi.fn().mockReturnValue([]) } as any),
+            vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValue(undefined),
+            vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({ registeredApiTypes: vi.fn().mockReturnValue([]) } as any),
             vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined),
-            vi.spyOn(Profiles, "getInstance").mockReturnValue({ allProfiles: [] } as any),
+            vi.spyOn(SharedActions, "returnIconState").mockImplementation(() => {}),
+            vi.spyOn(AuthUtils, "syncSessionNode").mockImplementation(() => {}),
+            vi.spyOn(Profiles, "getInstance").mockImplementation(() => ({ allProfiles }) as any),
         ];
-        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
-        const hideSessionNodeSpy = vi
-            .spyOn(TreeViewUtils, "hideSessionNode")
-            .mockClear()
-            .mockImplementation(() => {});
-        const staleNode = { label: "oldRootProfile", getProfileName: () => "oldRootProfile" } as unknown as IZoweTreeNode;
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockResolvedValue(undefined);
+        const session = { label: "a_only", getProfileName: () => "a_only" } as unknown as IZoweTreeNode;
+        const favorite = { label: "a_only", getProfileName: () => "a_only" } as unknown as IZoweTreeNode;
         const treeProvider: IZoweTree<IZoweTreeNode> = {
-            mSessionNodes: [staleNode],
-            mFavorites: [],
+            mSessionNodes: [session],
+            mFavorites: [favorite],
             refresh: vi.fn(),
+            refreshElement: vi.fn(),
         } as any;
+        try {
+            // Revoking trust hides the project profile
+            SharedActions.updateProfilesHiddenByTrust(["a_only", "dev"], ["dev"]);
+            await SharedActions.refreshProvider(treeProvider);
+            expect(treeProvider.mSessionNodes).toEqual([]);
+            expect(treeProvider.mFavorites).toEqual([]);
+            expect(removeSessionSpy).not.toHaveBeenCalled();
 
-        // the profile exists only in the PREVIOUS approved root: hide the node, keep the
-        // saved session, favorites and history so switching back restores them
-        await SharedActions.refreshProvider(treeProvider, false, true);
-        expect(hideSessionNodeSpy).toHaveBeenCalledWith(treeProvider, staleNode);
-        expect(removeSessionSpy).not.toHaveBeenCalled();
+            // A later ordinary refresh (e.g. the user selects refresh) still doesn't delete them
+            await SharedActions.refreshProvider(treeProvider);
+            expect(removeSessionSpy).not.toHaveBeenCalled();
 
-        // without the flag (a genuine config deletion), persisted state is removed as before
-        hideSessionNodeSpy.mockClear();
-        treeProvider.mSessionNodes = [staleNode];
-        await SharedActions.refreshProvider(treeProvider, false, false);
-        expect(removeSessionSpy).toHaveBeenCalledWith(treeProvider, "oldRootProfile");
-        expect(hideSessionNodeSpy).not.toHaveBeenCalled();
+            // Trusting again restores both original nodes
+            SharedActions.updateProfilesHiddenByTrust(["dev"], ["a_only", "dev"]);
+            allProfiles = [{ name: "a_only" }, { name: "dev" }];
+            await SharedActions.refreshProvider(treeProvider);
+            expect(treeProvider.mSessionNodes).toEqual([session]);
+            expect(treeProvider.mFavorites).toEqual([favorite]);
 
-        // persistent mocks would poison the rest of this describe (no per-test restore here)
-        for (const spy of [...spies, removeSessionSpy, hideSessionNodeSpy]) {
-            spy.mockRestore();
+            // A profile that was really deleted from the configuration is still removed
+            allProfiles = [{ name: "dev" }];
+            treeProvider.mFavorites = [];
+            await SharedActions.refreshProvider(treeProvider);
+            expect(removeSessionSpy).toHaveBeenCalledWith(treeProvider, "a_only");
+        } finally {
+            for (const spy of [...spies, removeSessionSpy]) {
+                spy.mockRestore();
+            }
         }
     });
 
@@ -1186,7 +1195,7 @@ describe("Shared Actions Unit Tests - Function updateSchemaCommand", () => {
             value: vi.fn().mockReturnValue(newMocks.mockProjectDir.fsPath),
             configurable: true,
         });
-        // updateSchemaCommand reads the APPROVED project directory, not the live workspace root
+        // updateSchemaCommand uses the project folder approved at startup, not the folder open now
         setApprovedProjectDir(newMocks.mockProjectDir.fsPath);
         Object.defineProperty(Profiles, "getInstance", {
             value: vi.fn(() => {

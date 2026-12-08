@@ -486,9 +486,10 @@ export class BaseProvider {
 
     protected _handleError(err: Error, opts?: HandleErrorOpts): void {
         if (TrustPendingError.is(err)) {
-            // Blocked by the trust gate, which already showed a notification, and a retry would
-            // fail the same way. Log instead of showing an error for every blocked read or save.
-            // The caller still gets the error, and unsaved editors stay unsaved.
+            // Blocked because Zowe Explorer isn't trusted. A notification was already shown and a
+            // retry would fail the same way, so log instead of showing an error for every blocked
+            // read or save. The caller still gets the error, and unsaved editors stay unsaved.
+
             try {
                 const workspace =
                     vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri.fsPath ?? "(no local folder)";

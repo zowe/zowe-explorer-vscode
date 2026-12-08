@@ -92,32 +92,32 @@
       {
         "view": "zowe.ds.explorer",
         "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'pending'"
+        "when": "zowe.workspaceTrustState == 'pending' || zowe.workspaceTrustState == 'untrusted'"
       },
       {
         "view": "zowe.uss.explorer",
         "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'pending'"
+        "when": "zowe.workspaceTrustState == 'pending' || zowe.workspaceTrustState == 'untrusted'"
       },
       {
         "view": "zowe.jobs.explorer",
         "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'pending'"
+        "when": "zowe.workspaceTrustState == 'pending' || zowe.workspaceTrustState == 'untrusted'"
       },
       {
         "view": "zowe.ds.explorer",
-        "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'untrusted'"
+        "contents": "%workspaceTrust.reloadWelcome%",
+        "when": "zowe.workspaceTrustState == 'reloadRequired'"
       },
       {
         "view": "zowe.uss.explorer",
-        "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'untrusted'"
+        "contents": "%workspaceTrust.reloadWelcome%",
+        "when": "zowe.workspaceTrustState == 'reloadRequired'"
       },
       {
         "view": "zowe.jobs.explorer",
-        "contents": "%workspaceTrust.welcome%",
-        "when": "zowe.workspaceTrustState == 'untrusted'"
+        "contents": "%workspaceTrust.reloadWelcome%",
+        "when": "zowe.workspaceTrustState == 'reloadRequired'"
       }
     ],
     "keybindings": [
@@ -1032,7 +1032,7 @@
       ],
       "view/title": [
         {
-          "when": "view =~ /^zowe\\.(ds|uss|jobs)\\.explorer$/ && zowe.workspaceTrustState != 'trusted'",
+          "when": "view =~ /^zowe\\.(ds|uss|jobs)\\.explorer$/ && (zowe.workspaceTrustState == 'pending' || zowe.workspaceTrustState == 'untrusted')",
           "command": "zowe.reviewWorkspaceTrust",
           "group": "navigation@0"
         },
@@ -2696,12 +2696,12 @@
   },
   "dependencies": {
     "@vscode/codicons": "^0.0.35",
-    "@zowe/core-for-zowe-sdk": "^8.44.0",
-    "@zowe/imperative": "^8.44.0",
-    "@zowe/secrets-for-zowe-sdk": "^8.44.0",
-    "@zowe/zos-files-for-zowe-sdk": "^8.44.0",
-    "@zowe/zos-jobs-for-zowe-sdk": "^8.44.0",
-    "@zowe/zosmf-for-zowe-sdk": "^8.44.0",
+    "@zowe/core-for-zowe-sdk": "^8.44.2",
+    "@zowe/imperative": "^8.44.2",
+    "@zowe/secrets-for-zowe-sdk": "^8.44.2",
+    "@zowe/zos-files-for-zowe-sdk": "^8.44.2",
+    "@zowe/zos-jobs-for-zowe-sdk": "^8.44.2",
+    "@zowe/zosmf-for-zowe-sdk": "^8.44.2",
     "@zowe/zowe-explorer-api": "workspace:*",
     "dayjs": "^1.11.11",
     "isbinaryfile": "4.0.4",

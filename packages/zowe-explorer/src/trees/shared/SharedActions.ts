@@ -309,27 +309,44 @@ export class SharedActions {
         await Promise.all(updatePromises);
     }
 
-    public static async refreshProvider(
-        treeProvider: IZoweTree<IZoweTreeNode>,
-        refreshProfiles?: boolean,
-        preservePersisted?: boolean
-    ): Promise<void> {
+    // Profiles that disappeared because trust in the project folder was revoked, not because they were
+    // deleted. Their sessions and favorites are hidden instead of removed, and come back if the
+    // profiles do (trust is granted again).
+    private static profilesHiddenByTrust = new Set<string>();
+
+    /** Records which profiles disappeared when trust was revoked, and clears those that came back when it was granted again. */
+    public static updateProfilesHiddenByTrust(profilesBefore: string[], profilesAfter: string[]): void {
+        const available = new Set(profilesAfter);
+        for (const name of profilesBefore) {
+            if (!available.has(name)) {
+                SharedActions.profilesHiddenByTrust.add(name);
+            }
+        }
+        for (const name of available) {
+            SharedActions.profilesHiddenByTrust.delete(name);
+        }
+    }
+
+    public static async refreshProvider(treeProvider: IZoweTree<IZoweTreeNode>, refreshProfiles?: boolean): Promise<void> {
         if (refreshProfiles) {
             await SharedActions.refreshProfiles();
         }
 
+        const isAvailable = (profileName: string): boolean => Profiles.getInstance().allProfiles.some((p) => p.name === profileName);
+        TreeViewUtils.restoreHiddenSessionNodes(treeProvider, isAvailable);
+
         for (const sessNode of [...treeProvider.mSessionNodes, ...treeProvider.mFavorites]) {
             const isFavoritesFolder = sessNode.label.toString() === vscode.l10n.t("Favorites");
-            if (isFavoritesFolder || Profiles.getInstance().allProfiles.some((p) => p.name === sessNode.label.toString().trim())) {
+            if (isFavoritesFolder || isAvailable(sessNode.label.toString().trim())) {
                 sessNode.dirty = true;
                 SharedActions.returnIconState(sessNode, treeProvider);
                 if (!isFavoritesFolder) {
                     AuthUtils.syncSessionNode((profile) => ZoweExplorerApiRegister.getCommonApi(profile), sessNode);
                 }
                 treeProvider.refreshElement(sessNode);
-            } else if (preservePersisted) {
-                // The profile may only be unavailable for now (e.g. the project folder changed):
-                // hide the node but keep its saved session, favorites and history.
+            } else if (SharedActions.profilesHiddenByTrust.has(sessNode.label.toString().trim())) {
+                // Only unavailable because trust was revoked: hide the node but keep
+                // its saved session, favorites and history.
                 TreeViewUtils.hideSessionNode(treeProvider, sessNode);
             } else {
                 await TreeViewUtils.removeSession(treeProvider, sessNode.label.toString().trim());
@@ -349,19 +366,14 @@ export class SharedActions {
     /**
      * Refreshes profiles and tree providers.
      */
-    /**
-     * @param preservePersisted when a session's profile is missing, hide the session but keep
-     * its saved session, favorites and history. Used on trust resume, where the profile may
-     * only be unavailable for now. By default, a missing profile is treated as deleted and its
-     * saved data is removed.
-     */
-    public static async refreshAll(preservePersisted = false): Promise<void> {
+    public static async refreshAll(): Promise<void> {
         ZoweLogger.trace("refresh.refreshAll called.");
 
         if (!WorkspaceTrustFlag.isTrusted) {
-            // While gated, only part of the configuration is available. Refreshing against it
-            // would delete saved sessions, favorites and history for the missing profiles, so
-            // skip; the trees are refreshed when trust is granted.
+            // While disabled, only user-level configuration is available. Refreshing against it
+            // would delete saved sessions, favorites and history for the missing profiles. The
+            // trees are refreshed when trust is granted.
+
             ZoweLogger.debug(`refreshAll skipped pending the folder trust decision in workspace ${trustLogWorkspace()}`);
             return;
         }
@@ -376,7 +388,7 @@ export class SharedActions {
         await SharedActions.refreshProfiles();
 
         for (const provider of Object.values(SharedTreeProviders.providers)) {
-            await SharedActions.refreshProvider(provider, false, preservePersisted);
+            await SharedActions.refreshProvider(provider, false);
         }
 
         SharedActions.refreshInProgress = false;

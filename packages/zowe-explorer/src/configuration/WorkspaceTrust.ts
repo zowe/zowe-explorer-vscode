@@ -18,13 +18,16 @@ import { WorkspaceTrustFlag } from "./WorkspaceTrustFlag";
 import { Constants } from "./Constants";
 
 /**
- * "pending" means the user hasn't answered the trust prompt yet. It's treated exactly like
- * "untrusted"; only the banner text in the Zowe tree views differs.
+ * "pending" covers an unanswered decision or a transition that must finish before access
+ * can reopen. "untrusted" records a decline or revocation. Both states show the same banner.
  *
  * A session that loses trust after it started is "gated": it stays loaded, but commands, API
- * calls and profile reads are blocked until trust is granted again.
+ * calls and profile reads are blocked until trust is granted again. A change of project
+ * sets "reloadRequired", which lasts for the rest of this host's lifetime.
+ * See the [workspace trust lifecycle](../../../../docs/ARCHITECTURE.md#workspace-trust-lifecycle)
+ * for the order of activation, resume, revocation, and extender notifications.
  */
-export type WorkspaceTrustState = "trusted" | "untrusted" | "pending";
+export type WorkspaceTrustState = "trusted" | "untrusted" | "pending" | "reloadRequired";
 
 export const TRUST_PROMPT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Trust") };
 export const TRUST_PROMPT_DONT_TRUST_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Don't Trust") };
@@ -38,8 +41,10 @@ const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
 const WORKSPACE_TRUSTED_CONTEXT = "zowe.workspaceTrusted";
 const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
 
+// The project folder this extension host started with (`dir` is undefined if there was none).
+// Set once by pinStartupProject; any later change means "reloadRequired".
+let startupProject: { dir: string | undefined } | undefined;
 let currentTrustState: WorkspaceTrustState | undefined;
-let trustStorage: vscode.Memento | undefined;
 let trustContext: vscode.ExtensionContext | undefined;
 let declinedSubjects = new Set<string>();
 const TRUSTED_WORKSPACE_FILES_KEY = "zowe.trustedWorkspaceFiles";
@@ -47,7 +52,8 @@ const TRUSTED_WORKSPACE_FILES_KEY = "zowe.trustedWorkspaceFiles";
 /** Stores the extension context, used to record trusted workspace files and to show the restricted views again if activation fails. */
 export function initializeWorkspaceTrust(context: vscode.ExtensionContext): void {
     trustContext = context;
-    trustStorage = context.globalState;
+    startupProject = undefined;
+    currentTrustState = undefined;
 }
 
 // Trust transitions (activation, resume, revocation, folder changes) run one at a time, so a
@@ -55,11 +61,21 @@ export function initializeWorkspaceTrust(context: vscode.ExtensionContext): void
 let lifecycleChain: Promise<unknown> = Promise.resolve();
 const lifecycleContext = new AsyncLocalStorage<boolean>();
 
+// Trust dialogs are shown one at a time, so two can never stack (e.g. a parent-folder prompt
+// or the reload offer arriving while the trust dialog is open waits its turn).
+let modalChain: Promise<unknown> = Promise.resolve();
+
+function showTrustModal<T>(show: () => Thenable<T>): Promise<T> {
+    const next = modalChain.then(show, show);
+    modalChain = next.catch(() => undefined);
+    return next;
+}
+
 /**
  * Starts work such as prompts and notifications without waiting for it, outside the lifecycle
- * lock. Async work started inside the lock stays "inside" it (AsyncLocalStorage), so without
- * this a toast answered minutes later would skip the queue and run alongside whatever
- * transition holds the lock at that point.
+ * lock. Use this for anything started inside a transition: async work started there counts as
+ * "inside" the lock (AsyncLocalStorage), so a toast answered minutes later would otherwise skip
+ * the queue and run alongside whatever transition holds the lock then.
  */
 export function runDetached(task: () => Promise<unknown>): void {
     void lifecycleContext.exit(() =>
@@ -128,6 +144,8 @@ export async function getTrustDecisionSet(): Promise<TrustDecisionSet> {
                 (dir) => !workspace.includes(dir) && !TrustedConfigManager.isDirTrustedWithoutPrompt(dir, FileManagement.getZoweDir())
             );
         } catch (err) {
+            // A failed scan counts as "none found" on purpose: every config read still checks
+            // each file and asks before using an untrusted parent folder.
             ZoweLogger.warn(`Ancestor config discovery failed: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
@@ -141,7 +159,7 @@ export function hasNewUntrustedSubjects(subjects: string[]): boolean {
     return subjects.some((subject) => !declinedSubjects.has(subject));
 }
 let sessionTeardownHandler: (() => Promise<void>) | undefined;
-let trustResumeHandler: (() => Promise<void>) | undefined;
+let trustResumeHandler: ((projectDir: string | undefined) => Promise<void>) | undefined;
 let trustResumedNotifier: (() => void) | undefined;
 let trustRevokeHandler: (() => Promise<void>) | undefined;
 
@@ -152,10 +170,11 @@ export function setSessionTeardownHandler(handler: (() => Promise<void>) | undef
 
 /**
  * Sets the action that brings a gated session back once trust is granted (it points profiles
- * and the config watcher at the trusted folder). It runs before the trusted state is set, so
- * commands and API clients reopen only if it succeeds; if it fails, the session stays gated.
+ * and the config watcher at `projectDir`, the project folder the trust check covered). It runs
+ * before the trusted state is set, so commands and API clients reopen only if it succeeds; if it
+ * fails, the session stays gated.
  */
-export function setTrustResumeHandler(handler: (() => Promise<void>) | undefined): void {
+export function setTrustResumeHandler(handler: ((projectDir: string | undefined) => Promise<void>) | undefined): void {
     trustResumeHandler = handler;
 }
 
@@ -165,9 +184,8 @@ export function setTrustResumedNotifier(notifier: (() => void) | undefined): voi
 }
 
 /**
- * Sets the action run when the user revokes trust in the current folder. It stops using that
- * folder's configuration, including credentials already loaded into memory. Declining a newly
- * added folder doesn't need this, because the previously trusted folder is still valid.
+ * Sets the action run when the user revokes trust in the project. It stops using that folder's
+ * configuration, including credentials already loaded into memory.
  */
 export function setTrustRevokeHandler(handler: (() => Promise<void>) | undefined): void {
     trustRevokeHandler = handler;
@@ -201,7 +219,7 @@ type SessionState = "inactive" | "activating" | "active";
 let sessionState: SessionState = "inactive";
 
 // A session owns registrations from the start of activation so a failed attempt can roll them back.
-export function isSessionActive(): boolean {
+export function hasSessionStarted(): boolean {
     return sessionState !== "inactive";
 }
 
@@ -214,7 +232,9 @@ export function setSessionState(state: SessionState): void {
 }
 
 let restrictedViews: vscode.Disposable[] = [];
-let pendingActivation: (() => Promise<unknown>) | undefined;
+// Gets the project folder the trust check covered, so activation uses that folder and not one
+// that became the project folder afterwards.
+let pendingActivation: ((projectDir: string | undefined) => Promise<unknown>) | undefined;
 
 export function getWorkspaceTrustState(): WorkspaceTrustState | undefined {
     return currentTrustState;
@@ -239,6 +259,9 @@ export function blockedFeatureError(member: string): Error {
 
 /** Same as {@link blockedFeatureError}, without the notification, for callers that tell the user themselves. */
 export function createBlockedFeatureError(member: string): Error {
+    if (currentTrustState === "reloadRequired") {
+        return new TrustPendingError(projectReloadMessage());
+    }
     const message = vscode.l10n.t({
         message: "{0} is unavailable because Zowe Explorer is disabled. To enable it, run 'Zowe Explorer: Review Folder Trust'.",
         args: [member],
@@ -249,6 +272,9 @@ export function createBlockedFeatureError(member: string): Error {
 
 /** Error for a blocked extender API member, with the same one-time notification. */
 export function blockedApiMemberError(memberName: string): Error {
+    if (currentTrustState === "reloadRequired") {
+        return createBlockedFeatureError(memberName);
+    }
     runDetached(() => notifyZoweNotStarted());
     const message = vscode.l10n.t({
         message:
@@ -260,11 +286,11 @@ export function blockedApiMemberError(memberName: string): Error {
 }
 
 async function notifyZoweNotStarted(): Promise<void> {
-    if (notifiedBlockedAccess || currentTrustState === "trusted") {
+    if (notifiedBlockedAccess || currentTrustState === "trusted" || currentTrustState === "reloadRequired") {
         return;
     }
     notifiedBlockedAccess = true;
-    const message = isSessionActive()
+    const message = hasSessionStarted()
         ? vscode.l10n.t("Zowe Explorer is disabled until you review folder trust in this workspace.")
         : vscode.l10n.t("An extension tried to use Zowe Explorer, but Zowe Explorer is disabled until you review folder trust in this workspace.");
     const choice = await Gui.warningMessage(message, { items: [TRUST_TOAST_REVIEW_BUTTON] });
@@ -287,9 +313,32 @@ function publishTrustToExtenders(effectiveTrusted: boolean): void {
     runDetached(() => Promise.resolve(trustChangeEmitter.fire(effectiveTrusted)));
 }
 
-export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<void> {
+// Counts how often trust was granted, so a stale action (a revocation retry) can tell it was superseded.
+let trustGrants = 0;
+
+/**
+ * Sets the trust state and applies it to the flag, VS Code contexts, trees and extenders. This is
+ * the only way Zowe Explorer becomes trusted, so it does the project check itself: "trusted" is
+ * refused if the project folder changed (the host goes to "reloadRequired" instead). The check runs
+ * before the flag turns on and again after every awaited context update. "reloadRequired" is final.
+ *
+ * Resolves to whether `state` is still the state in effect when it finishes. Callers that do more
+ * work after setting "trusted" should stop when it's false.
+ */
+export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promise<boolean> {
+    if (currentTrustState === "reloadRequired" && state !== "reloadRequired") {
+        return false;
+    }
+    // `state` is still current and, for "trusted", the project folder hasn't changed.
+    const stillInEffect = (): boolean => currentTrustState === state && !(state === "trusted" && gateIfProjectChanged());
+    if (state === "trusted" && gateIfProjectChanged()) {
+        return false;
+    }
     if (state !== currentTrustState) {
         notifiedBlockedAccess = false;
+        if (state === "trusted") {
+            trustGrants++;
+        }
     }
     currentTrustState = state;
     // "pending" counts as untrusted for the flag and context that gate commands, views and extender APIs.
@@ -299,8 +348,14 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
         declinedSubjects = new Set<string>();
     }
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUST_STATE_CONTEXT, state);
+    if (!stillInEffect()) {
+        return false;
+    }
     await vscode.commands.executeCommand("setContext", WORKSPACE_TRUSTED_CONTEXT, effectiveTrusted);
-    if (isSessionActive()) {
+    if (!stillInEffect()) {
+        return false;
+    }
+    if (hasSessionStarted()) {
         treeVisibilityRefresher?.();
     }
     // Tell extenders last, once everything above is consistent. If trust was just granted at
@@ -308,11 +363,61 @@ export async function setWorkspaceTrustState(state: WorkspaceTrustState): Promis
     if (!(effectiveTrusted && pendingActivation != null)) {
         publishTrustToExtenders(effectiveTrusted);
     }
+    return stillInEffect();
 }
 
-/** Skips the "Zowe Explorer is disabled" notification for the current state, e.g. while briefly gated during a switch to another trusted folder. */
-export function suppressBlockedAccessNotification(): void {
-    notifiedBlockedAccess = true;
+/**
+ * Runs a "Zowe Explorer is ready" signal (extender trust event, resume notifier, activation
+ * events) only if trusted and the project folder hasn't changed. Send every such signal through
+ * here, including new ones.
+ */
+export function notifyWhenTrusted(signal: () => void): void {
+    if (currentTrustState === "trusted" && !gateIfProjectChanged()) {
+        signal();
+    }
+}
+
+/**
+ * Records the project folder this host started with. Must be called before activation's first
+ * await, so a folder change during startup is still caught.
+ */
+export function pinStartupProject(): void {
+    startupProject = { dir: getEffectiveProjectDir() };
+}
+
+/**
+ * Returns true if the project folder differs from the one this host started with. On the first
+ * such call it disables Zowe Explorer right away (without waiting for any running transition),
+ * enters "reloadRequired" and offers a reload once; later calls just return true.
+ */
+export function gateIfProjectChanged(): boolean {
+    if (currentTrustState === "reloadRequired") {
+        return true;
+    }
+    if (startupProject == null || getEffectiveProjectDir() === startupProject.dir) {
+        return false;
+    }
+    pendingActivation = undefined;
+    const gated = setWorkspaceTrustState("reloadRequired");
+    runDetached(async () => {
+        await gated;
+        await offerProjectReload();
+    });
+    return true;
+}
+
+function projectReloadMessage(): string {
+    return vscode.l10n.t("The project folder changed. Reload the window to use Zowe Explorer in this workspace.");
+}
+
+async function offerProjectReload(): Promise<void> {
+    const reload = vscode.l10n.t("Reload Window");
+    const selection = await Gui.warningMessage(projectReloadMessage(), {
+        items: [reload],
+    });
+    if (selection === reload) {
+        await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    }
 }
 
 /**
@@ -334,7 +439,7 @@ function canonicalPath(fsPath: string): string {
  * `ZoweVsCodeExtension.workspaceRoot` (the first local folder that exists). Other workspace
  * folders can't supply any: a folder's .vscode/settings.json applies window-wide only in a
  * single-folder window, where it is the project folder anyway, and Zowe Explorer never reads
- * settings for a specific folder. The trust invariant tests check both. Virtual folders
+ * settings for a specific folder. TrustInvariants.unit.test.ts checks both. Virtual folders
  * (zowe-ds/zowe-uss) have no local config either.
  *
  * Saved workspace files are checked separately, see {@link getUntrustedWorkspaceFile}.
@@ -392,6 +497,10 @@ function currentWorkspaceFilePath(): string | undefined {
     return workspaceFile?.scheme === "file" ? canonicalPath(workspaceFile.fsPath) : undefined;
 }
 
+function getTrustedWorkspaceFiles(): string[] {
+    return trustContext?.globalState?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
+}
+
 /**
  * The saved .code-workspace file, if the user hasn't trusted it.
  *
@@ -405,8 +514,7 @@ export function getUntrustedWorkspaceFile(): string | undefined {
     if (filePath == null || trustChecksDisabledBy() != null) {
         return undefined;
     }
-    const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
-    return trustedFiles.includes(filePath) ? undefined : filePath;
+    return getTrustedWorkspaceFiles().includes(filePath) ? undefined : filePath;
 }
 
 /** All untrusted locations: the project folder and the saved workspace file. */
@@ -427,97 +535,121 @@ export function applyTrustDecision(trusted: boolean, subjects: string[], options
 }
 
 async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], options?: { announceGate?: boolean }): Promise<void> {
+    if (gateIfProjectChanged()) {
+        return;
+    }
     invalidateTrustDecisionCache();
     const workspaceFilePath = currentWorkspaceFilePath();
     const dirs = workspaceFilePath != null ? subjects.filter((subject) => subject !== workspaceFilePath) : subjects;
-    if (trusted) {
-        try {
-            for (const dir of dirs) {
-                TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
-            }
-            if (workspaceFilePath != null && subjects.includes(workspaceFilePath)) {
-                const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
-                await trustStorage?.update(TRUSTED_WORKSPACE_FILES_KEY, [...new Set([...trustedFiles, workspaceFilePath])]);
-            }
-        } catch (err) {
-            // TrustedConfigManager rejects relative paths and paths containing symbolic links
-            Gui.errorMessage(
-                vscode.l10n.t({
-                    message: "Couldn't trust this folder: {0}",
-                    args: [err instanceof Error ? err.message : String(err)],
-                    comment: ["Error message"],
-                })
-            );
-            return;
-        }
-        const remaining = await getTrustDecisionSet();
-        if (remaining.all.length > 0) {
-            if (!hasNewUntrustedSubjects(remaining.all)) {
-                // Everything still untrusted was already declined this session. Don't ask
-                // again just because something unrelated changed (e.g. a folder was added).
-                ZoweLogger.debug(`Folders still untrusted in workspace ${trustLogWorkspace()} were all declined earlier: ${remaining.all.join(",")}`);
-                await setWorkspaceTrustState("untrusted");
-                return;
-            }
-            // New locations appeared after the prompt was shown, so the user hasn't agreed to them.
-            ZoweLogger.info(`Folders still need a folder trust decision in workspace ${trustLogWorkspace()}: ${remaining.all.join(",")}`);
-            await setWorkspaceTrustState("pending");
-            runDetached(() => showTrustNotification(remaining));
-            return;
-        }
-        if (isSessionActive()) {
-            // A gated session resumes in place, without a reload. The resume must succeed
-            // before the trusted state is set, so commands and API clients reopen only then.
-            try {
-                await trustResumeHandler?.();
-            } catch (err) {
-                ZoweLogger.error(`Resume after trust failed: ${err instanceof Error ? err.message : String(err)}`);
-                await setWorkspaceTrustState("pending");
-                runDetached(async () => {
-                    const retryButton: vscode.MessageItem = { title: vscode.l10n.t("Retry") };
-                    const choice = await Gui.errorMessage(
-                        vscode.l10n.t({
-                            message: "Zowe Explorer couldn't resume after you granted trust: {0}",
-                            args: [err instanceof Error ? err.message : String(err)],
-                            comment: ["Error message"],
-                        }),
-                        { items: [retryButton] }
-                    );
-                    if (choice === retryButton) {
-                        // Trust is already saved, so this just runs the resume again.
-                        await applyTrustDecision(true, []);
-                    }
-                });
-                return;
-            }
-            // The folders may have changed during the resume. Don't mark an outdated project
-            // folder as trusted; the queued folder listener will check again.
-            invalidateTrustDecisionCache();
-            if (getEffectiveProjectDir() !== getApprovedProjectDir()) {
-                ZoweLogger.info("The effective project directory changed during resume; the session stays gated for re-evaluation.");
-                await setWorkspaceTrustState("pending");
-                return;
-            }
-            await setWorkspaceTrustState("trusted");
-            trustResumedNotifier?.();
-        } else {
-            await setWorkspaceTrustState("trusted");
-            await completeDeferredActivation();
-        }
-    } else {
+
+    if (!trusted) {
         declinedSubjects = new Set((await getTrustDecisionSet()).all);
         ZoweLogger.warn(
             `Folder trust declined in workspace ${trustLogWorkspace()} for: ${dirs.join(",")}. Zowe Explorer is disabled until folder trust is reviewed.`
         );
         await setWorkspaceTrustState("untrusted");
-        // A running session isn't torn down. It stays registered but gated: commands are
-        // disabled, API calls are blocked, the trees show the welcome content, and profiles
-        // keep coming from the last trusted project folder. Trusting later resumes it in place.
-        if (isSessionActive() && options?.announceGate !== false) {
+        // A running session isn't torn down. It stays loaded but disabled: commands and API
+        // calls are blocked and the trees show the welcome content. Trusting later resumes it
+        // in place.
+        if (hasSessionStarted() && options?.announceGate !== false) {
             // Tell the user now rather than at the first blocked operation. Skipped for
             // revocation, which the user just confirmed.
             runDetached(() => notifyZoweNotStarted());
         }
+        return;
+    }
+
+    // 1. Save approval for the locations the user saw.
+    try {
+        for (const dir of dirs) {
+            TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
+        }
+        if (workspaceFilePath != null && subjects.includes(workspaceFilePath)) {
+            const trustedFiles = new Set(getTrustedWorkspaceFiles());
+            trustedFiles.add(workspaceFilePath);
+            await trustContext?.globalState?.update(TRUSTED_WORKSPACE_FILES_KEY, [...trustedFiles]);
+        }
+    } catch (err) {
+        // TrustedConfigManager rejects relative paths and paths containing symbolic links
+        Gui.errorMessage(
+            vscode.l10n.t({
+                message: "Couldn't trust this folder: {0}",
+                args: [err instanceof Error ? err.message : String(err)],
+                comment: ["Error message"],
+            })
+        );
+        return;
+    }
+
+    // 2. Check what still needs approval. The project folder is noted first: discovery waits on
+    // the file system, and a folder change meanwhile must not go unnoticed (see step 3).
+    const checkedProjectDir = getEffectiveProjectDir();
+    const remaining = await getTrustDecisionSet();
+    if (gateIfProjectChanged()) {
+        return;
+    }
+    if (remaining.all.length > 0) {
+        if (!hasNewUntrustedSubjects(remaining.all)) {
+            // Everything still untrusted was already declined this session. Don't ask
+            // again just because something unrelated changed (e.g. a folder was added).
+            ZoweLogger.debug(`Folders still untrusted in workspace ${trustLogWorkspace()} were all declined earlier: ${remaining.all.join(",")}`);
+            await setWorkspaceTrustState("untrusted");
+            return;
+        }
+        // New locations appeared after the prompt was shown, so the user hasn't agreed to them.
+        ZoweLogger.info(`Folders still need a folder trust decision in workspace ${trustLogWorkspace()}: ${remaining.all.join(",")}`);
+        await setWorkspaceTrustState("pending");
+        runDetached(() => showTrustNotification());
+        return;
+    }
+
+    // 3. Resume a running session, or start one. The order differs: a running session must
+    // finish pointing at the trusted folder before it's marked trusted, while a first start is
+    // marked trusted first so activation itself can read profiles.
+    if (hasSessionStarted()) {
+        await resumeSessionAfterTrust(checkedProjectDir);
+        return;
+    }
+    // Refused (and gated) if the project folder changed, including during the context updates.
+    if (!(await setWorkspaceTrustState("trusted"))) {
+        return;
+    }
+    await completeDeferredActivation(checkedProjectDir);
+}
+
+/**
+ * Brings a gated session back once trust is granted, without a reload. The resume must succeed
+ * before the trusted state is set, so commands and API clients reopen only then. Runs inside the
+ * lifecycle lock (called from applyTrustDecision).
+ */
+async function resumeSessionAfterTrust(checkedProjectDir: string | undefined): Promise<void> {
+    try {
+        await trustResumeHandler?.(checkedProjectDir);
+    } catch (err) {
+        ZoweLogger.error(`Resume after trust failed: ${err instanceof Error ? err.message : String(err)}`);
+        await setWorkspaceTrustState("pending");
+        runDetached(async () => {
+            const retryButton: vscode.MessageItem = { title: vscode.l10n.t("Retry") };
+            const choice = await Gui.errorMessage(
+                vscode.l10n.t({
+                    message: "Zowe Explorer couldn't resume after you granted trust: {0}",
+                    args: [err instanceof Error ? err.message : String(err)],
+                    comment: ["Error message"],
+                }),
+                { items: [retryButton] }
+            );
+            if (choice === retryButton) {
+                // Trust is already saved, so this just runs the resume again. Through the
+                // public entry point, so it waits its turn behind other transitions.
+                await applyTrustDecision(true, []);
+            }
+        });
+        return;
+    }
+    invalidateTrustDecisionCache();
+    // Refused (and gated) if the project folder changed during the resume.
+    if (await setWorkspaceTrustState("trusted")) {
+        notifyWhenTrusted(() => trustResumedNotifier?.());
     }
 }
 
@@ -526,7 +658,11 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], 
  * the dialog that lists every folder. "Ignore" closes the toast and leaves the decision
  * pending; the tree banner stays so the user can decide later.
  */
-export async function showTrustNotification(_decisionSet: TrustDecisionSet): Promise<void> {
+export async function showTrustNotification(): Promise<void> {
+    // A changed project gets the reload offer instead (shown once when it was detected).
+    if (currentTrustState === "reloadRequired") {
+        return;
+    }
     const choice = await Gui.warningMessage(vscode.l10n.t("Zowe Explorer is disabled until you review folder trust in this workspace."), {
         items: [TRUST_TOAST_REVIEW_BUTTON, TRUST_TOAST_IGNORE_BUTTON],
     });
@@ -538,23 +674,25 @@ export async function showTrustNotification(_decisionSet: TrustDecisionSet): Pro
 /**
  * After the user trusts folders, offers a window reload in a dialog: extensions that use Zowe
  * Explorer and started before trust was granted may not recover on their own. "Reload" comes
- * first so it is the default (blue) button; VS Code adds Cancel, which means no reload.
+ * first so it is the default button. VS Code supplies a separate Cancel action.
  */
 async function offerReloadAfterTrust(): Promise<void> {
     const dontReloadButton: vscode.MessageItem = { title: vscode.l10n.t("Don't Reload") };
     const reloadButton: vscode.MessageItem = { title: vscode.l10n.t("Reload") };
-    const choice = await Gui.infoMessage(vscode.l10n.t("Some Zowe Explorer extensions may require reloading after trust. Reload?"), {
-        items: [reloadButton, dontReloadButton],
-        vsCodeOpts: { modal: true },
-    });
+    const choice = await showTrustModal(() =>
+        Gui.infoMessage(vscode.l10n.t("Some Zowe Explorer extensions may require reloading after trust. Reload?"), {
+            items: [reloadButton, dontReloadButton],
+            vsCodeOpts: { modal: true },
+        })
+    );
     if (choice === reloadButton) {
         await vscode.commands.executeCommand("workbench.action.reloadWindow");
     }
 }
 
 /**
- * Applies the dialog's answer, which may come after the folders changed. Trust is granted only
- * for locations that were shown and are still untrusted; anything new is asked about
+ * Applies the dialog's answer, which may come after the untrusted list changed. Trust is granted
+ * only for locations that were shown and are still untrusted; anything new is asked about
  * separately. Declining applies to everything currently untrusted.
  */
 async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise<void> {
@@ -624,23 +762,41 @@ export async function raiseTrustPrompt(decisionSet: TrustDecisionSet): Promise<v
         comment: ["'Don't trust' button text"],
     });
     const storageNote = vscode.l10n.t("Trust decisions are stored in Zowe's global settings.");
-    return Gui.warningMessage(message, {
-        items: TRUST_PROMPT_BUTTONS,
-        vsCodeOpts: {
-            modal: true,
-            detail: [folderList, trustEffects, trustRequirement, `${declineNote} ${storageNote}`].filter(Boolean).join("\n\n"),
-        },
-    });
+    return showTrustModal(() =>
+        Gui.warningMessage(message, {
+            items: TRUST_PROMPT_BUTTONS,
+            vsCodeOpts: {
+                modal: true,
+                detail: [folderList, trustEffects, trustRequirement, `${declineNote} ${storageNote}`].filter(Boolean).join("\n\n"),
+            },
+        })
+    );
 }
 
-/** Handler for the zowe.reviewWorkspaceTrust command (tree banner link and command palette). */
-export async function reviewWorkspaceTrust(): Promise<void> {
+let reviewInFlight: Promise<void> | undefined;
+
+/**
+ * Handler for the zowe.reviewWorkspaceTrust command, the toast and notification "Review Trust"
+ * buttons, and the extender API. Callers share one review: a second call while a review is in
+ * progress waits for that review's answer instead of opening another dialog.
+ */
+export function reviewWorkspaceTrust(): Promise<void> {
+    if (currentTrustState === "reloadRequired") {
+        return offerProjectReload();
+    }
+    reviewInFlight ??= runReview().finally(() => {
+        reviewInFlight = undefined;
+    });
+    return reviewInFlight;
+}
+
+async function runReview(): Promise<void> {
     // A review reopens every decision, so parent config directories declined earlier are asked about again.
     resetAncestorDecisions();
     const decisionSet = await getTrustDecisionSet();
     if (decisionSet.all.length === 0) {
         if (currentTrustState !== "trusted") {
-            // Nothing is untrusted any more (e.g. the untrusted folder was removed): enable Zowe Explorer.
+            // Nothing is untrusted any more (e.g. trusted from another window or the Zowe CLI): enable Zowe Explorer.
             await applyTrustDecision(true, []);
             return;
         }
@@ -655,12 +811,11 @@ export async function reviewWorkspaceTrust(): Promise<void> {
 /** Starts in restricted mode: shows the tree banner and the trust toast, and saves the full activation to run once trust is granted. */
 export function enterRestrictedMode(
     context: vscode.ExtensionContext,
-    deferredActivation: () => Promise<unknown>,
-    decisionSet: TrustDecisionSet
+    deferredActivation: (projectDir: string | undefined) => Promise<unknown>
 ): void {
     pendingActivation = deferredActivation;
     registerRestrictedViews(context);
-    runDetached(() => showTrustNotification(decisionSet));
+    runDetached(() => showTrustNotification());
 }
 
 /**
@@ -680,47 +835,47 @@ export function registerRestrictedViews(context: vscode.ExtensionContext): void 
     }
 }
 
-/** Removes the restricted views and runs the saved activation, if any. */
-async function completeDeferredActivation(): Promise<void> {
-    await runExclusive(async () => {
-        if (pendingActivation != null) {
-            for (const view of restrictedViews) {
-                view.dispose();
-            }
-            restrictedViews = [];
-            const run = pendingActivation;
-            pendingActivation = undefined;
-            try {
-                await run();
-                // Activation succeeded, so extenders can now be told trust was granted.
-                if (currentTrustState === "trusted") {
-                    publishTrustToExtenders(true);
-                }
-            } catch (err) {
-                // Activation failed after trust was granted. Go back to the restricted state so the user can retry.
-                ZoweLogger.error(`Activation after trust failed: ${err instanceof Error ? err.message : String(err)}`);
-                // Undo what the failed attempt registered, so a retry doesn't hit duplicate registrations.
-                try {
-                    await sessionTeardownHandler?.();
-                } catch (teardownErr) {
-                    ZoweLogger.warn(`Rollback after failed activation: ${teardownErr instanceof Error ? teardownErr.message : String(teardownErr)}`);
-                }
-                setSessionState("inactive");
-                pendingActivation = run;
-                await setWorkspaceTrustState("pending");
-                if (trustContext != null) {
-                    registerRestrictedViews(trustContext);
-                }
-                Gui.errorMessage(
-                    vscode.l10n.t({
-                        message: "Zowe Explorer couldn't start after you granted trust: {0}",
-                        args: [err instanceof Error ? err.message : String(err)],
-                        comment: ["Error message"],
-                    })
-                );
-            }
+/**
+ * Removes the restricted views and runs the saved activation, if any. Only called from
+ * applyTrustDecision, which already holds the lifecycle lock.
+ */
+async function completeDeferredActivation(checkedProjectDir: string | undefined): Promise<void> {
+    if (pendingActivation == null) {
+        return;
+    }
+    for (const view of restrictedViews) {
+        view.dispose();
+    }
+    restrictedViews = [];
+    const run = pendingActivation;
+    pendingActivation = undefined;
+    try {
+        await run(checkedProjectDir);
+        // Activation succeeded, so extenders can now be told trust was granted.
+        notifyWhenTrusted(() => publishTrustToExtenders(true));
+    } catch (err) {
+        // Activation failed after trust was granted. Go back to the restricted state so the user can retry.
+        ZoweLogger.error(`Activation after trust failed: ${err instanceof Error ? err.message : String(err)}`);
+        // Undo what the failed attempt registered, so a retry doesn't hit duplicate registrations.
+        try {
+            await sessionTeardownHandler?.();
+        } catch (teardownErr) {
+            ZoweLogger.warn(`Rollback after failed activation: ${teardownErr instanceof Error ? teardownErr.message : String(teardownErr)}`);
         }
-    });
+        setSessionState("inactive");
+        pendingActivation = run;
+        await setWorkspaceTrustState("pending");
+        if (trustContext != null) {
+            registerRestrictedViews(trustContext);
+        }
+        Gui.errorMessage(
+            vscode.l10n.t({
+                message: "Zowe Explorer couldn't start after you granted trust: {0}",
+                args: [err instanceof Error ? err.message : String(err)],
+                comment: ["Error message"],
+            })
+        );
+    }
 }
 
 // This session's decisions for parent config directories, shared by reads that happen at the
@@ -750,7 +905,7 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                 const decisionSet = await getTrustDecisionSet();
                 if (decisionSet.all.length > 0 && currentTrustState === "trusted") {
                     await setWorkspaceTrustState("pending");
-                    runDetached(() => showTrustNotification(decisionSet));
+                    runDetached(() => showTrustNotification());
                 }
             })
         );
@@ -760,14 +915,16 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
     if (decision == null) {
         decision = (async (): Promise<boolean> => {
             const trustButton = vscode.l10n.t("Trust");
-            const choice = await Gui.warningMessage(
-                vscode.l10n.t({
-                    message:
-                        "Zowe team configuration was found in a parent folder:\n\n{0}\n\nTrusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json). If you don't trust it, Zowe Explorer stays disabled until you review folder trust.",
-                    args: [dir],
-                    comment: ["Directory path"],
-                }),
-                { items: [trustButton], vsCodeOpts: { modal: true } }
+            const choice = await showTrustModal(() =>
+                Gui.warningMessage(
+                    vscode.l10n.t({
+                        message:
+                            "Zowe team configuration was found in a parent folder:\n\n{0}\n\nTrusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json). If you don't trust it, Zowe Explorer stays disabled until you review folder trust.",
+                        args: [dir],
+                        comment: ["Directory path"],
+                    }),
+                    { items: [trustButton], vsCodeOpts: { modal: true } }
+                )
             );
             if (choice === trustButton) {
                 try {
@@ -778,7 +935,7 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                 return true;
             }
             ZoweLogger.warn(`Declined team configuration from untrusted directory: ${dir}`);
-            if (isSessionActive()) {
+            if (hasSessionStarted()) {
                 // Every configuration source must be trusted, so declining one disables Zowe
                 // Explorer. Detached because this runs inside a config read that may hold the
                 // lifecycle lock.
@@ -802,37 +959,25 @@ async function reviewTrustedSubjects(): Promise<void> {
     const choice =
         subjects.length === 0
             ? keepButton
-            : await Gui.warningMessage(
-                  vscode.l10n.t({
-                      message:
-                          "Zowe Explorer trusts these folders:\n\n{0}\n\nIf you revoke trust, Zowe Explorer is disabled until you trust them again from the Zowe views or with 'Zowe Explorer: Review Folder Trust'.",
-                      args: [subjects.join("\n")],
-                      comment: ["List of trusted folders and workspace files"],
-                  }),
-                  { items: [keepButton, revokeButton], vsCodeOpts: { modal: true } }
+            : await showTrustModal(() =>
+                  Gui.warningMessage(
+                      vscode.l10n.t({
+                          message:
+                              "Zowe Explorer trusts these folders:\n\n{0}\n\nIf you revoke trust, Zowe Explorer is disabled until you trust them again from the Zowe views or with 'Zowe Explorer: Review Folder Trust'.",
+                          args: [subjects.join("\n")],
+                          comment: ["List of trusted folders and workspace files"],
+                      }),
+                      { items: [keepButton, revokeButton], vsCodeOpts: { modal: true } }
+                  )
               );
     if (choice === revokeButton) {
         // One transition for the whole revocation, so nothing sees the untrusted state while
         // the revoked folder's configuration is still loaded.
         await runExclusive(async () => {
+            await setWorkspaceTrustState("untrusted");
             const workspaceFilePath = currentWorkspaceFilePath();
-            const failedRemovals: string[] = [];
-            for (const subject of subjects) {
-                if (subject === workspaceFilePath) {
-                    const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
-                    await trustStorage?.update(
-                        TRUSTED_WORKSPACE_FILES_KEY,
-                        trustedFiles.filter((file) => file !== subject)
-                    );
-                } else {
-                    try {
-                        TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
-                    } catch (err) {
-                        failedRemovals.push(subject);
-                        ZoweLogger.warn(`Unable to remove trusted directory ${subject}: ${err instanceof Error ? err.message : String(err)}`);
-                    }
-                }
-            }
+            // Each target's kind is fixed now, so a later retry treats it the same way.
+            const failedRemovals = await removeTrustFor(subjects.map((subject) => ({ subject, workspaceFile: subject === workspaceFilePath })));
             if (failedRemovals.length > 0) {
                 // This window is disabled either way, but the location stays trusted for other
                 // windows and Zowe clients until it's removed. Tell the user and offer a retry.
@@ -858,18 +1003,55 @@ async function reviewTrustedSubjects(): Promise<void> {
     }
 }
 
+/** A folder or saved workspace file whose trust is being revoked. */
+type RevocationTarget = { subject: string; workspaceFile: boolean };
+
 /**
- * Reports directories that couldn't be removed from the trusted list. They would still be
- * trusted in new windows and other Zowe clients, so the user is offered a retry.
+ * Removes trust for one folder or the saved workspace file. Returns false if it couldn't be
+ * saved, instead of throwing, so a failure never stops a revocation before Zowe Explorer is disabled.
  */
-function notifyFailedRevocations(failedDirs: string[]): void {
+async function removeTrust({ subject, workspaceFile }: RevocationTarget): Promise<boolean> {
+    try {
+        if (workspaceFile) {
+            await trustContext?.globalState?.update(
+                TRUSTED_WORKSPACE_FILES_KEY,
+                getTrustedWorkspaceFiles().filter((file) => file !== subject)
+            );
+        } else {
+            TrustedConfigManager.remove(FileManagement.getZoweDir(), subject);
+        }
+        return true;
+    } catch (err) {
+        ZoweLogger.warn(`Unable to revoke trust for ${subject}: ${err instanceof Error ? err.message : String(err)}`);
+        return false;
+    }
+}
+
+/** Removes trust for each target in turn. Returns the ones that couldn't be saved. */
+async function removeTrustFor(targets: RevocationTarget[]): Promise<RevocationTarget[]> {
+    const failed: RevocationTarget[] = [];
+    for (const target of targets) {
+        if (!(await removeTrust(target))) {
+            failed.push(target);
+        }
+    }
+    return failed;
+}
+
+/**
+ * Reports folders that couldn't be revoked. They would still be trusted in new windows and
+ * other Zowe clients, so the user is offered a retry. The retry does nothing if trust was
+ * granted again in the meantime, so it can't undo that newer decision.
+ */
+function notifyFailedRevocations(failed: RevocationTarget[]): void {
+    const grantsAtRevocation = trustGrants;
     runDetached(async () => {
         const retryButton: vscode.MessageItem = { title: vscode.l10n.t("Retry") };
         const choice = await Gui.errorMessage(
             vscode.l10n.t({
                 message:
                     "Couldn't revoke trust for: {0}. Until it's revoked, these folders are still trusted in new windows and in other Zowe tools, such as the Zowe CLI.",
-                args: [failedDirs.join(", ")],
+                args: [failed.map((target) => target.subject).join(", ")],
                 comment: ["List of directories"],
             }),
             { items: [retryButton] }
@@ -877,15 +1059,11 @@ function notifyFailedRevocations(failedDirs: string[]): void {
         if (choice !== retryButton) {
             return;
         }
-        const stillFailing: string[] = [];
-        for (const dir of failedDirs) {
-            try {
-                TrustedConfigManager.remove(FileManagement.getZoweDir(), dir);
-            } catch (err) {
-                stillFailing.push(dir);
-                ZoweLogger.warn(`Unable to remove trusted directory ${dir}: ${err instanceof Error ? err.message : String(err)}`);
-            }
+        if (trustGrants !== grantsAtRevocation) {
+            ZoweLogger.info("Revocation retry skipped: trust was granted again since.");
+            return;
         }
+        const stillFailing = await removeTrustFor(failed);
         if (stillFailing.length > 0) {
             notifyFailedRevocations(stillFailing);
         }

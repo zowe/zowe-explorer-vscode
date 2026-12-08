@@ -271,13 +271,13 @@ describe("ZoweExplorerExtender unit tests", () => {
         try {
             await expect(blockMocks.instTest.initForZowe("test-type", [typeConfig])).resolves.not.toThrow();
 
-            // no project config is read from the untrusted workspace
-            // projectDir: false disables project config discovery; undefined would search from the process cwd
+            // No project config is read from the untrusted workspace. projectDir must be false:
+            // undefined would make the SDK search from the process working directory.
             expect(readProfilesFromDiskSpy).toHaveBeenCalledWith(expect.objectContaining({ projectDir: false }));
-            // schema contribution (user-level) still happens
+            // The user-level schema is still updated
             expect(updateSchemaSpy).toHaveBeenCalled();
 
-            // the queued configuration replays once the profiles cache exists after trust is granted
+            // Once trust is granted and the profiles cache exists, the queued configuration is applied
             const addToConfigArray = vi.fn();
             const profilesCacheBackup = Constants.PROFILES_CACHE;
             Object.defineProperty(Constants, "PROFILES_CACHE", { value: { addToConfigArray }, configurable: true, writable: true });
@@ -577,7 +577,7 @@ describe("showZoweConfigError while trust is pending", () => {
 });
 
 describe("workspace trust surface for extenders", () => {
-    it("isWorkspaceTrusted reflects the trust gate (pending counts as untrusted)", () => {
+    it("isWorkspaceTrusted reports whether Zowe Explorer is trusted (pending counts as untrusted)", () => {
         const previousTrust = WorkspaceTrustFlag.isTrusted;
         const extender = ZoweExplorerExtender.getInstance();
         try {

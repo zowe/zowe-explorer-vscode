@@ -10,7 +10,8 @@
  */
 
 /**
- * Whether Zowe Explorer is trusted to run. False until the user grants trust.
+ * Whether Zowe Explorer is trusted to run. False until the user grants trust, and again after
+ * trust is revoked or the project folder changes.
  *
  * It lives in Zowe Explorer rather than zowe-explorer-api because each extender bundles its
  * own copy of the API package, so a flag there wouldn't be shared. It has no imports so the

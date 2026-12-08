@@ -443,8 +443,9 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
     public async getChildren(element?: IZoweDatasetTreeNode | undefined): Promise<IZoweDatasetTreeNode[]> {
         ZoweLogger.trace("DatasetTree.getChildren called.");
         if (!WorkspaceTrustFlag.isTrusted) {
-            // While gated, show no sessions so the view shows the "Enable Zowe Explorer"
+            // While untrusted, show no sessions so the view shows the "Enable Zowe Explorer"
             // welcome content. The sessions are kept and come back when trust is granted.
+
             return [];
         }
         if (element) {
@@ -1607,7 +1608,8 @@ Would you like to do this now?`,
         const vsamFavoritesArray: string[] = [];
         const memberFavoritesArray: string[] = [];
         const migratedFavoritesArray: string[] = [];
-        this.mFavorites.forEach((profileNode) => {
+        // Includes favorites hidden while trust is revoked, so they stay saved.
+        TreeViewUtils.favoritesToSave(this).forEach((profileNode) => {
             profileNode.children.forEach((favorite) => {
                 const pdsNode = favorite as ZoweDatasetNode;
                 if (SharedContext.isFavoritePds(favorite) && pdsNode.pdsFavoriteState === Definitions.PdsFavoriteState.SpecificMembers) {

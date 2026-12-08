@@ -3449,8 +3449,9 @@ export class DatasetActions {
                     });
                 } catch (error) {
                     if (TrustPendingError.is(error)) {
-                        // Blocked by the trust gate, not failed: rethrow so the poller skips
-                        // this round but keeps polling, and resumes once trust is granted.
+                        // Blocked because Zowe Explorer isn't trusted, not a real failure. Rethrow so
+                        // the poller skips this round but keeps polling, and resumes once trust is granted.
+
                         throw error;
                     }
                     // If cant get job status, stop polling

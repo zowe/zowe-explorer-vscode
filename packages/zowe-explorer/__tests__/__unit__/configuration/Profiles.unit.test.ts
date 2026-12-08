@@ -245,7 +245,7 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     it("should load profiles from both home directory and current directory", async () => {
         const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        // The SDK no longer auto-trusts the working directory; trust the fixture explicitly
+        // The SDK only reads project config from trusted directories, so trust the fixture
         vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([__dirname]);
         const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
@@ -259,8 +259,8 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     it("should not load project profiles from same directory as global profiles", async () => {
         const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        // The SDK no longer auto-trusts the home directory; this fixture resolves project
-        // config from above the Zowe home, so trust both locations explicitly
+        // The SDK only reads project config from trusted directories. This fixture finds
+        // project config above the Zowe home, so trust both locations.
         vi.spyOn(zeApi.imperative.TrustedConfigManager, "list").mockReturnValue([
             zoweDir,
             (require("path") as typeof import("path")).dirname(zoweDir),
@@ -317,7 +317,7 @@ describe("Profiles Unit Test - Function createInstance", () => {
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
-        // no approved project directory (fresh module): the cache reads user-level config only
+        // No project folder has been approved yet (fresh module), so only user-level config is read
         expect(profilesInstance.cwd).toBeUndefined();
     });
 
@@ -343,8 +343,8 @@ describe("Profiles Unit Test - Function createInstance", () => {
         const { FileManagement } = await import("@zowe/zowe-explorer-api");
         const { setApprovedProjectDir } = await import("../../../src/configuration/WorkspaceTrust");
         vi.spyOn(FileManagement, "getFullPath").mockImplementation((p) => p);
-        // createInstance reads the APPROVED project directory (pinned at activation/resume),
-        // not the live workspace root
+        // createInstance uses the project folder approved when Zowe Explorer started, not the
+        // folder open now
         setApprovedProjectDir("fakePath");
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);

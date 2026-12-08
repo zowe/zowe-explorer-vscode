@@ -34,8 +34,9 @@ export class Poller {
                 data = await requestData.request();
             } catch (err) {
                 if (TrustPendingError.is(err)) {
-                    // Blocked by the trust gate, not failed: skip this round and keep polling,
-                    // so it resumes once trust is granted.
+                    // Blocked because Zowe Explorer isn't trusted, not a real failure. Skip this
+                    // round and keep polling, so it resumes once trust is granted.
+
                     setTimeout(() => void pollHandler(resolve, reject), requestData.msInterval);
                     return;
                 }

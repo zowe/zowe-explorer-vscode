@@ -17,6 +17,8 @@ import { ZoweLogger } from "../../../src/tools/ZoweLogger";
 import { ZoweLocalStorage } from "../../../src/tools/ZoweLocalStorage";
 import { SettingsConfig } from "../../../src/configuration/SettingsConfig";
 import { Definitions } from "../../../src/configuration/Definitions";
+import { Constants } from "../../../src/configuration/Constants";
+import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 
 describe("SettingsConfig Unit Tests", () => {
     beforeEach(() => {
@@ -43,6 +45,61 @@ describe("SettingsConfig Unit Tests", () => {
         vi.resetAllMocks();
         vi.restoreAllMocks();
     });
+    describe("function getDirectValue before Zowe Explorer is trusted", () => {
+        const configWith = (values: { workspaceValue?: unknown; globalValue?: unknown; defaultValue?: unknown }): any => ({
+            get: vi.fn().mockReturnValue(values.workspaceValue ?? values.globalValue ?? values.defaultValue),
+            inspect: vi.fn().mockReturnValue(values),
+        });
+
+        afterEach(() => {
+            WorkspaceTrustFlag.set(true);
+        });
+
+        it("ignores workspace values of settings that decide how profiles and credentials are read", () => {
+            WorkspaceTrustFlag.set(false);
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(configWith({ workspaceValue: true, defaultValue: false }));
+            expect(SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR)).toBe(false);
+
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(
+                configWith({ workspaceValue: false, globalValue: true, defaultValue: true })
+            );
+            expect(SettingsConfig.getDirectValue(Constants.SETTINGS_SECURE_CREDENTIALS_ENABLED, true)).toBe(true);
+
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(configWith({ workspaceValue: true }));
+            expect(SettingsConfig.getDirectValue(Constants.SETTINGS_CHECK_FOR_CUSTOM_CREDENTIAL_MANAGERS, false)).toBe(false);
+        });
+
+        it("uses workspace values for Zowe Explorer's own work while the same project is being trusted again", async () => {
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(configWith({ workspaceValue: true, defaultValue: false }));
+            WorkspaceTrustFlag.set(false);
+            const inside = await SettingsConfig.runWithApprovedSettings(() =>
+                Promise.resolve(SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR))
+            );
+            expect(inside).toBe(true);
+            // Anyone else (e.g. an extender at the same time) still gets the user-level value
+            expect(SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR)).toBe(false);
+        });
+
+        it("Zowe Explorer's resume work (Profiles.runWithInternalAccess) reads the approved project's settings", async () => {
+            const { Profiles } = await import("../../../src/configuration/Profiles");
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(configWith({ workspaceValue: true, defaultValue: false }));
+            WorkspaceTrustFlag.set(false);
+            const inside = await Profiles.runWithInternalAccess(() =>
+                Promise.resolve(SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR))
+            );
+            expect(inside).toBe(true);
+        });
+
+        it("uses workspace values once trusted, and for other settings", () => {
+            vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue(configWith({ workspaceValue: true, defaultValue: false }));
+            WorkspaceTrustFlag.set(true);
+            expect(SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR)).toBe(true);
+
+            WorkspaceTrustFlag.set(false);
+            expect(SettingsConfig.getDirectValue("zowe.commands.alwaysEdit")).toBe(true);
+        });
+    });
+
     describe("function migrateToLocalStorage", () => {
         it("should successfully migrate to local storage old VS Code persistent settings", async () => {
             vi.spyOn(SettingsConfig as any, "configurations", "get").mockReturnValue({

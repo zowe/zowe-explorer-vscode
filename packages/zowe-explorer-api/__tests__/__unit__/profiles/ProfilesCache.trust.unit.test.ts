@@ -10,15 +10,15 @@
  */
 
 /**
- * Trust invariant, team-config half, asserted against the REAL Imperative SDK:
- * configuration is only loaded from directories tracked by the trusting mechanism, and
- * sibling directories (e.g. secondary workspace folders) are never consulted at all —
- * Imperative's search walks UP from the single project directory, so a sibling is neither
- * loaded nor even recorded as a skipped candidate.
+ * Checks, against the real Imperative SDK, that team configuration is only loaded from
+ * trusted directories. Sibling directories (e.g. secondary workspace folders) are never
+ * read: Imperative searches upward from the project directory only, so a sibling is
+ * neither loaded nor recorded as skipped. See TrustInvariants.unit.test.ts in the
+ * zowe-explorer package for the settings side.
  */
 
-// Deliberate: these tests assert the trust invariant against the REAL SDK reading REAL files
-// in a private tmpdir fixture; mocking fs would turn them back into assertions about mocks.
+// These tests use the real SDK reading real files in a private temporary folder on purpose.
+// Mocking fs would only test the mocks.
 // eslint-disable-next-line zowe-explorer/no-unmocked-core-modules
 import * as fs from "fs";
 import * as os from "os";
@@ -29,7 +29,7 @@ import { FileManagement } from "../../../src";
 
 vi.unmock("@zowe/imperative");
 
-describe("trust invariant: team config loads only from trusted directories (real SDK)", () => {
+describe("team config loads only from trusted directories (real SDK)", () => {
     let root: string;
     let projectDir: string;
     let ancestorConfig: string;
@@ -51,8 +51,8 @@ describe("trust invariant: team config loads only from trusted directories (real
     };
 
     beforeAll(() => {
-        // The SDK honors CI and ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS as trust-everything
-        // overrides; the invariant must be asserted with them cleared.
+        // CI and ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS make the SDK trust every directory,
+        // so clear them for these tests.
         for (const key of ["CI", "ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "ZOWE_CLI_HOME"]) {
             savedEnv[key] = process.env[key];
             delete process.env[key];
@@ -102,36 +102,36 @@ describe("trust invariant: team config loads only from trusted directories (real
         const loadedPaths = config.layers.filter((layer) => layer.exists).map((layer) => layer.path);
         expect(loadedPaths.some((p) => p.startsWith(projectDir))).toBe(true);
         expect(config.untrustedConfigFiles).toEqual({});
-        // the sibling directory is NEVER part of the upward search: not loaded, not skipped
+        // The sibling directory is never on the upward search: not loaded, not skipped
         expect(loadedPaths.some((p) => p.startsWith(siblingDir))).toBe(false);
         expect(Object.keys(config.untrustedConfigFiles).some((p) => p.startsWith(siblingDir))).toBe(false);
     });
 
-    it("a trusted project config shadows ancestors entirely: nothing above the first hit is consulted", async () => {
+    it("stops at a trusted project config and never looks at parent directories", async () => {
         const cache = createCache([projectDir]); // ancestor NOT trusted
         const config = (await cache.getProfileInfo()).getTeamConfig();
 
         const loadedPaths = config.layers.filter((layer) => layer.exists).map((layer) => layer.path);
         expect(loadedPaths.some((p) => p.startsWith(projectDir))).toBe(true);
-        // the search stops at the first found config, so the untrusted ancestor is never
-        // visited: not loaded AND not even recorded as a skipped candidate
+        // The search stops at the first config it finds, so the untrusted ancestor is
+        // neither loaded nor recorded as skipped
         expect(loadedPaths).not.toContain(ancestorConfig);
         expect(config.untrustedConfigFiles).toEqual({});
-        // and the sibling is invisible to the search entirely
+        // The sibling is never searched
         expect(loadedPaths.some((p) => p.startsWith(siblingDir))).toBe(false);
     });
 
-    it("skips (and records) untrusted ancestor config instead of loading it when the search reaches it", async () => {
-        // no config in the project dir itself, so the upward search reaches the ancestor
+    it("skips and records untrusted ancestor config when the search reaches it", async () => {
+        // No config in the project directory, so the upward search reaches the ancestor
         fs.rmSync(path.join(projectDir, "zowe.config.json"));
         const cache = createCache([projectDir]); // ancestor NOT trusted
         const config = (await cache.getProfileInfo()).getTeamConfig();
 
         const loadedPaths = config.layers.filter((layer) => layer.exists).map((layer) => layer.path);
-        // the ancestor's config is skipped and recorded, never loaded
+        // The ancestor's config is skipped and recorded, never loaded
         expect(loadedPaths).not.toContain(ancestorConfig);
         expect(Object.keys(config.untrustedConfigFiles)).toContain(ancestorConfig);
-        // and the sibling is still invisible to the search entirely
+        // The sibling is still never searched
         expect(loadedPaths.some((p) => p.startsWith(siblingDir))).toBe(false);
         expect(Object.keys(config.untrustedConfigFiles).some((p) => p.startsWith(siblingDir))).toBe(false);
     });

@@ -11,6 +11,7 @@
 
 import * as vscode from "vscode";
 import * as path from "path";
+import { AsyncLocalStorage } from "async_hooks";
 import {
     Gui,
     imperative,
@@ -83,10 +84,11 @@ export class Profiles extends ProfilesCache {
     public restrictedMode = false;
 
     /**
-     * Points the cache at a newly trusted project folder and re-reads configuration, when a
-     * gated session resumes. Errors are passed on so a failed switch keeps the session gated.
+     * Restores the approved project's configuration when trust is granted again. Throws if the
+     * refresh fails, which leaves Zowe Explorer disabled.
      */
-    public async retargetProjectDir(projectDir: string | undefined): Promise<void> {
+    public async restoreApprovedProject(): Promise<void> {
+        const projectDir = getApprovedProjectDir();
         this.restrictedMode = false;
         this.cwd = projectDir != null ? FileManagement.getFullPath(projectDir) : undefined;
         this.mProfileInfo = null;
@@ -118,21 +120,40 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
-     * Asks the user about team config found in untrusted directories (e.g. parents of the
-     * project folder). Never asks while restricted or gated: trust is then granted only
-     * through the main trust flow, not from a background config read.
+     * Asks the user about team config found in untrusted folders (for example, parents of the
+     * project folder). Never asks while Zowe Explorer is disabled: trust is then granted only
+     * through the main trust prompt, not from a background config read.
      */
     protected getTrustPromptFn(): ((dirPath: string) => boolean | Promise<boolean>) | undefined {
         return this.restrictedMode || !WorkspaceTrustFlag.isTrusted ? undefined : promptForUntrustedConfigDir;
     }
 
+    // Marks Zowe Explorer's own resume work, which reads profiles before the trusted state is set.
+    // Scoped to that async work, so an extender's call made at the same time is still blocked.
+    private static internalAccess = new AsyncLocalStorage<boolean>();
+
     /**
-     * Blocks profile reads and sign-in operations while restricted, so extensions get a clear
-     * error instead of incomplete data. Members that extenders use during activation
-     * (getProfileInfo, registerCustomProfilesType, event subscriptions) keep working.
+     * Runs Zowe Explorer's own work that needs profile reads before the trusted state is set. The
+     * project is already approved, so its workspace settings apply too (e.g. whether environment
+     * variables override profile values), and the profiles match a trusted startup.
+     */
+    public static runWithInternalAccess<T>(task: () => Promise<T>): Promise<T> {
+        return Profiles.internalAccess.run(true, () => SettingsConfig.runWithApprovedSettings(task));
+    }
+
+    /**
+     * Blocks profile reads and sign-in operations while Zowe Explorer isn't trusted, so extensions
+     * get a clear error instead of data they shouldn't see. This includes the time before
+     * {@link downgradeToRestricted} runs, when the cache may still hold the project's profiles.
+     * Members that extenders use during activation (getProfileInfo, registerCustomProfilesType,
+     * event subscriptions) keep working.
+
      */
     private checkNotRestricted(member: string): void {
-        if (this.restrictedMode) {
+        if (Profiles.internalAccess.getStore() === true) {
+            return;
+        }
+        if (this.restrictedMode || !WorkspaceTrustFlag.isTrusted) {
             throw blockedFeatureError(member);
         }
     }

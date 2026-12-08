@@ -663,12 +663,13 @@ describe("_handleError", () => {
             templateArgs: {},
         });
     });
-    it("shows nothing for a TrustPendingError: the gate raises its own once-per-decision notification", () => {
+    it("shows no error for a TrustPendingError, since Zowe Explorer already shows its own disabled message", () => {
         const displayErrorMock = vi.spyOn(ErrorCorrelator.prototype, "displayError").mockReturnValue(new Promise((_res, _rej) => {}));
         displayErrorMock.mockClear(); // the spy is shared with the earlier tests in this describe
         const prov = new (BaseProvider as any)();
-        // every blocked save/stat/read of an open editor passes through here while gated:
-        // a per-operation error toast (with a Retry that fails the same way) would storm
+        // While Zowe Explorer is disabled, every blocked save, stat or read of an open editor
+        // ends up here. An error toast for each one (with a Retry that fails the same way)
+        // would flood the user.
         prov._handleError(new TrustPendingError("getUssApi is unavailable"), { apiType: ZoweExplorerApiType.Uss });
         expect(displayErrorMock).not.toHaveBeenCalled();
     });

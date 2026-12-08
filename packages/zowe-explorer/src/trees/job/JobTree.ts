@@ -160,8 +160,9 @@ export class JobTree extends ZoweTreeProvider<IZoweJobTreeNode> implements Types
     public async getChildren(element?: IZoweJobTreeNode | undefined): Promise<IZoweJobTreeNode[]> {
         ZoweLogger.trace("JobTree.getChildren called.");
         if (!WorkspaceTrustFlag.isTrusted) {
-            // While gated, show no sessions so the view shows the "Enable Zowe Explorer"
+            // While untrusted, show no sessions so the view shows the "Enable Zowe Explorer"
             // welcome content. The sessions are kept and come back when trust is granted.
+
             return [];
         }
         if (element) {
@@ -585,7 +586,8 @@ Would you like to do this now?`,
     public updateFavorites(): void {
         ZoweLogger.trace("JobTree.updateFavorites called.");
         const favoritesArray = [];
-        this.mFavorites.forEach((profileNode) => {
+        // Includes favorites hidden while trust is revoked, so they stay saved.
+        TreeViewUtils.favoritesToSave(this).forEach((profileNode) => {
             profileNode.children.forEach((fav) => {
                 const favoriteEntry =
                     "[" +

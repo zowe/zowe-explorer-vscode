@@ -541,6 +541,42 @@ describe("Test src/shared/extension", () => {
             vi.restoreAllMocks();
         });
 
+        it("the settings listener stops before the credential step if trust is lost during an earlier step", async () => {
+            const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+            // Capture the real settings listener that registerCommonCommands registers
+            let settingsListener: ((e: vscode.ConfigurationChangeEvent) => Promise<void>) | undefined;
+            const register = vi.spyOn(SharedInit, "registerConfigurationListener").mockImplementation((_ctx, listener) => {
+                settingsListener ??= listener;
+            });
+            SharedInit.registerCommonCommands(context, { ds: mockProvider, uss: mockProvider, job: mockProvider } as any);
+            register.mockRestore();
+            expect(settingsListener).toBeDefined();
+
+            // One change covers the log folder and secure credentials. Trust is revoked while the logger restarts.
+            const initLogger = vi.spyOn(SharedInit, "initZoweLogger").mockImplementation(() => {
+                WorkspaceTrustFlag.set(false);
+                return Promise.resolve();
+            });
+            const change = {
+                affectsConfiguration: (key: string) =>
+                    key === Constants.SETTINGS_LOGS_FOLDER_PATH || key === Constants.SETTINGS_SECURE_CREDENTIALS_ENABLED,
+            } as vscode.ConfigurationChangeEvent;
+            try {
+                await settingsListener(change);
+                expect(initLogger).toHaveBeenCalledTimes(1);
+                expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith("zowe.updateSecureCredentials");
+
+                // Trusted again: the held change runs, including the credential step
+                WorkspaceTrustFlag.set(true);
+                initLogger.mockResolvedValue(undefined);
+                await settingsListener(change);
+                expect(vscode.commands.executeCommand).toHaveBeenCalledWith("zowe.updateSecureCredentials");
+            } finally {
+                WorkspaceTrustFlag.set(true);
+                initLogger.mockRestore();
+            }
+        });
+
         it("should register the onDidChangeTabs event listener", () => {
             expect(onDidChangeTabs).toHaveBeenCalledTimes(1);
             expect(typeof capturedTabsHandler).toBe("function");
@@ -893,6 +929,70 @@ describe("Test src/shared/extension", () => {
                 readDirMock.mockRestore();
             }
         });
+        it("reads the remote folders skipped while paused once the session resumes, and only once", async () => {
+            const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+            WorkspaceTrustFlag.set(false);
+            await SharedInit.setupRemoteWorkspaceFolders(getFakeEventInfo([{ uri: { scheme: "zowe-ds", path: "/lpar/A.B" } }]));
+            WorkspaceTrustFlag.set(true);
+            const setup = vi.spyOn(SharedInit, "setupRemoteWorkspaceFolders").mockResolvedValue(undefined);
+            try {
+                await SharedInit.replaySkippedRemoteWorkspaceFolders();
+                // All current remote folders, so none added while paused are missed
+                expect(setup).toHaveBeenCalledWith();
+                await SharedInit.replaySkippedRemoteWorkspaceFolders();
+                expect(setup).toHaveBeenCalledTimes(1);
+            } finally {
+                setup.mockRestore();
+            }
+        });
+        it("a folder change that changes the project folder reads no remote folders, whichever listener runs first", async () => {
+            const WorkspaceTrust = await import("../../../../src/configuration/WorkspaceTrust");
+            let folderListener: (e: vscode.WorkspaceFoldersChangeEvent) => Promise<void>;
+            const onFolders = vi.spyOn(vscode.workspace, "onDidChangeWorkspaceFolders").mockImplementation((listener: any) => {
+                folderListener = listener;
+                return { dispose: vi.fn() } as any;
+            });
+            const gate = vi.spyOn(WorkspaceTrust, "gateIfProjectChanged").mockReturnValue(true);
+            const setup = vi.spyOn(SharedInit, "setupRemoteWorkspaceFolders").mockResolvedValue(undefined);
+            const treeView = { onDidCollapseElement: vi.fn(), onDidExpandElement: vi.fn(), onDidChangeSelection: vi.fn() };
+            try {
+                SharedInit.initSubscribers({ subscriptions: [] } as any, { getTreeView: () => treeView } as any);
+                await folderListener!(getFakeEventInfo([{ uri: { scheme: "zowe-ds", path: "/lpar/A.B" } }]));
+                expect(gate).toHaveBeenCalled();
+                expect(setup).not.toHaveBeenCalled();
+            } finally {
+                onFolders.mockRestore();
+                gate.mockRestore();
+                setup.mockRestore();
+            }
+        });
+        it("a folder change waits for its trust check to finish before reading remote folders", async () => {
+            const { runExclusive } = await import("../../../../src/configuration/WorkspaceTrust");
+            let folderListener: (e: vscode.WorkspaceFoldersChangeEvent) => Promise<void>;
+            const onFolders = vi.spyOn(vscode.workspace, "onDidChangeWorkspaceFolders").mockImplementation((listener: any) => {
+                folderListener = listener;
+                return { dispose: vi.fn() } as any;
+            });
+            const setup = vi.spyOn(SharedInit, "setupRemoteWorkspaceFolders").mockResolvedValue(undefined);
+            const treeView = { onDidCollapseElement: vi.fn(), onDidExpandElement: vi.fn(), onDidChangeSelection: vi.fn() };
+            try {
+                SharedInit.initSubscribers({ subscriptions: [] } as any, { getTreeView: () => treeView } as any);
+                // The trust check for this folder change is still running
+                let finishTransition: () => void;
+                const transition = runExclusive(() => new Promise<void>((resolve) => (finishTransition = resolve)));
+                const handled = folderListener!(getFakeEventInfo([]));
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                expect(setup).not.toHaveBeenCalled();
+
+                finishTransition!();
+                await transition;
+                await handled;
+                expect(setup).toHaveBeenCalledTimes(1);
+            } finally {
+                onFolders.mockRestore();
+                setup.mockRestore();
+            }
+        });
         describe("extender types", () => {
             let mockGetSession: Mock;
             let mockGetCommonApi: Mock;
@@ -1188,5 +1288,118 @@ describe("Test src/shared/extension", () => {
             expect(spyLookup).toHaveBeenCalledWith(testUri, false);
             expect(spyIsSpoolEntry).toHaveBeenCalledWith(undefined);
         });
+    });
+});
+
+describe("SharedInit.registerConfigurationListener (folder trust)", () => {
+    afterEach(async () => {
+        const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+        WorkspaceTrustFlag.set(true);
+        vi.restoreAllMocks();
+    });
+
+    it("holds settings changes while untrusted and replays them once trust is granted", async () => {
+        const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+        let fire: (e: vscode.ConfigurationChangeEvent) => Promise<void> = async () => {};
+        vi.spyOn(vscode.workspace, "onDidChangeConfiguration").mockImplementation((cb: any) => {
+            fire = cb;
+            return { dispose: vi.fn() } as any;
+        });
+        const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
+        const listener = vi.fn().mockResolvedValue(undefined);
+        SharedInit.registerConfigurationListener(context, listener);
+        const change = { affectsConfiguration: (key: string) => key === "zowe.security.secureCredentialsEnabled" } as vscode.ConfigurationChangeEvent;
+
+        // A paused session: e.g. a workspace setting turning secure credentials off
+        WorkspaceTrustFlag.set(false);
+        await fire(change);
+        expect(listener).not.toHaveBeenCalled();
+
+        // Trust granted again: the held change is applied, once
+        WorkspaceTrustFlag.set(true);
+        await SharedInit.replayDeferredConfigChanges();
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener.mock.calls[0][0].affectsConfiguration("zowe.security.secureCredentialsEnabled")).toBe(true);
+        expect(listener.mock.calls[0][0].affectsConfiguration("zowe.logger")).toBe(false);
+        await SharedInit.replayDeferredConfigChanges();
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        // While trusted, changes apply straight away
+        await fire(change);
+        expect(listener).toHaveBeenCalledTimes(2);
+
+        // Disposing the registration (e.g. when a failed activation is undone) stops replays to it
+        for (const subscription of context.subscriptions) {
+            subscription.dispose();
+        }
+        WorkspaceTrustFlag.set(false);
+        await fire(change);
+        WorkspaceTrustFlag.set(true);
+        await SharedInit.replayDeferredConfigChanges();
+        expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops replaying, and keeps the rest held, if trust is lost again while a listener is running", async () => {
+        const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+        let fire: (e: vscode.ConfigurationChangeEvent) => Promise<void> = async () => {};
+        vi.spyOn(vscode.workspace, "onDidChangeConfiguration").mockImplementation((cb: any) => {
+            fire = cb;
+            return { dispose: vi.fn() } as any;
+        });
+        const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
+        // Trust is lost again while the first listener is still running
+        const first = vi.fn().mockImplementation(() => {
+            WorkspaceTrustFlag.set(false);
+            return Promise.resolve();
+        });
+        const second = vi.fn().mockResolvedValue(undefined);
+        SharedInit.registerConfigurationListener(context, first);
+        SharedInit.registerConfigurationListener(context, second);
+        const change = { affectsConfiguration: () => true } as unknown as vscode.ConfigurationChangeEvent;
+        WorkspaceTrustFlag.set(false);
+        await fire(change);
+
+        WorkspaceTrustFlag.set(true);
+        await SharedInit.replayDeferredConfigChanges();
+        expect(first).toHaveBeenCalledTimes(1);
+        expect(second).not.toHaveBeenCalled();
+
+        // Trusted again: the held change is replayed in full
+        first.mockResolvedValue(undefined);
+        WorkspaceTrustFlag.set(true);
+        await SharedInit.replayDeferredConfigChanges();
+        expect(second).toHaveBeenCalledTimes(1);
+
+        for (const subscription of context.subscriptions) {
+            subscription.dispose();
+        }
+    });
+
+    it("replays many held changes as one, so each listener runs once", async () => {
+        const { WorkspaceTrustFlag } = await import("../../../../src/configuration/WorkspaceTrustFlag");
+        let fire: (e: vscode.ConfigurationChangeEvent) => Promise<void> = async () => {};
+        vi.spyOn(vscode.workspace, "onDidChangeConfiguration").mockImplementation((cb: any) => {
+            fire = cb;
+            return { dispose: vi.fn() } as any;
+        });
+        const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
+        const listener = vi.fn().mockResolvedValue(undefined);
+        SharedInit.registerConfigurationListener(context, listener);
+        WorkspaceTrustFlag.set(false);
+        for (const key of ["zowe.logger", "zowe.files.logsFolder.path", "zowe.security.secureCredentialsEnabled"]) {
+            await fire({ affectsConfiguration: (section: string) => section === key } as vscode.ConfigurationChangeEvent);
+        }
+
+        WorkspaceTrustFlag.set(true);
+        await SharedInit.replayDeferredConfigChanges();
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        const merged = listener.mock.calls[0][0] as vscode.ConfigurationChangeEvent;
+        expect(merged.affectsConfiguration("zowe.logger")).toBe(true);
+        expect(merged.affectsConfiguration("zowe.security.secureCredentialsEnabled")).toBe(true);
+        expect(merged.affectsConfiguration("zowe.ds.history")).toBe(false);
+        for (const subscription of context.subscriptions) {
+            subscription.dispose();
+        }
     });
 });

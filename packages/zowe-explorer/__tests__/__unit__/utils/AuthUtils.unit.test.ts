@@ -1585,9 +1585,9 @@ describe("AuthUtils", () => {
         afterAll(() => {
             profilesCacheMock[Symbol.dispose]();
         });
-        it("only logs trust-gate errors: no toast, no profile lookup, no correlation", async () => {
-            // The trust gate raises its own once-per-decision notification; a per-operation
-            // error toast on top of it would turn every click in a gated session into noise.
+        it("only logs errors raised because Zowe Explorer is disabled: no toast, profile lookup or error correlation", async () => {
+            // Zowe Explorer already tells the user once that it is disabled. An error toast for
+            // every blocked operation on top of that would make each click noisy.
             const gateError = new Error("getProfiles is unavailable: Zowe Explorer is disabled");
             gateError.name = "TrustPendingError";
             loadNamedProfileMock.mockClear();
