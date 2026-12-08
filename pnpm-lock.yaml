@@ -37,6 +37,7 @@ overrides:
   minimatch@3: ^3.1.4
   minimatch@5: ^5.1.8
   minimatch@9: ^9.0.7
+  minimatch@11: ^11.0.7
   postcss@8: ^8.5.18
   rollup@4: ^4.59.0
   tinyclip: ^0.1.15
@@ -52,6 +53,7 @@ overrides:
   smol-toml: ^1.9.0
   source-map-js: ^1.2.2
   http-cache-semantics: ^4.3.0
+  cross-spawn@7: ^7.1.1
 
 importers:
 
@@ -459,8 +461,8 @@ importers:
         specifier: workspace:*
         version: link:../zowe-explorer-api
       '@zowe/zowex-for-zowe-sdk':
-        specifier: ^1.1.0
-        version: 1.1.0(@zowe/imperative@8.44.2(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1)))(rxjs@7.8.2)
+        specifier: ^1.2.0
+        version: 1.2.0(@zowe/imperative@8.44.2(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1)))(rxjs@7.8.2)
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0
@@ -1312,8 +1314,8 @@ packages:
     resolution: {integrity: sha512-AokJm4tuBHillT+FpMtxQ60n8ObyXBatq7jD2/JA9dxbDDokKQm8KMht5ibGzLVU9IJDIKK4TPKgMHEYMn3lMg==}
     engines: {node: '>=18'}
 
-  '@isaacs/nonrecursive-glob-match@1.0.3':
-    resolution: {integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==}
+  '@isaacs/nonrecursive-glob-match@1.1.0':
+    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@jest/diff-sequences@30.4.0':
     resolution: {integrity: sha512-zOpzlfUs45l6u7jm39qr87JCHUDsaeCtvL+kQe/Vn9jSnRB4/5IPXISm0h9I1vZW/o00Kn4UTJ2MOlhnUGwv3g==}
@@ -2361,11 +2363,11 @@ packages:
       '@zowe/core-for-zowe-sdk': ^8.0.0
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zowex-for-zowe-sdk@1.1.0':
-    resolution: {integrity: sha512-+ZdErxZgi4011v37d2QY835/0n4OGrRU4yi/cwJZbnZfFdfJAxssFF6KnzPa9GPHmzIPjI4s6HkLKxQUa9Iz+w==}
+  '@zowe/zowex-for-zowe-sdk@1.2.0':
+    resolution: {integrity: sha512-YrPWUkd+CJFh1gyBWn4yrDK6zxT1Nutsx2S/zX4vHXWckZdlrUkUq2lr+QY3PhfYxmzGDOUVTxdMRyWuuvJvLg==}
     peerDependencies:
       '@zowe/imperative': ^8.39.0
-      '@zowe/zos-uss-for-zowe-sdk': ^8.39.0
+      '@zowe/zos-uss-for-zowe-sdk': ^8.42.0
 
   abbrev@1.1.1:
     resolution: {integrity: sha512-nne9/IiQ/hzIhY6pdDnbBtz7DjPTKrY00P/zvPSm5pOFkl6xuGrGnXn/VtTNNfNtAfZ9/1RtehkszU9qcTii0Q==}
@@ -3086,10 +3088,6 @@ packages:
 
   cross-fetch@4.0.0:
     resolution: {integrity: sha512-e4a5N8lVvuLgAWgnCrLr2PP0YyDOTHa9H/Rj54dirp61qXnNq46m82bRhNqIA5VccJtWBvPTFRV3TtvHUKPB1g==}
-
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
-    engines: {node: '>= 8'}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -5106,8 +5104,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.4:
-    resolution: {integrity: sha512-/UJ1dEoVQTjPNDh6SGlUo+ueLMmoHTas4q+8yaAR/5t6nLAIiBDJtoYUh20IYleix7ehiQkgczb84PE3uzHkxg==}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -8164,7 +8162,7 @@ snapshots:
 
   '@isaacs/cliui@9.0.0': {}
 
-  '@isaacs/nonrecursive-glob-match@1.0.3': {}
+  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@jest/diff-sequences@30.4.0': {}
 
@@ -9516,7 +9514,7 @@ snapshots:
       '@zowe/core-for-zowe-sdk': 8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1))
       '@zowe/imperative': 8.44.2(supports-color@8.1.1)
       lodash: 4.18.1
-      minimatch: 11.0.4
+      minimatch: 11.0.10
 
   '@zowe/zos-ftp-for-zowe-cli@3.0.0(@zowe/imperative@8.44.2(supports-color@8.1.1))':
     dependencies:
@@ -9545,7 +9543,7 @@ snapshots:
       '@zowe/core-for-zowe-sdk': 8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1))
       '@zowe/imperative': 8.44.2(supports-color@8.1.1)
 
-  '@zowe/zowex-for-zowe-sdk@1.1.0(@zowe/imperative@8.44.2(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1)))(rxjs@7.8.2)':
+  '@zowe/zowex-for-zowe-sdk@1.2.0(@zowe/imperative@8.44.2(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1)))(rxjs@7.8.2)':
     dependencies:
       '@zowe/imperative': 8.44.2(supports-color@8.1.1)
       '@zowe/zos-uss-for-zowe-sdk': 8.44.2(@zowe/imperative@8.44.2(supports-color@8.1.1))
@@ -10248,7 +10246,7 @@ snapshots:
     dependencies:
       chalk: 5.6.2
       commander: 14.0.3
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       ejs: 3.1.10
       execa: 9.6.1
       import-meta-resolve: 4.1.0
@@ -10268,12 +10266,6 @@ snapshots:
     transitivePeerDependencies:
       - encoding
     optional: true
-
-  cross-spawn@7.0.6:
-    dependencies:
-      path-key: 3.1.1
-      shebang-command: 2.0.0
-      which: 2.0.2
 
   cross-spawn@7.1.2:
     dependencies:
@@ -10899,7 +10891,7 @@ snapshots:
       '@humanwhocodes/config-array': 0.5.0(supports-color@8.1.1)
       ajv: 6.14.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@8.1.1)
       doctrine: 3.0.0
       enquirer: 2.4.1
@@ -10949,7 +10941,7 @@ snapshots:
       '@ungap/structured-clone': 1.2.0
       ajv: 6.14.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@8.1.1)
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -11027,7 +11019,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
@@ -11280,12 +11272,12 @@ snapshots:
 
   foreground-child@3.2.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   fork-ts-checker-webpack-plugin@9.1.0(typescript@5.9.3)(webpack@5.105.2):
@@ -12680,9 +12672,9 @@ snapshots:
     dependencies:
       brace-expansion: 5.0.12
 
-  minimatch@11.0.4:
+  minimatch@11.0.10:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.0.3
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
   minimatch@3.1.5:
@@ -14785,7 +14777,7 @@ snapshots:
       '@webpack-cli/serve': 2.0.5(webpack-cli@5.1.4)(webpack@5.105.2)
       colorette: 2.0.20
       commander: 10.0.1
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       envinfo: 7.13.0
       fastest-levenshtein: 1.0.16
       import-local: 3.1.0

@@ -2,7 +2,7 @@
   "name": "vscode-extension-for-zowe",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "3.7.0-SNAPSHOT",
+  "version": "3.8.0-SNAPSHOT",
   "publisher": "Zowe",
   "author": "Zowe",
   "license": "EPL-2.0",
@@ -1271,7 +1271,7 @@
         {
           "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
-          "group": "099_zowe_ussProfileAuthentication@99"
+          "group": "100_zowe_manage@5"
         },
         {
           "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection && zowe.workspaceTrusted",
@@ -1281,7 +1281,7 @@
         {
           "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
-          "group": "100_zowe_editHistory@100"
+          "group": "100_zowe_manage@10"
         },
         {
           "when": "view == zowe.ds.explorer && viewItem =~ /^session.*/ && !listMultiSelection && zowe.workspaceTrusted",
@@ -1556,7 +1556,7 @@
         {
           "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
-          "group": "100_zowe_dsProfileAuthentication@99"
+          "group": "100_zowe_manage@5"
         },
         {
           "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.workspaceTrusted",
@@ -1566,7 +1566,7 @@
         {
           "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav.*)session.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
-          "group": "100_zowe_editHistory@100"
+          "group": "100_zowe_manage@10"
         },
         {
           "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
@@ -1736,7 +1736,7 @@
         {
           "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/ && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.profileManagement",
-          "group": "099_zowe_jobsProfileAuthentication"
+          "group": "100_zowe_manage@5"
         },
         {
           "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.vscode-extension-for-zowe.showZoweResources && zowe.workspaceTrusted",
@@ -1746,7 +1746,7 @@
         {
           "when": "view == zowe.jobs.explorer && viewItem =~ /^(?!.*_fav.*)server.*/  && !listMultiSelection && zowe.workspaceTrusted",
           "command": "zowe.editHistory",
-          "group": "100_zowe_editHistory"
+          "group": "100_zowe_manage@10"
         },
         {
           "when": "viewItem =~ /^(textFile|member.*|ds.*)/ && !listMultiSelection && zowe.workspaceTrusted",

@@ -6,17 +6,26 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 ### New features and enhancements
 
+- Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added the protected `ProfilesCache.getProjectDirForRead` method, so subclasses can choose which project folder profiles are read from, or return `false` to read no project configuration. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 - Added the protected `ProfilesCache.getTrustPromptFn` method, so subclasses can ask the user before team configuration from an untrusted folder is used. By default there's no prompt and such folders are skipped. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 - Added the `TrustPendingError` class, thrown by Zowe Explorer features while Zowe Explorer isn't trusted. Use `TrustPendingError.is(err)` to recognize it, and treat it as temporary when retrying on a schedule. `Poller` now keeps polling through this error, so polling resumes once trust is granted. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 - Added the optional `isReady` and `isWorkspaceTrusted` methods and the `onDidChangeWorkspaceTrust` event to `IApiExplorerExtender`. `isReady` says whether Zowe Explorer has finished starting and is trusted, `isWorkspaceTrusted` says only whether it's trusted (an unanswered prompt counts as untrusted), and the event fires when trust changes, so extenders don't need to catch `TrustPendingError` on every call. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 - Added the optional `reviewWorkspaceTrust` method to `IApiExplorerExtender`. It opens the same folder trust dialog as the **Zowe Explorer: Review Folder Trust** command, so an extension can offer it while Zowe Explorer is disabled. It resolves to whether Zowe Explorer is trusted afterwards; if it already is, no dialog is shown. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+
+### Bug fixes
+
+- Updated Zowe SDKs to `8.44.2` for technical currency. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+
+## `3.7.0`
+
+### New features and enhancements
+
 - Added the optional `onProfileValidated`, `onProfileInvalidated`, and `onProfileHidden` events to `IRegisterClient` so extenders can react when a profile is validated as active, validated as inactive, or hidden from the tree views. Each event provides the full `IProfileLoaded` object. [#4492](https://github.com/zowe/zowe-explorer-vscode/issues/4492)
 - Deprecated the `CertificateOptions` interface in the `PromptCredentials.ts` file, which was formerly only used by a private method in the `ZoweVsCodeExtension` class. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added the `promptCertificate` method to the `ProfilesCache` class, which opens a certificate wizard UI allowing the user to save certificate file paths used for authentication. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added the `supportsCertAuth` method to the `MainframeInteraction.ICommon` interface so that extenders can indicate if their API supports certificate authentication. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added support for the `tsoAccount` and `tsoProcedure` z/OSMF profile properties, which are now passed as the `X-IBM-Request-Acctnum` and `X-IBM-Request-Proc` z/OSMF headers on data set operations that support them. [#4485] (https://github.com/zowe/zowe-explorer-vscode/pull/4485)
-- Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added optional `ssoLogin` and `ssoLogout` functions to the `IApiExplorerExtender` interface to expose SSO login and logout capabilities to Zowe Explorer extenders. [#4137](https://github.com/zowe/zowe-explorer-vscode/issues/4137)
 - Added the `vscode-codicon-stylesheet` id to the codicons `<link>` in the webview HTML template so VS Code Elements components can render icons. [#4534](https://github.com/zowe/zowe-explorer-vscode/pull/4534)
 - Added the `changePassword` API which allows the user to update their password on the remote system, alongside its `IChangePasswordResponse` interface. [#4212](https://github.com/zowe/zowe-explorer-vscode/pull/4212)
@@ -25,7 +34,6 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 - Fixed SSO logout to use an explicitly selected base profile's API ML token without requiring a registered service API. [#4137](https://github.com/zowe/zowe-explorer-vscode/issues/4137)
 - Updated Zowe SDKs to `8.43.0` for technical currency. [#4556](https://github.com/zowe/zowe-explorer-vscode/pull/4556)
-- Updated Zowe SDKs to `8.44.2` for technical currency. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 
 ## `3.6.1`
 

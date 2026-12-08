@@ -749,13 +749,6 @@ export class DatasetActions {
             return vscode.l10n.t("Choose encoding for download (current: EBCDIC)");
         };
 
-        const getExtensionDescription = (): string => {
-            if (dataSetDownloadOptions.fileExtension) {
-                return vscode.l10n.t("Override file extension (current: {0})", dataSetDownloadOptions.fileExtension);
-            }
-            return vscode.l10n.t("Override file extension");
-        };
-
         const optionItems: vscode.QuickPickItem[] = [
             {
                 label: vscode.l10n.t("Overwrite"),
@@ -774,7 +767,7 @@ export class DatasetActions {
             },
             {
                 label: vscode.l10n.t("Override File Extension"),
-                description: getExtensionDescription(),
+                description: vscode.l10n.t("Override file extension"),
                 picked: dataSetDownloadOptions.overrideExtension,
             },
             {
@@ -2724,6 +2717,11 @@ export class DatasetActions {
         if (SharedContext.isPds(clipboardContent[0].contextValue)) {
             await DatasetActions.copyPartitionedDatasets(clipboardContent, node);
         } else if (SharedContext.isDsMember(clipboardContent[0].contextValue)) {
+            if (SharedContext.isDsSession(node)) {
+                // A session has no data set to hold the members, so stop before prompting and keep the clipboard
+                Gui.errorMessage(vscode.l10n.t("This action is only supported for partitioned data sets."));
+                return;
+            }
             await DatasetActions.copyDatasetMembers(clipboardContent, node);
         } else if (SharedContext.isDs(clipboardContent[0].contextValue)) {
             await DatasetActions.copySequentialDatasets(clipboardContent, node);
