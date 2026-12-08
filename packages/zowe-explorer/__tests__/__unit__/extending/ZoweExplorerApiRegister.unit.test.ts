@@ -163,6 +163,32 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             }
         });
 
+        it("does not evaluate side-effectful property getters while untrusted", () => {
+            const globalMocks = createGlobalMocks();
+            const defaultProfile = globalMocks.profiles.getDefaultProfile();
+            // Mirrors zowex's SshCommonApi: reading `client` CONNECTS. While gated, the gate
+            // must refuse the property access itself - evaluating the getter to inspect the
+            // result would already have fired the side effect.
+            const sideEffect = vi.fn();
+            class SshLikeApi extends ZoweExplorerZosmf.UssApi {
+                public get client(): object {
+                    sideEffect();
+                    return {};
+                }
+            }
+            globalMocks.registry.registerUssApi(new SshLikeApi());
+            const api = globalMocks.registry.getUssApi(defaultProfile) as unknown as { client: object; profile: unknown };
+            withTrustState(false, () => {
+                expect(() => api.client).toThrow(/Zowe Explorer is disabled/);
+                expect(sideEffect).not.toHaveBeenCalled();
+                // plain data members stay readable while gated
+                expect(api.profile).toBe(defaultProfile);
+            });
+            // trusted again: the getter works normally through the same reference
+            expect(api.client).toBeDefined();
+            expect(sideEffect).toHaveBeenCalledTimes(1);
+        });
+
         it("still allows extenders to register API implementations", () => {
             const globalMocks = createGlobalMocks();
             withTrustState(false, () => {

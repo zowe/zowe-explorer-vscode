@@ -28,7 +28,7 @@ import { ZoweLogger } from "../tools/ZoweLogger";
 import { ProfilesUtils } from "../utils/ProfilesUtils";
 import { ZoweDisabledApiProxy } from "./ZoweDisabledApiProxy";
 import { WorkspaceTrustFlag } from "../configuration/WorkspaceTrustFlag";
-import { trustLogWorkspace } from "../configuration/WorkspaceTrust";
+import { blockedApiMemberError, trustLogWorkspace } from "../configuration/WorkspaceTrust";
 
 /**
  * The Zowe Explorer API Register singleton that gets exposed to other VS Code
@@ -136,12 +136,31 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
      * Wraps an API object so each method call checks trust. Objects handed out while trusted
      * stop working if trust is later lost. Non-method members (such as `profile`) pass through.
      */
+    /** True when reading `name` off `target` would run an accessor getter (own or inherited). */
+    private static hasAccessorGetter(target: object, name: string | symbol): boolean {
+        for (let obj: object | null = target; obj != null; obj = Object.getPrototypeOf(obj)) {
+            const descriptor = Object.getOwnPropertyDescriptor(obj, name);
+            if (descriptor != null) {
+                return typeof descriptor.get === "function";
+            }
+        }
+        return false;
+    }
+
     private static gateUntilTrusted<T extends object>(api: T, apiName: string): T {
         // One wrapper per method, so reading a method twice returns the same function and its
         // own properties (e.g. test mock helpers) stay reachable.
         const wrappers = new WeakMap<object, unknown>();
         const proxy = new Proxy(api, {
             get(target, name, receiver): unknown {
+                if (!WorkspaceTrustFlag.isTrusted && ZoweExplorerApiRegister.hasAccessorGetter(target, name)) {
+                    // Property getters can have side effects (e.g. an SSH API's `client`
+                    // getter connects on read), so while untrusted they must not be
+                    // EVALUATED at all - Reflect.get would run them before the function
+                    // check below ever sees the result. Plain data members stay readable.
+                    ZoweExplorerApiRegister.warnUntrustedOnce(apiName);
+                    throw blockedApiMemberError(String(name));
+                }
                 const value = Reflect.get(target, name, receiver);
                 if (typeof value !== "function") {
                     return value;

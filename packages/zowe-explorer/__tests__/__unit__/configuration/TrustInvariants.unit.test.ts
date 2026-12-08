@@ -74,6 +74,16 @@ describe("trust invariants: unprompted directories cannot influence configuratio
         expect(violations).toEqual([]);
     });
 
+    it("the extension must not declare untrustedWorkspaces support: VS Code Restricted Mode backstops non-file roots", () => {
+        // A virtual (non-file-scheme) single-folder workspace produces no Zowe trust subjects
+        // (the effective project directory is file-scheme only), yet VS Code can apply such a
+        // folder's window-scoped settings. The backstop is VS Code itself: an extension that
+        // does not declare `capabilities.untrustedWorkspaces` support is disabled in
+        // Restricted Mode. That implicit dependency is pinned here: declaring support would
+        // reopen the virtual-root settings vector and must be a deliberate, reviewed decision.
+        expect((pkg as any).capabilities?.untrustedWorkspaces?.supported).not.toBe(true);
+    });
+
     it("no source ever passes a resource to getConfiguration, so folder values never apply", async () => {
         // A source scan rather than a call-capture test: capturing SettingsConfig's own reads
         // could never fail for a NEW call site that passes a resource. The real fs module is
