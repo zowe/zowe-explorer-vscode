@@ -359,6 +359,20 @@ export function getUntrustedDirs(): string[] {
     return isDirTrusted(canonical) ? [] : [canonical];
 }
 
+/**
+ * The environment variable that turns off folder trust checks, if one is set: CI (anything other
+ * than empty, "false" or "0") or ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS ("1" or "true"). Same rules as
+ * the SDK, which applies them to folders; Zowe Explorer applies them to workspace files too.
+ */
+export function trustChecksDisabledBy(): string | undefined {
+    const ci = process.env.CI;
+    if (ci && ci !== "false" && ci !== "0") {
+        return "CI";
+    }
+    const allow = process.env[TrustedConfigManager.ENV_ALLOW_UNTRUSTED]?.toLowerCase();
+    return allow === "1" || allow === "true" ? TrustedConfigManager.ENV_ALLOW_UNTRUSTED : undefined;
+}
+
 /** The project folder to name in log messages about the folder trust decision. */
 export function trustLogWorkspace(): string {
     return getEffectiveProjectDir() ?? "(no local folder)";
@@ -388,7 +402,7 @@ function currentWorkspaceFilePath(): string | undefined {
  */
 export function getUntrustedWorkspaceFile(): string | undefined {
     const filePath = currentWorkspaceFilePath();
-    if (filePath == null) {
+    if (filePath == null || trustChecksDisabledBy() != null) {
         return undefined;
     }
     const trustedFiles = trustStorage?.get<string[]>(TRUSTED_WORKSPACE_FILES_KEY, []) ?? [];
@@ -522,6 +536,23 @@ export async function showTrustNotification(_decisionSet: TrustDecisionSet): Pro
 }
 
 /**
+ * After the user trusts folders, offers a window reload in a dialog: extensions that use Zowe
+ * Explorer and started before trust was granted may not recover on their own. "Reload" comes
+ * first so it is the default (blue) button; VS Code adds Cancel, which means no reload.
+ */
+async function offerReloadAfterTrust(): Promise<void> {
+    const dontReloadButton: vscode.MessageItem = { title: vscode.l10n.t("Don't Reload") };
+    const reloadButton: vscode.MessageItem = { title: vscode.l10n.t("Reload") };
+    const choice = await Gui.infoMessage(vscode.l10n.t("Some Zowe Explorer extensions may require reloading after trust. Reload?"), {
+        items: [reloadButton, dontReloadButton],
+        vsCodeOpts: { modal: true },
+    });
+    if (choice === reloadButton) {
+        await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    }
+}
+
+/**
  * Applies the dialog's answer, which may come after the folders changed. Trust is granted only
  * for locations that were shown and are still untrusted; anything new is asked about
  * separately. Declining applies to everything currently untrusted.
@@ -533,6 +564,10 @@ async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise
             true,
             shownDirs.filter((dir) => currentUntrustedDirs.includes(dir))
         );
+        // Only once Zowe Explorer actually started or resumed (not if more folders still need a decision).
+        if (currentTrustState === "trusted") {
+            runDetached(() => offerReloadAfterTrust());
+        }
     } else if (currentUntrustedDirs.length === 0) {
         // Everything became trusted while the prompt was open; still finish starting up.
         await applyTrustDecision(true, []);

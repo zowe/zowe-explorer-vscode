@@ -36,6 +36,7 @@ import {
     isSessionReady,
     onDidChangeWorkspaceTrust,
     promptForUntrustedConfigDir,
+    reviewWorkspaceTrust as openFolderTrustReview,
     trustLogWorkspace,
 } from "../configuration/WorkspaceTrust";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -197,6 +198,18 @@ export class ZoweExplorerExtender implements IApiExplorerExtender, IZoweExplorer
      * Fires whenever Zowe Explorer becomes trusted or untrusted.
      */
     public onDidChangeWorkspaceTrust = onDidChangeWorkspaceTrust;
+
+    /**
+     * @implements IApiExplorerExtender.reviewWorkspaceTrust()
+     * Unlike the command, it never opens the keep-or-revoke dialog: an extension's button
+     * shouldn't offer to revoke trust.
+     */
+    public async reviewWorkspaceTrust(): Promise<boolean> {
+        if (!WorkspaceTrustFlag.isTrusted) {
+            await openFolderTrustReview();
+        }
+        return WorkspaceTrustFlag.isTrusted;
+    }
 
     /**
      *

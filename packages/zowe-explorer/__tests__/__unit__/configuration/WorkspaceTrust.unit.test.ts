@@ -74,6 +74,9 @@ function createGlobalMocks(): { [key: string]: Mock } {
         persistedTrustedDirs.push(dir);
     });
     const getZoweDir = vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("/home/user/.zowe");
+    // CI runners set CI=true, which turns trust checks off; tests opt in to that explicitly.
+    vi.stubEnv("CI", "");
+    vi.stubEnv("ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "");
     const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
     const infoMessage = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
     const loggerWarn = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
@@ -1112,5 +1115,104 @@ describe("lifecycle lock re-entrancy", () => {
         expect(result).toBe("completed");
         expect(deferredActivation).toHaveBeenCalledTimes(1);
         expect(getWorkspaceTrustState()).toBe("trusted");
+    });
+});
+
+describe("reload offer after Trust", () => {
+    const RELOAD_TEXT = "Some Zowe Explorer extensions may require reloading after trust. Reload?";
+    // The offer runs detached from the trust transition; let it settle.
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("offers a reload with Reload first (the default button) once Zowe Explorer is trusted", async () => {
+        const globalMocks = createGlobalMocks();
+        await setWorkspaceTrustState("pending");
+        globalMocks.workspaceFolders.mockReturnValue([folder("/new/project")]);
+        globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
+
+        await showTrustNotification(decisionSet(["/new/project"]));
+        await settle();
+
+        expect(getWorkspaceTrustState()).toBe("trusted");
+        expect(globalMocks.infoMessage).toHaveBeenCalledWith(RELOAD_TEXT, {
+            items: [{ title: "Reload" }, { title: "Don't Reload" }],
+            vsCodeOpts: { modal: true },
+        });
+        expect(globalMocks.executeCommand).not.toHaveBeenCalledWith("workbench.action.reloadWindow");
+    });
+
+    it("reloads the window when the user selects Reload", async () => {
+        const globalMocks = createGlobalMocks();
+        await setWorkspaceTrustState("pending");
+        globalMocks.workspaceFolders.mockReturnValue([folder("/new/project")]);
+        globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
+        globalMocks.infoMessage.mockImplementation((_message: string, opts: { items: vscode.MessageItem[] }) =>
+            Promise.resolve(opts.items.find((item) => item.title === "Reload"))
+        );
+
+        await showTrustNotification(decisionSet(["/new/project"]));
+        await settle();
+
+        expect(globalMocks.executeCommand).toHaveBeenCalledWith("workbench.action.reloadWindow");
+    });
+
+    it("doesn't offer a reload while more folders still need a decision", async () => {
+        const globalMocks = createGlobalMocks();
+        await setWorkspaceTrustState("pending");
+        // /first was shown; a saved workspace file with a zowe-ds folder appeared before the answer.
+        globalMocks.workspaceFolders.mockReturnValue([folder("/first")]);
+        globalMocks.warningMessage.mockResolvedValueOnce(TRUST_TOAST_REVIEW_BUTTON).mockImplementationOnce(() => {
+            globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/elsewhere/team.code-workspace" });
+            globalMocks.workspaceFolders.mockReturnValue([folder("/first"), folder("/lpar.zosmf/A.B", "zowe-ds")]);
+            invalidateTrustDecisionCache();
+            return Promise.resolve(TRUST_PROMPT_TRUST_BUTTON);
+        });
+
+        await showTrustNotification(decisionSet(["/first"]));
+        await settle();
+
+        expect(getWorkspaceTrustState()).toBe("pending");
+        expect(globalMocks.infoMessage).not.toHaveBeenCalledWith(RELOAD_TEXT, expect.anything());
+    });
+});
+
+describe("trust checks turned off by environment variables", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ["CI", "true", "CI"],
+        ["CI", "1", "CI"],
+        ["ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "1", "ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS"],
+        ["ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "TRUE", "ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS"],
+    ])("%s=%s treats a saved workspace file as trusted", async (name, value, expected) => {
+        const globalMocks = createGlobalMocks();
+        const { trustChecksDisabledBy } = await import("../../../src/configuration/WorkspaceTrust");
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project"), folder("/other")]);
+        globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/shared/team.code-workspace" });
+        vi.stubEnv(name, value);
+
+        expect(trustChecksDisabledBy()).toBe(expected);
+        expect(getUntrustedTrustSubjects()).toEqual([]);
+    });
+
+    it.each([
+        ["CI", "false"],
+        ["CI", "0"],
+        ["ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "yes"],
+    ])("%s=%s leaves trust checks on", async (name, value) => {
+        const globalMocks = createGlobalMocks();
+        const { trustChecksDisabledBy } = await import("../../../src/configuration/WorkspaceTrust");
+        globalMocks.workspaceFolders.mockReturnValue([folder("/trusted/project"), folder("/other")]);
+        globalMocks.workspaceFile.mockReturnValue({ scheme: "file", fsPath: "/shared/team.code-workspace" });
+        vi.stubEnv(name, value);
+
+        expect(trustChecksDisabledBy()).toBeUndefined();
+        expect(getUntrustedTrustSubjects()).toEqual(["/shared/team.code-workspace"]);
     });
 });

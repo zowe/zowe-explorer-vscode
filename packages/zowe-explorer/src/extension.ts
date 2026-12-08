@@ -53,6 +53,7 @@ import {
     getEffectiveProjectDir,
     setTreeVisibilityRefresher,
     suppressBlockedAccessNotification,
+    trustChecksDisabledBy,
 } from "./configuration/WorkspaceTrust";
 
 // The trust review command and folder listener. Kept out of context.subscriptions so they
@@ -74,6 +75,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     const untrustedDirs = getUntrustedTrustSubjects();
     await setWorkspaceTrustState(untrustedDirs.length > 0 ? "pending" : "trusted");
     await SharedInit.initZoweLogger(context);
+    const trustOverride = trustChecksDisabledBy();
+    if (trustOverride != null) {
+        ZoweLogger.warn(`Folder trust checks are off because ${trustOverride} is set. All folders and workspace files are treated as trusted.`);
+    }
 
     disposeTrustDisposables();
     trustDisposables.push(

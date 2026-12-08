@@ -114,4 +114,14 @@ export interface IApiExplorerExtender {
      * @version 3.7.0 or newer of Zowe Explorer
      */
     onDidChangeWorkspaceTrust?: Event<boolean>;
+
+    /**
+     * Opens Zowe Explorer's folder trust dialog, the same one as the
+     * "Zowe Explorer: Review Folder Trust" command, so an extension can offer its own way to
+     * review trust when Zowe Explorer is disabled. Resolves once the user has
+     * answered, to whether Zowe Explorer is trusted afterwards. If it's already trusted, no
+     * dialog is shown and it resolves to `true`.
+     * @version 3.7.0 or newer of Zowe Explorer
+     */
+    reviewWorkspaceTrust?(): Promise<boolean>;
 }

@@ -2483,5 +2483,7 @@
   "Trusting allows files in this folder, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).": "",
   "Trusting allows files in these folders, now and in the future, to define mainframe connections (zowe.config.json, zowe.config.user.json).": "",
   "Trusting allows files in this folder, now and in the future, to:\n  • Change Zowe Explorer settings (.vscode/settings.json, .code-workspace)\n  • Define mainframe connections (zowe.config.json, zowe.config.user.json)": "",
-  "{0} (parent folder with Zowe team configuration)": ""
+  "{0} (parent folder with Zowe team configuration)": "",
+  "Don't Reload": "",
+  "Some Zowe Explorer extensions may require reloading after trust. Reload?": ""
 }
