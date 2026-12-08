@@ -38,9 +38,11 @@ export class Utilities {
      * Blocks the command if Zowe Explorer isn't trusted. Needed because these SSH commands
      * connect directly rather than through Zowe Explorer's API, and disabled menu items don't
      * stop a command being run from code. Checked again after prompts, since trust can change meanwhile.
+     * Fails closed: an API without isWorkspaceTrusted (never the case in practice, since this
+     * package ships inside the same Zowe Explorer build) also blocks.
      */
     private static checkWorkspaceTrusted(zoweExplorerApi: IApiExplorerExtender): boolean {
-        if (zoweExplorerApi.isWorkspaceTrusted?.() === false) {
+        if (zoweExplorerApi.isWorkspaceTrusted?.() !== true) {
             const workspace = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === "file")?.uri.fsPath ?? "(no local folder)";
             imperative.Logger.getAppLogger().warn(`zowex command blocked pending the folder trust decision in workspace ${workspace}`);
             void Gui.warningMessage(

@@ -56,16 +56,25 @@ describe("zowex command trust gate", () => {
         expect(noopLogger.warn).toHaveBeenCalledWith("zowex command blocked pending the folder trust decision in workspace /projects/my-app");
     });
 
-    it("proceeds when the extender API reports the workspace trusted, or predates the trust API", async () => {
+    it("proceeds only when the extender API reports the workspace trusted; no trust API fails closed", async () => {
         warningMessage.mockClear();
         // getProfileInfo() rejecting proves the callback got PAST the gate
         const getProfilesCache = vi.fn().mockReturnValue({ getProfileInfo: vi.fn().mockRejectedValue(new Error("past the gate")) });
-        for (const api of [{ isWorkspaceTrusted: () => true, getProfilesCache }, { getProfilesCache }]) {
-            getProfilesCache.mockClear();
-            const disposables = Utilities.registerCommands({} as any, api as unknown as IApiExplorerExtender) as unknown as RegisteredCommand[];
-            await expect(disposables[0].cb("someProfile")).rejects.toThrow("past the gate");
-            expect(getProfilesCache).toHaveBeenCalled();
-        }
+        const trustedApi = { isWorkspaceTrusted: () => true, getProfilesCache } as unknown as IApiExplorerExtender;
+        let disposables = Utilities.registerCommands({} as any, trustedApi) as unknown as RegisteredCommand[];
+        await expect(disposables[0].cb("someProfile")).rejects.toThrow("past the gate");
+        expect(getProfilesCache).toHaveBeenCalled();
         expect(warningMessage).not.toHaveBeenCalled();
+
+        // FAIL CLOSED: an API without isWorkspaceTrusted blocks (unreachable in practice -
+        // this package ships inside the same Zowe Explorer build - but never fail open)
+        getProfilesCache.mockClear();
+        disposables = Utilities.registerCommands(
+            {} as any,
+            { getProfilesCache } as unknown as IApiExplorerExtender
+        ) as unknown as RegisteredCommand[];
+        await disposables[0].cb("someProfile");
+        expect(getProfilesCache).not.toHaveBeenCalled();
+        expect(warningMessage).toHaveBeenCalledWith(expect.stringContaining("Review Folder Trust"));
     });
 });

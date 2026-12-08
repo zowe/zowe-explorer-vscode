@@ -60,6 +60,9 @@ vi.mock("@zowe/zowe-explorer-api", () => {
         ZoweVsCodeExtension: {
             getZoweExplorerApi: () => ({
                 getExplorerExtenderApi: () => ({
+                    // the command gate fails closed without this (and in these tests the
+                    // workspace is assumed trusted)
+                    isWorkspaceTrusted: () => true,
                     getProfilesCache: () => ({
                         getLoadedProfConfig: vi.fn(),
                         getProfilesCache: vi.fn(),
