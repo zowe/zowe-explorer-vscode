@@ -9,7 +9,7 @@
  *
  */
 
-import { Progress, ProgressOptions, QuickPick, QuickPickItem } from "vscode";
+import { ConfigurationChangeEvent, Progress, ProgressOptions, QuickPick, QuickPickItem } from "vscode";
 
 export class MarkdownString {
     public value: string;
@@ -1440,6 +1440,7 @@ export namespace workspace {
          */
         readonly removed: readonly WorkspaceFolder[];
     }
+    export const onDidChangeConfiguration: Event<ConfigurationChangeEvent> = vi.fn(() => ({ dispose: vi.fn() }));
     export const onDidChangeWorkspaceFolders: Event<WorkspaceFoldersChangeEvent> = vi.fn();
 
     export function onDidCloseTextDocument<T>(listener: (e: T) => any, thisArgs?: any, disposables?: Disposable[]) {}

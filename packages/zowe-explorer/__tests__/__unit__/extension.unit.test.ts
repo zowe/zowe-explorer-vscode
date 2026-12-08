@@ -98,7 +98,7 @@ async function createGlobalMocks() {
         mockOnDidCloseTextDocument: vi.fn(),
         mockOnDidSaveTextDocument: vi.fn(),
         mockOnDidChangeSelection: vi.fn(),
-        mockOnDidChangeConfiguration: vi.fn(),
+        mockOnDidChangeConfiguration: vi.fn(() => ({ dispose: vi.fn() })),
         mockOnDidChangeVisibility: vi.fn(),
         mockOnDidCollapseElement: vi.fn(),
         mockOnDidExpandElement: vi.fn(),

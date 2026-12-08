@@ -46,6 +46,14 @@ describe("folders the user wasn't asked to trust cannot change configuration", (
         vi.restoreAllMocks();
     });
 
+    it("only application settings can opt out of folder trust", () => {
+        expect(pkg.contributes.configuration.properties["zowe.security.allowUntrustedDirectories"]).toMatchObject({
+            type: "boolean",
+            default: false,
+            scope: "application",
+        });
+    });
+
     it("every contributed zowe setting is window/application scoped unless allowlisted", () => {
         const contributes = (pkg as any).contributes;
         const configBlocks = Array.isArray(contributes.configuration) ? contributes.configuration : [contributes.configuration];

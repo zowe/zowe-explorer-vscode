@@ -38,6 +38,10 @@ export const TRUST_TOAST_REVIEW_BUTTON: vscode.MessageItem = { title: vscode.l10
 const TRUST_TOAST_IGNORE_BUTTON: vscode.MessageItem = { title: vscode.l10n.t("Ignore") };
 
 export const REVIEW_TRUST_COMMAND = "zowe.reviewWorkspaceTrust";
+const GLOBAL_TRUST_SETTING = "zowe.security.allowUntrustedDirectories";
+// Imperative reads this environment variable independently during discovery and layer access.
+let environmentOverride: { previous: string | undefined } | undefined;
+let trustSettingRevision = 0;
 const WORKSPACE_TRUST_STATE_CONTEXT = "zowe.workspaceTrustState";
 const WORKSPACE_TRUSTED_CONTEXT = "zowe.workspaceTrusted";
 const ZOWE_TREE_VIEW_IDS = ["zowe.ds.explorer", "zowe.uss.explorer", "zowe.jobs.explorer"];
@@ -467,8 +471,83 @@ export function getUntrustedDirs(): string[] {
     return isDirTrusted(canonical) ? [] : [canonical];
 }
 
+/** Restore only the environment value supplied by this extension. */
+function releaseEnvironmentOverride(): void {
+    if (!environmentOverride) {
+        return;
+    }
+    const key = TrustedConfigManager.ENV_ALLOW_UNTRUSTED;
+    if (process.env[key] === "1") {
+        if (environmentOverride.previous === undefined) {
+            delete process.env[key];
+        } else {
+            process.env[key] = environmentOverride.previous;
+        }
+    }
+    environmentOverride = undefined;
+}
+
+function syncGlobalTrustSetting(): boolean {
+    const enabled = vscode.workspace.getConfiguration().inspect<boolean>(GLOBAL_TRUST_SETTING)?.globalValue === true;
+    if (enabled && trustChecksDisabledBy() == null) {
+        const key = TrustedConfigManager.ENV_ALLOW_UNTRUSTED;
+        environmentOverride = { previous: process.env[key] };
+        process.env[key] = "1";
+    } else if (!enabled && environmentOverride) {
+        releaseEnvironmentOverride();
+    } else {
+        return false;
+    }
+    trustSettingRevision++;
+    resetAncestorDecisions();
+    invalidateTrustDecisionCache();
+    return true;
+}
+
+async function applyGlobalTrustSetting(): Promise<void> {
+    if (!syncGlobalTrustSetting() || gateIfProjectChanged()) {
+        return;
+    }
+    const override = trustChecksDisabledBy();
+    if (override != null) {
+        ZoweLogger.warn(`Folder trust checks are off because ${override} is set.`);
+        if (currentTrustState !== "trusted") {
+            await applyTrustDecision(true, []);
+        }
+        return;
+    }
+    // Close access before checking the stored approvals, including parent configurations.
+    await setWorkspaceTrustState("pending");
+    if (hasSessionStarted()) {
+        await discardProjectProfiles();
+    }
+    await applyTrustDecision(true, []);
+}
+
+/** Install before initial discovery; continue watching even while full activation is deferred. */
+export function watchGlobalTrustSetting(): vscode.Disposable {
+    let disposed = false;
+    syncGlobalTrustSetting();
+    const listener = vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration(GLOBAL_TRUST_SETTING)) {
+            runDetached(() =>
+                runExclusive(async () => {
+                    if (!disposed) {
+                        await applyGlobalTrustSetting();
+                    }
+                })
+            );
+        }
+    });
+    return new vscode.Disposable(() => {
+        disposed = true;
+        listener.dispose();
+        releaseEnvironmentOverride();
+    });
+}
+
 /**
- * The environment variable that turns off folder trust checks, if one is set: CI (anything other
+ * The setting or environment variable that turns off folder trust checks: CI (anything other
  * than empty, "false" or "0") or ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS ("1" or "true"). Same rules as
  * the SDK, which applies them to folders; Zowe Explorer applies them to workspace files too.
  */
@@ -478,7 +557,10 @@ export function trustChecksDisabledBy(): string | undefined {
         return "CI";
     }
     const allow = process.env[TrustedConfigManager.ENV_ALLOW_UNTRUSTED]?.toLowerCase();
-    return allow === "1" || allow === "true" ? TrustedConfigManager.ENV_ALLOW_UNTRUSTED : undefined;
+    if (allow === "1" || allow === "true") {
+        return environmentOverride ? GLOBAL_TRUST_SETTING : TrustedConfigManager.ENV_ALLOW_UNTRUSTED;
+    }
+    return undefined;
 }
 
 /** The project folder to name in log messages about the folder trust decision. */
@@ -820,9 +902,17 @@ export function reviewWorkspaceTrust(): Promise<void> {
 }
 
 async function runReview(): Promise<void> {
+    if (environmentOverride && currentTrustState === "trusted") {
+        await vscode.commands.executeCommand("workbench.action.openSettings", GLOBAL_TRUST_SETTING);
+        return;
+    }
+    const revision = trustSettingRevision;
     // A review reopens every decision, so parent config directories declined earlier are asked about again.
     resetAncestorDecisions();
     const decisionSet = await getTrustDecisionSet();
+    if (revision !== trustSettingRevision) {
+        return;
+    }
     if (decisionSet.all.length === 0) {
         if (currentTrustState !== "trusted") {
             // Nothing is untrusted any more (e.g. trusted from another window or the Zowe CLI): enable Zowe Explorer.
@@ -834,7 +924,11 @@ async function runReview(): Promise<void> {
     }
     const result = await raiseTrustPrompt(decisionSet);
     // Cancel and Esc return nothing, which counts as "Don't Trust".
-    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet);
+    await runExclusive(async () => {
+        if (revision === trustSettingRevision) {
+            await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet);
+        }
+    });
 }
 
 /** Starts in restricted mode: shows the tree banner and the trust toast, and saves the full activation to run once trust is granted. */
@@ -940,6 +1034,7 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
         );
         return Promise.resolve(false);
     }
+    const revision = trustSettingRevision;
     let decision = ancestorDirDecisions.get(dir);
     if (decision == null) {
         decision = (async (): Promise<boolean> => {
@@ -955,6 +1050,9 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
                     { items: [trustButton], vsCodeOpts: { modal: true } }
                 )
             );
+            if (revision !== trustSettingRevision) {
+                return false;
+            }
             if (choice === trustButton) {
                 try {
                     TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
@@ -982,6 +1080,7 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
  * so untrusted parent config directories are asked about again.
  */
 async function reviewTrustedSubjects(): Promise<void> {
+    const revision = trustSettingRevision;
     const workspaceFileId = currentWorkspaceFileId();
     const subjects = getAllTrustSubjects(workspaceFileId);
     const keepButton: vscode.MessageItem = { title: vscode.l10n.t("Keep Trusting"), isCloseAffordance: true };
@@ -1004,6 +1103,9 @@ async function reviewTrustedSubjects(): Promise<void> {
         // One transition for the whole revocation, so nothing sees the untrusted state while
         // the revoked folder's configuration is still loaded.
         await runExclusive(async () => {
+            if (revision !== trustSettingRevision) {
+                return;
+            }
             await setWorkspaceTrustState("untrusted");
             // Each target's kind is fixed now, so a later retry treats it the same way.
             const failedRemovals = await removeTrustFor(subjects.map((subject) => ({ subject, workspaceFile: subject === workspaceFileId })));
@@ -1015,12 +1117,7 @@ async function reviewTrustedSubjects(): Promise<void> {
             // No extra notification: the user just confirmed this.
             await applyTrustDecision(false, subjects, { announceGate: false });
             // Stop using the revoked folder's configuration, including credentials already in memory.
-            setApprovedProjectDir(undefined);
-            try {
-                await trustRevokeHandler?.();
-            } catch (err) {
-                ZoweLogger.error(`Cache downgrade after revocation failed: ${err instanceof Error ? err.message : String(err)}`);
-            }
+            await discardProjectProfiles();
         });
         return;
     }
@@ -1029,6 +1126,15 @@ async function reviewTrustedSubjects(): Promise<void> {
         await Constants.PROFILES_CACHE?.refresh();
     } catch (err) {
         ZoweLogger.warn(`Trust review refresh failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+}
+
+async function discardProjectProfiles(): Promise<void> {
+    setApprovedProjectDir(undefined);
+    try {
+        await trustRevokeHandler?.();
+    } catch (err) {
+        ZoweLogger.error(`Cache downgrade after revocation failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 }
 

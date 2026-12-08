@@ -56,6 +56,7 @@ import {
     getEffectiveProjectDir,
     setTreeVisibilityRefresher,
     trustChecksDisabledBy,
+    watchGlobalTrustSetting,
 } from "./configuration/WorkspaceTrust";
 
 // The trust review command and folder listener. Kept out of context.subscriptions so they
@@ -75,6 +76,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     pinStartupProject();
     disposeTrustDisposables();
     trustDisposables.push(
+        watchGlobalTrustSetting(),
         // Used by the tree banner, so it must work before activation completes.
         vscode.commands.registerCommand(REVIEW_TRUST_COMMAND, () => reviewWorkspaceTrust()),
         vscode.workspace.onDidChangeWorkspaceFolders(() => onWorkspaceFoldersChanged())

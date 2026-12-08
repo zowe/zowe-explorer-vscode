@@ -2437,6 +2437,12 @@
           "description": "%zowe.settings.localStorageMigrated%",
           "scope": "window"
         },
+        "zowe.security.allowUntrustedDirectories": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%zowe.security.allowUntrustedDirectories%"
+        },
         "zowe.security.checkForCustomCredentialManagers": {
           "type": "boolean",
           "description": "%zowe.security.checkForCustomCredentialManagers%",

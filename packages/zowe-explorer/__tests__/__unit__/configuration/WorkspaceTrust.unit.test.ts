@@ -37,6 +37,9 @@ import {
     gateIfProjectChanged,
     invalidateTrustDecisionCache,
     setAncestorConfigDiscovery,
+    watchGlobalTrustSetting,
+    trustChecksDisabledBy,
+    runExclusive,
 } from "../../../src/configuration/WorkspaceTrust";
 import { WorkspaceTrustFlag } from "../../../src/configuration/WorkspaceTrustFlag";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
@@ -1501,6 +1504,113 @@ describe("reload offer after Trust", () => {
 
         expect(getWorkspaceTrustState()).toBe("pending");
         expect(globalMocks.infoMessage).not.toHaveBeenCalledWith(RELOAD_TEXT, expect.anything());
+    });
+});
+
+describe("global folder trust setting", () => {
+    const setting = "zowe.security.allowUntrustedDirectories";
+    let inspect: Mock;
+    let changed: (event: vscode.ConfigurationChangeEvent) => void;
+    let watcher: vscode.Disposable;
+
+    beforeEach(() => {
+        inspect = vi.fn();
+        vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({ inspect } as unknown as vscode.WorkspaceConfiguration);
+        vi.spyOn(vscode.workspace, "onDidChangeConfiguration").mockImplementation((listener) => {
+            changed = listener;
+            return { dispose: vi.fn() };
+        });
+    });
+
+    afterEach(() => {
+        watcher?.dispose();
+        setAncestorConfigDiscovery(undefined);
+        setSessionState("inactive");
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+    });
+
+    async function changeSetting(globalValue: boolean): Promise<void> {
+        inspect.mockReturnValue({ globalValue });
+        changed({ affectsConfiguration: (key: string) => key === setting });
+        await runExclusive(async () => undefined);
+    }
+
+    it("ignores workspace, folder, language and default overrides", () => {
+        createGlobalMocks();
+        inspect.mockReturnValue({ workspaceValue: true, workspaceFolderValue: true, globalLanguageValue: true, defaultValue: true });
+        watcher = watchGlobalTrustSetting();
+        expect(inspect).toHaveBeenCalledWith(setting);
+        expect(trustChecksDisabledBy()).toBeUndefined();
+    });
+
+    it("uses an explicit global true before discovery and restores the inherited environment on disposal", () => {
+        const mocks = createGlobalMocks();
+        vi.stubEnv("ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "false");
+        inspect.mockReturnValue({ globalValue: true, workspaceValue: false });
+        watcher = watchGlobalTrustSetting();
+        expect(trustChecksDisabledBy()).toBe(setting);
+        expect(process.env.ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS).toBe("1");
+        expect(mocks.trustedConfigAdd).not.toHaveBeenCalled();
+        watcher.dispose();
+        expect(process.env.ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS).toBe("false");
+    });
+
+    it.each([
+        ["CI", "1"],
+        ["ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS", "TRUE"],
+    ])("preserves an inherited %s override when the setting changes", async (key, value) => {
+        createGlobalMocks();
+        vi.stubEnv(key, value);
+        inspect.mockReturnValue({ globalValue: true });
+        watcher = watchGlobalTrustSetting();
+        await changeSetting(false);
+        expect(trustChecksDisabledBy()).toBe(key);
+        expect(process.env[key]).toBe(value);
+    });
+
+    it("discards a trust dialog answered after the global override changed", async () => {
+        const mocks = createGlobalMocks();
+        mocks.workspaceFolders.mockReturnValue([folder("/untrusted")]);
+        vi.spyOn(TrustedConfigManager, "isDirTrustedWithoutPrompt").mockImplementation(() => process.env.ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS === "1");
+        await setWorkspaceTrustState("pending");
+        let answer: (choice: vscode.MessageItem) => void;
+        mocks.warningMessage.mockImplementationOnce(
+            () =>
+                new Promise<vscode.MessageItem>((resolve) => {
+                    answer = resolve;
+                })
+        );
+        watcher = watchGlobalTrustSetting();
+        const review = reviewWorkspaceTrust();
+        await vi.waitFor(() => expect(mocks.warningMessage).toHaveBeenCalled());
+        await changeSetting(true);
+        await changeSetting(false);
+        answer!(TRUST_PROMPT_TRUST_BUTTON);
+        await review;
+        expect(mocks.trustedConfigAdd).not.toHaveBeenCalled();
+        expect(getWorkspaceTrustState()).toBe("pending");
+    });
+
+    it("starts a pending project without recording approvals and gates it again on opt-in, including for a parent directory alone", async () => {
+        const mocks = createGlobalMocks();
+        mocks.workspaceFolders.mockReturnValue([folder("/trusted/project")]);
+        setAncestorConfigDiscovery(async () => ["/parent"]);
+        vi.spyOn(TrustedConfigManager, "isDirTrustedWithoutPrompt").mockImplementation(
+            (dir) => process.env.ZOWE_CONFIG_ALLOW_UNTRUSTED_DIRS === "1" || dir === "/trusted/project"
+        );
+        await setWorkspaceTrustState("pending");
+        const start = vi.fn(async () => setSessionState("active"));
+        enterRestrictedMode({ subscriptions: [] } as unknown as vscode.ExtensionContext, start);
+        watcher = watchGlobalTrustSetting();
+
+        await changeSetting(true);
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(isSessionReady()).toBe(true);
+        await changeSetting(false);
+        expect(isSessionReady()).toBe(false);
+        expect(getWorkspaceTrustState()).toBe("pending");
+        expect(mocks.trustedConfigAdd).not.toHaveBeenCalled();
     });
 });
 
