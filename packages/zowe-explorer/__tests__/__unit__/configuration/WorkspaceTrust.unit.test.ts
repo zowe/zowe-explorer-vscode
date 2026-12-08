@@ -168,6 +168,80 @@ describe("WorkspaceTrust Unit Tests", () => {
             expect(getUntrustedTrustSubjects()).toEqual(["/shared/project/team.code-workspace"]);
         });
 
+        it("reviews, remembers and revokes a provider-backed workspace file independently of its folders", async () => {
+            const mocks = createGlobalMocks();
+            const resource = "vfs://tenant/team.code-workspace";
+            const removeDir = vi.spyOn(TrustedConfigManager, "remove");
+            mocks.workspaceFolders.mockReturnValue([folder("/repository", "vfs")]);
+            mocks.workspaceFile.mockReturnValue(vscode.Uri.parse(resource));
+            await setWorkspaceTrustState("pending");
+
+            expect(getUntrustedTrustSubjects()).toEqual([resource]);
+            mocks.warningMessage.mockResolvedValueOnce(TRUST_PROMPT_TRUST_BUTTON);
+            await reviewWorkspaceTrust();
+            expect(mocks.warningMessage.mock.calls[0][1].vsCodeOpts.detail).toContain(resource);
+            expect(getWorkspaceTrustState()).toBe("trusted");
+            expect(mocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([resource]);
+            expect(mocks.trustedConfigAdd).not.toHaveBeenCalled();
+
+            // A new URI instance for the same saved file reuses its approval.
+            mocks.workspaceFile.mockReturnValue(vscode.Uri.parse(resource));
+            expect(getUntrustedTrustSubjects()).toEqual([]);
+            mocks.warningMessage.mockImplementation((_msg, options) => {
+                // A different saved file may be open by the time the user confirms revocation.
+                mocks.workspaceFile.mockReturnValue(vscode.Uri.parse("vfs://other/team.code-workspace"));
+                return Promise.resolve(options.items.find((item: vscode.MessageItem) => item.title === "Revoke Trust"));
+            });
+            await reviewWorkspaceTrust();
+            expect(mocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([]);
+            mocks.workspaceFile.mockReturnValue(vscode.Uri.parse(resource));
+            expect(getUntrustedTrustSubjects()).toEqual([resource]);
+            expect(getWorkspaceTrustState()).toBe("untrusted");
+            expect(removeDir).not.toHaveBeenCalled();
+        });
+
+        it("scopes provider consent to the exact resource without disclosing private URI components", async () => {
+            const mocks = createGlobalMocks();
+            const file = vscode.Uri.parse("vfs://user:password@host/team.code-workspace?token=secret#revision");
+            mocks.workspaceFile.mockReturnValue(file);
+            const [subject] = getUntrustedTrustSubjects();
+            expect(subject).toMatch(/^vfs:\/\/host\/team\.code-workspace#[0-9a-f]{64}$/);
+            await applyTrustDecision(true, [subject]);
+            expect(mocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toEqual([subject]);
+            expect(getUntrustedTrustSubjects()).toEqual([]);
+
+            for (const change of [
+                { scheme: "other" },
+                { authority: "user:password@other" },
+                { authority: "user:password@HOST" },
+                { authority: "other:password@host" },
+                { path: "/other.code-workspace" },
+                { query: "token=changed" },
+                { fragment: "other" },
+            ]) {
+                mocks.workspaceFile.mockReturnValue(file.with(change));
+                expect(getUntrustedTrustSubjects()).toHaveLength(1);
+            }
+        });
+
+        it("keeps a replacement workspace file pending when approval was for the previous provider URI", async () => {
+            const mocks = createGlobalMocks();
+            const previous = "vfs://first/team.code-workspace";
+            const replacement = "vfs://second/team.code-workspace";
+            mocks.workspaceFile.mockReturnValue(vscode.Uri.parse(previous));
+            await setWorkspaceTrustState("pending");
+            mocks.warningMessage.mockImplementationOnce(() => {
+                mocks.workspaceFile.mockReturnValue(vscode.Uri.parse(replacement));
+                return Promise.resolve(TRUST_PROMPT_TRUST_BUTTON);
+            });
+
+            await reviewWorkspaceTrust();
+            expect(getWorkspaceTrustState()).toBe("pending");
+            expect(getUntrustedTrustSubjects()).toEqual([replacement]);
+            expect(mocks.trustStorageData["zowe.trustedWorkspaceFiles"]).toBeUndefined();
+            expect(mocks.trustedConfigAdd).not.toHaveBeenCalled();
+        });
+
         it("ignores untitled workspace files", () => {
             const globalMocks = createGlobalMocks();
             globalMocks.workspaceFile.mockReturnValue({ scheme: "untitled", fsPath: "/Untitled-1.code-workspace" });

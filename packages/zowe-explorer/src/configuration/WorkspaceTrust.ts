@@ -11,6 +11,7 @@
 
 import * as vscode from "vscode";
 import { AsyncLocalStorage } from "async_hooks";
+import { createHash } from "crypto";
 import { FileManagement, Gui, TrustPendingError, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { TrustedConfigManager } from "@zowe/imperative";
 import { ZoweLogger } from "../tools/ZoweLogger";
@@ -102,6 +103,8 @@ export function runExclusive<T>(task: () => Promise<T>): Promise<T> {
 export interface TrustDecisionSet {
     /** The untrusted project folder and saved workspace file. */
     workspace: string[];
+    /** The saved file in this decision, so a later workspace change cannot turn it into an SDK directory. */
+    workspaceFile?: string;
     /** Untrusted parent directories that team configuration would load from. */
     ancestors: string[];
     /** Both lists combined. Zowe Explorer needs trust for all of it. */
@@ -133,7 +136,7 @@ export async function getTrustDecisionSet(): Promise<TrustDecisionSet> {
     if (cachedDecisionSet != null && Date.now() - cachedDecisionSet.at < DECISION_CACHE_TTL_MS) {
         return cachedDecisionSet.value;
     }
-    const workspace = getUntrustedTrustSubjects();
+    const { workspace, workspaceFile } = getUntrustedWorkspaceLocations();
     let ancestors: string[] = [];
     if (ancestorConfigDiscovery != null) {
         try {
@@ -149,7 +152,7 @@ export async function getTrustDecisionSet(): Promise<TrustDecisionSet> {
             ZoweLogger.warn(`Ancestor config discovery failed: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
-    const value: TrustDecisionSet = { workspace, ancestors, all: [...workspace, ...ancestors] };
+    const value: TrustDecisionSet = { workspace, workspaceFile, ancestors, all: [...workspace, ...ancestors] };
     cachedDecisionSet = { at: Date.now(), value };
     return value;
 }
@@ -489,12 +492,26 @@ export function getEffectiveProjectDir(): string | undefined {
     return projectDir?.scheme === "file" ? canonicalPath(projectDir.fsPath) : undefined;
 }
 
-/** Resolved path of the saved workspace file. Undefined for single-folder and untitled workspaces. */
-function currentWorkspaceFilePath(): string | undefined {
-    const workspaceFile = vscode.workspace.workspaceFile;
-    // Untitled workspaces are created by the user in this session and stored by VS Code, so
-    // nobody else can have supplied them.
-    return workspaceFile?.scheme === "file" ? canonicalPath(workspaceFile.fsPath) : undefined;
+/** The saved workspace file as shown in the trust dialog and recorded in global state. */
+function currentWorkspaceFileId(): string | undefined {
+    const file = vscode.workspace.workspaceFile;
+    if (file == null || file.scheme === "untitled") {
+        return undefined;
+    }
+    if (file.scheme === "file") {
+        return canonicalPath(file.fsPath); // Keep existing local approvals valid.
+    }
+
+    // A provider can use userinfo, a query or a fragment to identify the resource.
+    // Keep those parts out of prompts and storage without sharing trust between resources.
+    const authority = file.authority.slice(file.authority.lastIndexOf("@") + 1);
+    const location = file.with({ authority, query: "", fragment: "" }).toString();
+    if (authority === file.authority && !file.query && !file.fragment && authority === authority.toLowerCase()) {
+        return location;
+    }
+    // URI serialization can also fold case in a provider's authority.
+    const identity = JSON.stringify([file.scheme, file.authority, file.path, file.query, file.fragment]);
+    return `${location}#${createHash("sha256").update(identity).digest("hex")}`;
 }
 
 function getTrustedWorkspaceFiles(): string[] {
@@ -510,18 +527,25 @@ function getTrustedWorkspaceFiles(): string[] {
  * list: the file isn't a team config location, and trusting its whole directory would grant too much.
  */
 export function getUntrustedWorkspaceFile(): string | undefined {
-    const filePath = currentWorkspaceFilePath();
-    if (filePath == null || trustChecksDisabledBy() != null) {
+    const fileId = currentWorkspaceFileId();
+    if (fileId == null || trustChecksDisabledBy() != null) {
         return undefined;
     }
-    return getTrustedWorkspaceFiles().includes(filePath) ? undefined : filePath;
+    return getTrustedWorkspaceFiles().includes(fileId) ? undefined : fileId;
+}
+
+function getUntrustedWorkspaceLocations(): Pick<TrustDecisionSet, "workspace" | "workspaceFile"> {
+    const workspace = getUntrustedDirs();
+    const workspaceFile = getUntrustedWorkspaceFile();
+    if (workspaceFile != null) {
+        workspace.push(workspaceFile);
+    }
+    return { workspace, workspaceFile };
 }
 
 /** All untrusted locations: the project folder and the saved workspace file. */
 export function getUntrustedTrustSubjects(): string[] {
-    const subjects = getUntrustedDirs();
-    const untrustedFile = getUntrustedWorkspaceFile();
-    return untrustedFile != null ? [...subjects, untrustedFile] : subjects;
+    return getUntrustedWorkspaceLocations().workspace;
 }
 
 /**
@@ -529,18 +553,22 @@ export function getUntrustedTrustSubjects(): string[] {
  * Trusting enables Zowe Explorer only if nothing untrusted remains; otherwise the user is
  * asked about the rest. Declining leaves Zowe Explorer disabled, with the tree banner shown.
  */
-export function applyTrustDecision(trusted: boolean, subjects: string[], options?: { announceGate?: boolean }): Promise<void> {
+export function applyTrustDecision(trusted: boolean, subjects: string[], options?: { announceGate?: boolean; reviewedFile?: string }): Promise<void> {
     // Runs as a lifecycle transition so it can't overlap activation or a folder change.
     return runExclusive(() => applyTrustDecisionInternal(trusted, subjects, options));
 }
 
-async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], options?: { announceGate?: boolean }): Promise<void> {
+async function applyTrustDecisionInternal(
+    trusted: boolean,
+    subjects: string[],
+    options?: { announceGate?: boolean; reviewedFile?: string }
+): Promise<void> {
     if (gateIfProjectChanged()) {
         return;
     }
     invalidateTrustDecisionCache();
-    const workspaceFilePath = currentWorkspaceFilePath();
-    const dirs = workspaceFilePath != null ? subjects.filter((subject) => subject !== workspaceFilePath) : subjects;
+    const workspaceFileId = currentWorkspaceFileId();
+    const dirs = subjects.filter((subject) => subject !== workspaceFileId && subject !== options?.reviewedFile);
 
     if (!trusted) {
         declinedSubjects = new Set((await getTrustDecisionSet()).all);
@@ -564,9 +592,9 @@ async function applyTrustDecisionInternal(trusted: boolean, subjects: string[], 
         for (const dir of dirs) {
             TrustedConfigManager.add(FileManagement.getZoweDir(), dir);
         }
-        if (workspaceFilePath != null && subjects.includes(workspaceFilePath)) {
+        if (workspaceFileId != null && subjects.includes(workspaceFileId)) {
             const trustedFiles = new Set(getTrustedWorkspaceFiles());
-            trustedFiles.add(workspaceFilePath);
+            trustedFiles.add(workspaceFileId);
             await trustContext?.globalState?.update(TRUSTED_WORKSPACE_FILES_KEY, [...trustedFiles]);
         }
     } catch (err) {
@@ -695,12 +723,13 @@ async function offerReloadAfterTrust(): Promise<void> {
  * only for locations that were shown and are still untrusted; anything new is asked about
  * separately. Declining applies to everything currently untrusted.
  */
-async function applyPromptChoice(trusted: boolean, shownDirs: string[]): Promise<void> {
+async function applyPromptChoice(trusted: boolean, shown: TrustDecisionSet): Promise<void> {
     const currentUntrustedDirs = (await getTrustDecisionSet()).all;
     if (trusted) {
         await applyTrustDecision(
             true,
-            shownDirs.filter((dir) => currentUntrustedDirs.includes(dir))
+            shown.all.filter((subject) => currentUntrustedDirs.includes(subject)),
+            { reviewedFile: shown.workspaceFile }
         );
         // Only once Zowe Explorer actually started or resumed (not if more folders still need a decision).
         if (currentTrustState === "trusted") {
@@ -805,7 +834,7 @@ async function runReview(): Promise<void> {
     }
     const result = await raiseTrustPrompt(decisionSet);
     // Cancel and Esc return nothing, which counts as "Don't Trust".
-    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet.all);
+    await applyPromptChoice(result === TRUST_PROMPT_TRUST_BUTTON, decisionSet);
 }
 
 /** Starts in restricted mode: shows the tree banner and the trust toast, and saves the full activation to run once trust is granted. */
@@ -953,7 +982,8 @@ export function promptForUntrustedConfigDir(dirPath: string): Promise<boolean> {
  * so untrusted parent config directories are asked about again.
  */
 async function reviewTrustedSubjects(): Promise<void> {
-    const subjects = getAllTrustSubjects();
+    const workspaceFileId = currentWorkspaceFileId();
+    const subjects = getAllTrustSubjects(workspaceFileId);
     const keepButton: vscode.MessageItem = { title: vscode.l10n.t("Keep Trusting"), isCloseAffordance: true };
     const revokeButton: vscode.MessageItem = { title: vscode.l10n.t("Revoke Trust") };
     const choice =
@@ -975,9 +1005,8 @@ async function reviewTrustedSubjects(): Promise<void> {
         // the revoked folder's configuration is still loaded.
         await runExclusive(async () => {
             await setWorkspaceTrustState("untrusted");
-            const workspaceFilePath = currentWorkspaceFilePath();
             // Each target's kind is fixed now, so a later retry treats it the same way.
-            const failedRemovals = await removeTrustFor(subjects.map((subject) => ({ subject, workspaceFile: subject === workspaceFilePath })));
+            const failedRemovals = await removeTrustFor(subjects.map((subject) => ({ subject, workspaceFile: subject === workspaceFileId })));
             if (failedRemovals.length > 0) {
                 // This window is disabled either way, but the location stays trusted for other
                 // windows and Zowe clients until it's removed. Tell the user and offer a retry.
@@ -1080,15 +1109,14 @@ export function resetAncestorDecisions(): void {
  * file. Parent config directories are left out on purpose: the trusted list is shared with
  * the CLI and other workspaces, so revoking them here could break those.
  */
-function getAllTrustSubjects(): string[] {
+function getAllTrustSubjects(workspaceFileId: string | undefined): string[] {
     const candidates: string[] = [];
     const projectDir = getEffectiveProjectDir();
     if (projectDir != null) {
         candidates.push(projectDir);
     }
-    const filePath = currentWorkspaceFilePath();
-    if (filePath != null) {
-        candidates.push(filePath);
+    if (workspaceFileId != null) {
+        candidates.push(workspaceFileId);
     }
     return [...new Set(candidates)];
 }
