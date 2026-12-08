@@ -122,7 +122,16 @@ export function EditorDialogs() {
         showDropdown={showDropdown}
         typeOptions={
           newProfileKeyPath
-            ? fetchTypeOptions({ path: newProfileKeyPath, selectedTab, configurations, schemaValidations, pendingChanges, renames, deletions })
+            ? fetchTypeOptions({
+                path: newProfileKeyPath,
+                selectedTab,
+                configurations,
+                schemaValidations,
+                pendingChanges,
+                renames,
+                deletions,
+                mergedProperties,
+              })
             : []
         }
         allPropertyKeys={

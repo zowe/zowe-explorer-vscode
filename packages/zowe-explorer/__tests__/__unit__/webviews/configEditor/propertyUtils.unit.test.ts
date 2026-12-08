@@ -17,7 +17,6 @@ import {
     fetchExistingPropertyKeys,
     fetchInheritedPropertyKeys,
     fetchTypeOptions,
-    validateProfilePropertyKey,
     isFileProperty,
 } from "../../../../src/webviews/src/config-editor/utils/propertyUtils";
 
@@ -248,6 +247,20 @@ describe("propertyUtils", () => {
             expect(result).toContain("host");
             expect(result).toContain("port");
         });
+        it("excludes inherited properties when merged properties are provided", () => {
+            const result = fetchTypeOptions({
+                path: ["profiles", "p1", "properties"],
+                selectedTab: 0,
+                configurations: configs,
+                schemaValidations: schema,
+                pendingChanges: {},
+                renames: {},
+                deletions: {},
+                mergedProperties: { host: { value: "inherited-host" } },
+            });
+            expect(result).not.toContain("host");
+            expect(result).toContain("port");
+        });
     });
 
     describe("fetchExistingPropertyKeys", () => {
@@ -361,161 +374,6 @@ describe("propertyUtils", () => {
             });
             expect(result).toContain("host");
             expect(result).toContain("customProp");
-        });
-    });
-
-    describe("validateProfilePropertyKey", () => {
-        it("returns isValid: false when propertyKey is empty or whitespace", () => {
-            const resultEmpty = validateProfilePropertyKey({
-                propertyKey: "",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(resultEmpty.isValid).toBe(false);
-
-            const resultWhitespace = validateProfilePropertyKey({
-                propertyKey: "   ",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(resultWhitespace.isValid).toBe(false);
-        });
-
-        it("returns isValid: true when propertyKey is valid in schema and not yet added", () => {
-            const result = validateProfilePropertyKey({
-                propertyKey: "port",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(result.isValid).toBe(true);
-            expect(result.error).toBeUndefined();
-        });
-
-        it("returns isValid: false with 'Property key already exists' when property is already in profile", () => {
-            const configsWithHost = [
-                {
-                    configPath,
-                    properties: {
-                        profiles: { p1: { type: "zowe", properties: { host: "example.com" } } },
-                    },
-                },
-            ] as any;
-            const result = validateProfilePropertyKey({
-                propertyKey: "host",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configsWithHost,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(result.isValid).toBe(false);
-            expect(result.error).toBe("Property key already exists");
-        });
-
-        it("returns isValid: false with 'Inherited property, change from the parent' when property is inherited in mergedProperties", () => {
-            const result = validateProfilePropertyKey({
-                propertyKey: "host",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-                mergedProperties: {
-                    host: { value: "inherited-host" },
-                },
-            });
-            expect(result.isValid).toBe(false);
-            expect(result.error).toBe("Inherited property, change from the parent");
-        });
-
-        it("returns isValid: true when isEditingExisting is true for an existing key", () => {
-            const configsWithHost = [
-                {
-                    configPath,
-                    properties: {
-                        profiles: { p1: { type: "zowe", properties: { host: "example.com" } } },
-                    },
-                },
-            ] as any;
-            const result = validateProfilePropertyKey({
-                propertyKey: "host",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configsWithHost,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-                isEditingExisting: true,
-            });
-            expect(result.isValid).toBe(true);
-            expect(result.error).toBeUndefined();
-        });
-
-        it("returns isValid: true with warning when property is not in schema", () => {
-            const result = validateProfilePropertyKey({
-                propertyKey: "account",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(result.isValid).toBe(true);
-            expect(result.error).toBeUndefined();
-            expect(result.warning).toBe("Property is not defined in the schema for this profile");
-        });
-
-        it("returns isValid: true with warning for random string", () => {
-            const result = validateProfilePropertyKey({
-                propertyKey: "randomString123",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: schema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(result.isValid).toBe(true);
-            expect(result.error).toBeUndefined();
-            expect(result.warning).toBe("Property is not defined in the schema for this profile");
-        });
-
-        it("returns isValid: true when no schema properties are defined (empty schema fallback)", () => {
-            const emptySchema = { [configPath]: { propertySchema: {} } };
-            const result = validateProfilePropertyKey({
-                propertyKey: "customProp",
-                path: ["profiles", "p1", "properties"],
-                selectedTab: 0,
-                configurations: configs,
-                schemaValidations: emptySchema,
-                pendingChanges: {},
-                renames: {},
-                deletions: {},
-            });
-            expect(result.isValid).toBe(true);
         });
     });
 

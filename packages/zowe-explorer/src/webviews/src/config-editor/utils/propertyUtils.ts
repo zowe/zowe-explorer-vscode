@@ -212,67 +212,6 @@ export function fetchTypeOptions(params: FetchTypeOptionsParams): string[] {
     return allPropertyKeys.filter((key) => !existingProperties.has(key) && !inheritedProperties.has(key));
 }
 
-export interface ValidateProfilePropertyKeyParams extends FullConfigContext {
-    path: string[];
-    propertyKey: string;
-    isEditingExisting?: boolean;
-    mergedProperties?: MergedPropertiesMap | null;
-}
-
-export interface PropertyKeyValidationResult {
-    isValid: boolean;
-    error?: string;
-    warning?: string;
-}
-
-export function validateProfilePropertyKey(params: ValidateProfilePropertyKeyParams): PropertyKeyValidationResult {
-    const { propertyKey, isEditingExisting = false, mergedProperties } = params;
-    const trimmedKey = propertyKey.trim();
-
-    if (!trimmedKey) {
-        return { isValid: false };
-    }
-
-    const existingProperties = fetchExistingPropertyKeys(params);
-    if (existingProperties.includes(trimmedKey)) {
-        if (isEditingExisting) {
-            return { isValid: true };
-        }
-        return {
-            isValid: false,
-            error: "Property key already exists",
-        };
-    }
-
-    const inheritedProperties = fetchInheritedPropertyKeys({
-        mergedProperties,
-        existingProperties,
-    });
-    if (inheritedProperties.includes(trimmedKey)) {
-        if (isEditingExisting) {
-            return { isValid: true };
-        }
-        return {
-            isValid: false,
-            error: "Inherited property, change from the parent",
-        };
-    }
-
-    const allPropertyKeys = fetchAllPropertyKeys(params);
-    if (allPropertyKeys.includes(trimmedKey)) {
-        return { isValid: true };
-    }
-
-    if (allPropertyKeys.length > 0) {
-        return {
-            isValid: true,
-            warning: "Property is not defined in the schema for this profile",
-        };
-    }
-
-    return { isValid: true };
-}
-
 export function isFileProperty(key: string): boolean {
     if (!key || typeof key !== "string") return false;
     const filePaths = ["privatekey", "certfile", "certkeyfile"];
