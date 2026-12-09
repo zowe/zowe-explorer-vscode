@@ -27,7 +27,6 @@ import {
     IRegisterClient,
     Types,
     AuthHandler,
-    ZoweExplorerZosmf,
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
@@ -183,7 +182,7 @@ export class Profiles extends ProfilesCache {
                     "The extension providing the session must be updated to implement isUsingApiml() on the session object",
             });
         }
-        imperative.AuthOrder.addCredsToSession(iSessFromProf, ZoweExplorerZosmf.CommonApi.getCommandArgs(theProfile));
+        imperative.AuthOrder.addCredsToSession(iSessFromProf, Profiles.getCommandArgs(theProfile));
         switch (iSessFromProf.type) {
             case imperative.SessConstants.AUTH_TYPE_BASIC:
                 usingBasicAuth = true;
@@ -211,13 +210,17 @@ export class Profiles extends ProfilesCache {
             // Ignore error
         }
 
-        if (tokenType && profileSession.isUsingApiml()) {
+        if (!usingBasicAuth && tokenType && profileSession.isUsingApiml()) {
             usingTokenAuth = true;
         }
         if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_CERT_PEM) {
             usingCertAuth = true;
             usingTokenAuth = false;
             usingBasicAuth = false;
+        } else if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_BASIC) {
+            usingBasicAuth = true;
+            usingTokenAuth = false;
+            usingCertAuth = false;
         }
 
         ZoweLogger.debug(

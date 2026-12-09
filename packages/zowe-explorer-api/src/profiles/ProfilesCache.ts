@@ -742,4 +742,18 @@ export class ProfilesCache {
         }
         return response;
     }
+
+    /**
+     * Constructs command arguments for a loaded profile to be used with Imperative AuthOrder / ConnectionProps.
+     * @param profile The loaded profile
+     * @returns {imperative.ICommandArguments} Command arguments containing profile properties
+     */
+    public static getCommandArgs(profile: imperative.IProfileLoaded): imperative.ICommandArguments {
+        const cmdArgs: imperative.ICommandArguments = {
+            $0: "zowe",
+            _: [""],
+            ...profile?.profile,
+        };
+        return cmdArgs;
+    }
 }
