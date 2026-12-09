@@ -1355,6 +1355,7 @@
   "Fixed loop when user selects Cancel on the Check Credentials message. <a>#2262</a>": "Fixed loop when user selects Cancel on the Check Credentials message. <a>#2262</a>",
   "Fixed missing localization for certain VS Code error/info/warning messages. <a>#1722</a>": "Fixed missing localization for certain VS Code error/info/warning messages. <a>#1722</a>",
   "Fixed missing z/OS Console icon when Workbench > Panel: Show Labels is set to false. <a>#3293</a>": "Fixed missing z/OS Console icon when Workbench > Panel: Show Labels is set to false. <a>#3293</a>",
+  "Fixed notifyFileChanged to refresh file contents without removing cached filesystem metadata, preserving the selected data set encoding.": "Fixed notifyFileChanged to refresh file contents without removing cached filesystem metadata, preserving the selected data set encoding.",
   "Fixed order of spool files reverses when the Job is expanded and collapsed. <a>#2644</a>": "Fixed order of spool files reverses when the Job is expanded and collapsed. <a>#2644</a>",
   "Fixed parameters passed to path.join() calls <a>#2172</a>": "Fixed parameters passed to path.join() calls <a>#2172</a>",
   "Fixed possible data loss when file is saved but fails to upload and VS Code does not detect unsaved changes. <a>#2099</a>": "Fixed possible data loss when file is saved but fails to upload and VS Code does not detect unsaved changes. <a>#2099</a>",
