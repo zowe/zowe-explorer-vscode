@@ -394,9 +394,9 @@ describe("ZoweExplorerApiRegister unit testing", () => {
         });
 
         describe("doNotifyFileChanged", () => {
-            it("invalidates the cache and fires a Changed event for a known scheme", () => {
+            it("invalidates cached file contents and fires a Changed event for a known scheme", () => {
                 const uri = vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/profile/DATA.SET" });
-                const invalidateSpy = vi.spyOn(DatasetFSProvider.instance, "invalidateCache").mockImplementation(() => {});
+                const invalidateSpy = vi.spyOn(DatasetFSProvider.instance, "invalidateFileAtUri").mockImplementation(() => true);
                 const fireSoonSpy = vi.spyOn(DatasetFSProvider.instance, "fireSoon").mockImplementation(() => {});
                 ZoweExplorerApiRegister.doNotifyFileChanged(uri);
                 expect(invalidateSpy).toHaveBeenCalledWith(uri);
@@ -405,7 +405,7 @@ describe("ZoweExplorerApiRegister unit testing", () => {
 
             it("does nothing for an unknown scheme", () => {
                 const uri = vscode.Uri.from({ scheme: "unknown", path: "/some/path" });
-                const invalidateSpy = vi.spyOn(DatasetFSProvider.instance, "invalidateCache").mockImplementation(() => {});
+                const invalidateSpy = vi.spyOn(DatasetFSProvider.instance, "invalidateFileAtUri").mockImplementation(() => true);
                 ZoweExplorerApiRegister.doNotifyFileChanged(uri);
                 expect(invalidateSpy).not.toHaveBeenCalled();
             });

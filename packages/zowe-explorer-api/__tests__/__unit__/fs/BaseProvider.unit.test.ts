@@ -295,12 +295,16 @@ describe("cacheOpenedUri", () => {
 
 describe("invalidateFileAtUri", () => {
     it("returns true if it was able to invalidate the URI", () => {
-        const fileEntry = { ...globalMocks.fileFsEntry };
+        const encoding = { kind: "other", codepage: "IBM-1047" } as const;
+        const fileEntry = { ...globalMocks.fileFsEntry, encoding };
         vi.spyOn((BaseProvider as any).prototype, "lookup").mockReturnValueOnce(fileEntry);
         const prov = new (BaseProvider as any)();
         prov.root = new DirEntry("");
         prov.root.entries.set("file.txt", fileEntry);
         expect(prov.invalidateFileAtUri(globalMocks.testFileUri)).toBe(true);
+        expect(fileEntry.data).toBeNull();
+        expect(fileEntry.wasAccessed).toBe(false);
+        expect(fileEntry.encoding).toBe(encoding);
     });
 
     it("returns false if the entry is not a file or undefined", () => {
