@@ -8,6 +8,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ### New features and enhancements
 
+- Added the `zowe.zowex.backup` and `zowe.zowex.restore` commands. The commands back up data sets (VSAM included) and z/OS Unix resources to a local archive and restore them with the `zo` server. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+
 ### Bug fixes
 
 ## `3.7.0`

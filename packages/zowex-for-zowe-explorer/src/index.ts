@@ -10,6 +10,7 @@
  */
 
 export * from "./api";
+export * from "./BackupRestore";
 export * from "./ConfigUtils";
 export * from "./NativeSshHelper";
 export * from "./SshClientCache";

@@ -461,6 +461,12 @@
   "zowe.commands.zowex.uninstall": {
     "Uninstall zo server from host...": ""
   },
+  "zowe.commands.zowex.backup": {
+    "Back Up to Local Archive...": ""
+  },
+  "zowe.commands.zowex.restore": {
+    "Restore from Local Archive...": ""
+  },
   "zowe.automaticProfileValidation": {
     "Allow automatic validation of profiles.": ""
   },
@@ -646,6 +652,12 @@
   },
   "zowe.zowex.responseTimeout": {
     "Response timeout in seconds before the originating request is forcibly timed out. Set to a higher value if responses are expected to take longer to complete.": ""
+  },
+  "zowe.zowex.backup.volume": {
+    "Volume serial for the work data sets of a backup or restore, and for restored data sets. If empty, the system selects the volume. Applies to SSH profiles.": ""
+  },
+  "zowe.zowex.backup.jobCard": {
+    "JOB statement for the DFSMSdss job that backs up or restores data sets. If empty, the zo server uses a JOB statement without accounting information. Applies to SSH profiles.": ""
   },
   "zowe.zowex.experimentalNativeSsh": {
     "Use an experimental native SSH client rather than the default ssh2 package for improved performance when using SSH profiles with Zowe Explorer's zo backend. This setting is not a requirement for using SSH profiles with zo. Not yet fully tested.": ""
@@ -882,6 +894,7 @@
   "Added support to delete VSAM data sets. <a>#3824</a>": "",
   "Added support to view the Encoding history for MVS and Dataset in the History View. <a>#2776</a>": "",
   "Added the \"Copy Name\" option to VSAM data sets. <a>#3466</a>": "",
+  "Added the Back Up to Local Archive... and Restore from Local Archive... commands for SSH profiles. The commands back up data sets (VSAM included) and z/OS Unix files or directories to a local archive and restore them. Added the zowe.zowex.backup.volume and zowe.zowex.backup.jobCard settings for site-specific job values. <a>#XXXX</a>": "",
   "Added the Issue UNIX Commands feature. <a>#1326</a>": "",
   "Added the JOBS context menu option to download all spool files in binary format. <a>#2060</a>": "",
   "Added the Make Read-Only and Make Writable commands on profiles, data sets, and z/OS Unix files for overriding the default read-only rules. Resources overriden as read-only or writable only persist for the current session. <a>#2297</a>": "",

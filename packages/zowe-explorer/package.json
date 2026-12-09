@@ -829,6 +829,16 @@
         "command": "zowe.zowex.uninstall",
         "title": "%zowe.commands.zowex.uninstall%",
         "category": "Zowe Explorer"
+      },
+      {
+        "command": "zowe.zowex.backup",
+        "title": "%zowe.commands.zowex.backup%",
+        "category": "Zowe Explorer"
+      },
+      {
+        "command": "zowe.zowex.restore",
+        "title": "%zowe.commands.zowex.restore%",
+        "category": "Zowe Explorer"
       }
     ],
     "menus": {
@@ -906,6 +916,26 @@
         }
       ],
       "view/item/context": [
+        {
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav)(ds|pds|member|vsam).*\\.profile=ssh\\./",
+          "command": "zowe.zowex.backup",
+          "group": "098_zowe_dsMisc@8"
+        },
+        {
+          "when": "view == zowe.uss.explorer && zowe.zowex.hasSshProfile && viewItem =~ /^(?!.*_fav)(textFile|binaryFile|directory)/",
+          "command": "zowe.zowex.backup",
+          "group": "002_zowe_ussSystemSpecific@8"
+        },
+        {
+          "when": "view == zowe.ds.explorer && viewItem =~ /^(?!.*_fav)session.*_type=ssh/ && !listMultiSelection",
+          "command": "zowe.zowex.restore",
+          "group": "098_zowe_dsMisc@9"
+        },
+        {
+          "when": "view == zowe.uss.explorer && viewItem =~ /^(?!.*_fav)ussSession.*_type=ssh/ && !listMultiSelection",
+          "command": "zowe.zowex.restore",
+          "group": "002_zowe_ussSystemSpecific@9"
+        },
         {
           "when": "viewItem =~ /^(?!.*_fav.*)ussSession.*/ && !listMultiSelection",
           "command": "zowe.uss.fullPath",
@@ -2436,6 +2466,20 @@
           "minimum": 1,
           "maximum": 600,
           "description": "%zowe.zowex.responseTimeout%",
+          "scope": "window"
+        },
+        "zowe.zowex.backup.volume": {
+          "type": "string",
+          "default": "",
+          "maxLength": 6,
+          "description": "%zowe.zowex.backup.volume%",
+          "scope": "window"
+        },
+        "zowe.zowex.backup.jobCard": {
+          "type": "string",
+          "default": "",
+          "editPresentation": "multilineText",
+          "description": "%zowe.zowex.backup.jobCard%",
           "scope": "window"
         },
         "zowe.zowex.experimentalNativeSsh": {

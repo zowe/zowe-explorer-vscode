@@ -9,9 +9,10 @@
  *
  */
 
-import { Gui, imperative, ZoweExplorerApiType, type IApiExplorerExtender } from "@zowe/zowe-explorer-api";
+import { Gui, imperative, ZoweExplorerApiType, type IApiExplorerExtender, type IZoweTreeNode } from "@zowe/zowe-explorer-api";
 import * as vscode from "vscode";
 import { SessionContext, ZSshClient, ZSshUtils } from "@zowe/zowex-for-zowe-sdk";
+import { BackupRestore } from "./BackupRestore";
 import { ConfigUtils } from "./ConfigUtils";
 import { VscePromptApi } from "./VscePromptApi";
 import { SshClientCache } from "./SshClientCache";
@@ -21,9 +22,16 @@ import { ImperativeError } from "@zowe/imperative";
 
 export class Utilities {
     public static registerCommands(_context: vscode.ExtensionContext, zoweExplorerApi: IApiExplorerExtender): vscode.Disposable[] {
+        const backupRestore = new BackupRestore(zoweExplorerApi);
+        const updateBackupContext = (): void => {
+            backupRestore.updateContext().catch((err: Error) => imperative.Logger.getAppLogger().warn(err.message));
+        };
+        updateBackupContext();
         return [
             vscode.commands.registerCommand(`zowe.zowex.connect`, async (profName?: string) => {
                 await Utilities.connectCallback(zoweExplorerApi, profName);
+                // The connect command can create the first SSH profile
+                updateBackupContext();
             }),
             vscode.commands.registerCommand(`zowe.zowex.restart`, async (profName?: string) => {
                 await Utilities.restartCallback(zoweExplorerApi, profName);
@@ -31,6 +39,10 @@ export class Utilities {
             vscode.commands.registerCommand(`zowe.zowex.uninstall`, async (profName?: string) => {
                 await Utilities.uninstallCallback(zoweExplorerApi, profName);
             }),
+            vscode.commands.registerCommand(`zowe.zowex.backup`, (node?: IZoweTreeNode, nodeList?: IZoweTreeNode[]) =>
+                backupRestore.backup(node, nodeList)
+            ),
+            vscode.commands.registerCommand(`zowe.zowex.restore`, (node?: IZoweTreeNode) => backupRestore.restore(node)),
         ];
     }
 

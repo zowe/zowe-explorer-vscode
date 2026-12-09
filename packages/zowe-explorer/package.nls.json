@@ -153,6 +153,8 @@
   "zowe.commands.zowex.connect": "Deploy zo server to host...",
   "zowe.commands.zowex.restart": "Restart zo server on host...",
   "zowe.commands.zowex.uninstall": "Uninstall zo server from host...",
+  "zowe.commands.zowex.backup": "Back Up to Local Archive...",
+  "zowe.commands.zowex.restore": "Restore from Local Archive...",
   "zowe.automaticProfileValidation": "Allow automatic validation of profiles.",
   "zowe.pollInterval.info": "Default interval (in milliseconds) when polling spool files.",
   "zowe.jobs.paginate.enabled": "Toggle to enable job spool pagination.",
@@ -215,6 +217,8 @@
   "zowe.zowex.serverInstallPath": "Mapping of SSH hostname to server install path for that host. Defaults to '~/.zowe-server'.",
   "zowe.zowex.workerCount": "Number of workers for the zo server. Each worker runs as a separate thread within a single address space.",
   "zowe.zowex.responseTimeout": "Response timeout in seconds before the originating request is forcibly timed out. Set to a higher value if responses are expected to take longer to complete.",
+  "zowe.zowex.backup.volume": "Volume serial for the work data sets of a backup or restore, and for restored data sets. If empty, the system selects the volume. Applies to SSH profiles.",
+  "zowe.zowex.backup.jobCard": "JOB statement for the DFSMSdss job that backs up or restores data sets. If empty, the zo server uses a JOB statement without accounting information. Applies to SSH profiles.",
   "zowe.zowex.experimentalNativeSsh": "Use an experimental native SSH client rather than the default ssh2 package for improved performance when using SSH profiles with Zowe Explorer's zo backend. This setting is not a requirement for using SSH profiles with zo. Not yet fully tested.",
   "zowe.zowex.defaultHandshakeTimeout": "Time in milliseconds to wait for the SSH handshake to complete.",
   "zowe.confirmSshServerDeploy": "Require user confirmation before automatically installing or updating the zo server"

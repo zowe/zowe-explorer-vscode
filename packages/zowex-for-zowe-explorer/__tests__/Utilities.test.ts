@@ -13,6 +13,7 @@ import { Utilities } from "../src/Utilities";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext, ZSshUtils } from "@zowe/zowex-for-zowe-sdk";
 import { SshClientCache } from "../src/SshClientCache";
+import { BackupRestore } from "../src/BackupRestore";
 
 vi.mock("vscode", () => ({
     l10n: {
@@ -148,14 +149,16 @@ describe("Utilities", () => {
         vi.restoreAllMocks();
     });
 
-    it("should register the connect/restart/uninstall commands", async () => {
+    it("should register the connect/restart/uninstall/backup/restore commands", async () => {
         const mockedExplorer = await vi.importMock("@zowe/zowe-explorer-api");
         const mockedVscode = await vi.importMock("vscode");
         const registerCommandSpy = vi.spyOn(mockedVscode.commands, "registerCommand");
 
         Utilities.registerCommands({} as ExtensionContext, mockedExplorer.ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi());
 
-        expect(registerCommandSpy).toHaveBeenCalledTimes(3);
+        expect(registerCommandSpy).toHaveBeenCalledTimes(5);
+        expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.backup", expect.any(Function));
+        expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.restore", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.connect", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.restart", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.uninstall", expect.any(Function));
@@ -179,6 +182,14 @@ describe("Utilities", () => {
         expect(connectSpy).toHaveBeenCalledWith(api, "prof1");
         expect(restartSpy).toHaveBeenCalledWith(api, "prof2");
         expect(uninstallSpy).toHaveBeenCalledWith(api, "prof3");
+
+        const backupSpy = vi.spyOn(BackupRestore.prototype, "backup").mockResolvedValue(undefined);
+        const restoreSpy = vi.spyOn(BackupRestore.prototype, "restore").mockResolvedValue(undefined);
+        const node = {} as any;
+        await registerCommandSpy.mock.calls[3][1](node, [node]);
+        await registerCommandSpy.mock.calls[4][1](node);
+        expect(backupSpy).toHaveBeenCalledWith(node, [node]);
+        expect(restoreSpy).toHaveBeenCalledWith(node);
     });
 
     it("should dispose the restart status message after the timeout elapses", async () => {
