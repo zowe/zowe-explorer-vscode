@@ -11,6 +11,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Added support for opening data sets and USS files in read-only mode by adding the `readonly=true` query parameter to their resource URI. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - The "Override File Extension" download option no longer shows the last used extension in its description. [#4259](https://github.com/zowe/zowe-explorer-vscode/issues/4259)
 - Add a magnifying glass emoji 🔎 to the "Use the search button..." signpost under an unfiltered profile tree to make it clearer which button is the search button. [#4601](https://github.com/zowe/zowe-explorer-vscode/issues/4601)
+- Added the "Zowe Explorer: Report Environment Details" command, which opens a summary of your Zowe Explorer environment to include in bug reports, such as versions, the credential manager in use, and the types of profiles configured. The summary leaves out profile names, hosts, and user IDs. [#4652](https://github.com/zowe/zowe-explorer-vscode/pull/4652)
 
 ### Bug fixes
 
