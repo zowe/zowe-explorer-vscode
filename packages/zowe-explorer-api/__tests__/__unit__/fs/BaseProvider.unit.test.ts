@@ -305,6 +305,7 @@ describe("invalidateFileAtUri", () => {
         expect(fileEntry.data).toBeNull();
         expect(fileEntry.wasAccessed).toBe(false);
         expect(fileEntry.encoding).toBe(encoding);
+        expect(fileEntry.invalidationCount).toBe(1);
     });
 
     it("returns false if the entry is not a file or undefined", () => {

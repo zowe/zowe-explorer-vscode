@@ -7,6 +7,7 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 ### New features and enhancements
 
 - Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
+- Added the optional `invalidationCount` property to `FileEntry`, which `invalidateFileAtUri` increments so a read that started before the invalidation can detect that its result is stale. [#4663](https://github.com/zowe/zowe-explorer-vscode/pull/4663)
 
 ### Bug fixes
 

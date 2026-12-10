@@ -455,13 +455,17 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
     /**
      * Invalidates the cached file contents for the given URI while preserving its metadata,
      * then fires a `FileChangeType.Changed` event so VS Code re-reads the file from the provider.
+     * The modification time is advanced once so VS Code's stat-based version check sees a change.
      * @param uri the URI of the resource that changed
      */
     public static doNotifyFileChanged(uri: vscode.Uri): void {
         ZoweLogger.info(`[ZoweExplorerApiRegister] notifyFileChanged called for ${uri.toString()}`);
         const provider = ZoweExplorerApiRegister.getInstance().#fsProviders.get(uri.scheme as ZoweScheme);
         if (provider) {
-            provider.invalidateFileAtUri(uri);
+            if (provider.invalidateFileAtUri(uri)) {
+                const entry = provider.lookup(uri, true);
+                entry.mtime = Math.max(Date.now(), entry.mtime + 1);
+            }
             provider.fireSoon({ type: vscode.FileChangeType.Changed, uri });
         }
     }

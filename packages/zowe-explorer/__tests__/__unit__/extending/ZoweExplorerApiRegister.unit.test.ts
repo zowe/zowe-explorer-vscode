@@ -397,10 +397,34 @@ describe("ZoweExplorerApiRegister unit testing", () => {
             it("invalidates cached file contents and fires a Changed event for a known scheme", () => {
                 const uri = vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/profile/DATA.SET" });
                 const invalidateSpy = vi.spyOn(DatasetFSProvider.instance, "invalidateFileAtUri").mockImplementation(() => true);
+                const lookupSpy = vi.spyOn(DatasetFSProvider.instance, "lookup").mockReturnValue({ mtime: 0 } as any);
                 const fireSoonSpy = vi.spyOn(DatasetFSProvider.instance, "fireSoon").mockImplementation(() => {});
                 ZoweExplorerApiRegister.doNotifyFileChanged(uri);
                 expect(invalidateSpy).toHaveBeenCalledWith(uri);
                 expect(fireSoonSpy).toHaveBeenCalledWith({ type: vscode.FileChangeType.Changed, uri });
+                lookupSpy.mockRestore();
+            });
+
+            it("advances the modification time even when the clock has not moved", () => {
+                const uri = vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/profile/DATA.SET" });
+                const futureMtime = Date.now() + 100000;
+                const entry = { mtime: futureMtime };
+                vi.spyOn(DatasetFSProvider.instance, "invalidateFileAtUri").mockImplementation(() => true);
+                const lookupSpy = vi.spyOn(DatasetFSProvider.instance, "lookup").mockReturnValue(entry as any);
+                vi.spyOn(DatasetFSProvider.instance, "fireSoon").mockImplementation(() => {});
+                ZoweExplorerApiRegister.doNotifyFileChanged(uri);
+                expect(entry.mtime).toBeGreaterThan(futureMtime);
+                lookupSpy.mockRestore();
+            });
+
+            it("does not touch the modification time when there is no cached file", () => {
+                const uri = vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/profile/DATA.SET" });
+                vi.spyOn(DatasetFSProvider.instance, "invalidateFileAtUri").mockImplementation(() => false);
+                const lookupSpy = vi.spyOn(DatasetFSProvider.instance, "lookup");
+                vi.spyOn(DatasetFSProvider.instance, "fireSoon").mockImplementation(() => {});
+                ZoweExplorerApiRegister.doNotifyFileChanged(uri);
+                expect(lookupSpy).not.toHaveBeenCalled();
+                lookupSpy.mockRestore();
             });
 
             it("does nothing for an unknown scheme", () => {
