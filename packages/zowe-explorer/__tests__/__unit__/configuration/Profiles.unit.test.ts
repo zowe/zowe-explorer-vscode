@@ -1426,12 +1426,13 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             vi.spyOn(imperative.AuthOrder, "addCredsToSession").mockImplementation((() => undefined) as any);
         };
 
-        it("should use SSO login if the session has no auth type, a token type exists, and the session is using APIML", async () => {
+        it("should use SSO login if allowedLoginMethod is apiml-basic", async () => {
             const globalMocks = createGlobalMocks();
             environmentSetup(globalMocks);
             setupProfilesCheck(globalMocks);
             mockTokenType("apimlAuthenticationToken");
             mockSession(null, true);
+            vi.spyOn(Profiles.getInstance(), "getAllowedLoginMethod").mockReturnValue(imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_BASIC);
             vi.spyOn(Profiles.getInstance(), "validateProfiles").mockResolvedValue({ status: "active", name: "sestest" });
             const ssoLoginSpy = vi.spyOn(Profiles.getInstance(), "ssoLogin").mockResolvedValueOnce(true);
             const promptCredentialsSpy = vi.spyOn(Profiles.getInstance(), "promptCredentials");
@@ -1440,6 +1441,22 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             await expect(Profiles.getInstance().checkCurrentProfile(globalMocks.testProfile)).resolves.toEqual({ name: "sestest", status: "active" });
             expect(ssoLoginSpy).toHaveBeenCalledTimes(1);
             expect(promptCredentialsSpy).not.toHaveBeenCalled();
+        });
+
+        it("should prompt for credentials if the session has no auth type and profile does not have a secure token, even if using APIML", async () => {
+            const globalMocks = createGlobalMocks();
+            environmentSetup(globalMocks);
+            setupProfilesCheck(globalMocks);
+            mockTokenType("apimlAuthenticationToken");
+            mockSession(null, true);
+            vi.spyOn(Profiles.getInstance(), "profileHasSecureToken").mockResolvedValue(false);
+            vi.spyOn(Profiles.getInstance(), "validateProfiles").mockResolvedValue({ status: "active", name: "sestest" });
+            const ssoLoginSpy = vi.spyOn(Profiles.getInstance(), "ssoLogin");
+            const promptCredentialsSpy = vi.spyOn(Profiles.getInstance(), "promptCredentials").mockResolvedValueOnce(["sestest", "12345"]);
+
+            await expect(Profiles.getInstance().checkCurrentProfile(globalMocks.testProfile)).resolves.toEqual({ name: "sestest", status: "active" });
+            expect(promptCredentialsSpy).toHaveBeenCalledTimes(1);
+            expect(ssoLoginSpy).not.toHaveBeenCalled();
         });
 
         it("should not use SSO login if the session is using basic auth, even if a token type exists and the session is using APIML", async () => {

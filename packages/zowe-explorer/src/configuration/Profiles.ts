@@ -210,10 +210,14 @@ export class Profiles extends ProfilesCache {
             // Ignore error
         }
 
-        if (!usingBasicAuth && tokenType && profileSession.isUsingApiml()) {
+        if (
+            allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_BASIC ||
+            allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_CERT_PEM
+        ) {
             usingTokenAuth = true;
-        }
-        if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_CERT_PEM) {
+            usingBasicAuth = false;
+            usingCertAuth = false;
+        } else if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_CERT_PEM) {
             usingCertAuth = true;
             usingTokenAuth = false;
             usingBasicAuth = false;
