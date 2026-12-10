@@ -14,6 +14,18 @@ import type { ChangeEntry } from "../../../src/utils/ConfigTypes";
 import type { Config, IConfigLayer, ProfileInfo } from "@zowe/imperative";
 import { Config as RealConfig } from "@zowe/imperative/lib/config/src/Config";
 import { EventOperator } from "@zowe/imperative/lib/events/src/EventOperator";
+import type { Configuration } from "../../../src/webviews/src/config-editor/types";
+
+/** A saved webview snapshot using only synthetic local profile data. */
+export function createWebviewConfiguration(overrides: Partial<Configuration> = {}): Configuration {
+    return {
+        configPath: "/fixture/team.json",
+        revision: "original",
+        secure: [],
+        properties: { profiles: { real: { type: "zosmf", properties: { host: "fixture" } } }, defaults: { zosmf: "real" } },
+        ...overrides,
+    };
+}
 
 /** Installed SDK mutations with isolated, injectable persistence. Never reads a user's files or vault. */
 export function createEditorConfig(layers: IConfigLayer[]) {

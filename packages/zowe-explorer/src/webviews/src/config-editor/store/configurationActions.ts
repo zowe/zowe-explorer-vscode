@@ -13,6 +13,7 @@ import type { EditorRuntime } from "./types";
 import { buildFormattedPendingChanges } from "../utils/renameUtils";
 import { getOriginalProfileKeyWithNested } from "../utils/profileUtils";
 import { createProfileUtils } from "./profileUtils";
+import { selectHasConfigurationDialog } from "./selectors";
 
 export function createConfigurationActions(state: EditorRuntime) {
     const {
@@ -56,8 +57,23 @@ export function createConfigurationActions(state: EditorRuntime) {
 
     const { doesProfileExist, doesSavedProfileExist } = createProfileUtils(state);
 
+    const requestConfigurations = () => {
+        if (isSaving) return;
+        if (selectHasConfigurationDialog(state)) {
+            state.setConfigurationRefreshDeferred(true);
+            return;
+        }
+        state.setConfigurationRefreshDeferred(false);
+        const configurationRequestId = state.configurationsRequestSeq + 1;
+        state.setConfigurationsRequestSeq(configurationRequestId);
+        state.setPendingConfigurationsRequestId(configurationRequestId);
+        vscodeApi.postMessage({ command: "GET_PROFILES", configurationRequestId });
+    };
+
     const handleSave = () => {
         if (isSaving) return;
+        // A pre-save read must never replace the snapshot returned by the save.
+        state.setPendingConfigurationsRequestId(null);
         const saveRequestId = saveRequestSeq + 1;
         setSaveRequestSeq(saveRequestId);
         setPendingSaveRequestId(saveRequestId);
@@ -105,6 +121,10 @@ export function createConfigurationActions(state: EditorRuntime) {
 
     const handleRefresh = () => {
         if (isSaving) return;
+        if (selectHasConfigurationDialog(state)) {
+            state.setConfigurationRefreshDeferred(true);
+            return;
+        }
         const currentSelectedTab = selectedTab;
         const currentSelectedProfileKey = selectedProfileKey;
 
@@ -161,7 +181,7 @@ export function createConfigurationActions(state: EditorRuntime) {
             }
         }
 
-        vscodeApi.postMessage({ command: "GET_PROFILES" });
+        requestConfigurations();
     };
 
     const handleTabChange = (index: number) => {
@@ -204,6 +224,7 @@ export function createConfigurationActions(state: EditorRuntime) {
     };
 
     return {
+        requestConfigurations,
         handleSave,
         handleRefresh,
         handleTabChange,

@@ -127,7 +127,7 @@ export function createEditorStore(vscodeApi: ConfigEditorWebviewApi = { postMess
             setDefaultsCollapsedWithStorage: setting("defaultsCollapsed"),
             setProfilesCollapsedWithStorage: setting("profilesCollapsed"),
             toggleViewMode: () => read().setViewModeWithStorage(read().configEditorSettings.viewMode === "tree" ? "flat" : "tree"),
-            ...bind(createConfigurationActions, ["handleSave", "handleRefresh", "handleTabChange"], false),
+            ...bind(createConfigurationActions, ["requestConfigurations", "handleSave", "handleRefresh", "handleTabChange"], false),
             ...bind(createConfigurationActions, ["handleAutostoreToggle"]),
             ...bind(createDialogActions, ["handleAddNewLayer"]),
             ...bind(

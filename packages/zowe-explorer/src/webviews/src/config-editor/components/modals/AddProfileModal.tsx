@@ -4,7 +4,7 @@ import * as l10n from "@vscode/l10n";
 import { VscodeButton, VscodeTextfield, VscodeSingleSelect, VscodeOption } from "@vscode-elements/react-elements";
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
-import { isFileProperty } from "../../utils/propertyUtils";
+import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
 
 interface AddProfileModalProps {
   isOpen: boolean;
@@ -51,8 +51,10 @@ export function AddProfileModal({
 }: AddProfileModalProps) {
   if (!isOpen) return null;
 
+  const hasInvalidPropertyKey = newProfileKey.includes(".");
+
   const handleKeyDown = (e: any) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && isValidPropertyKey(newProfileKey)) {
       onAdd();
     }
   };
@@ -78,7 +80,9 @@ export function AddProfileModal({
           onFocus={() => onShowDropdownChange(true)}
           onBlur={() => setTimeout(() => onShowDropdownChange(false), 100)}
           onKeyDown={handleKeyDown}
-          className="modal-input"
+          className={`modal-input ${hasInvalidPropertyKey ? "error" : ""}`}
+          aria-invalid={hasInvalidPropertyKey}
+          aria-describedby={hasInvalidPropertyKey ? "add-property-key-error" : undefined}
           placeholder={l10n.t("New Key")}
           style={{ paddingRight: "2rem" }}
         />
@@ -113,6 +117,12 @@ export function AddProfileModal({
           </ul>
         )}
       </div>
+
+      {hasInvalidPropertyKey && (
+        <div className="modal-error" id="add-property-key-error">
+          {l10n.t("Property keys cannot contain a period (.).")}
+        </div>
+      )}
 
       {isAuthOrderProperty(newProfileKey.trim()) && <AuthOrderControls value={newProfileValue} onChange={onNewProfileValueChange} />}
 
@@ -240,7 +250,7 @@ export function AddProfileModal({
           </VscodeButton>
           <VscodeButton
             onClick={onAdd}
-            disabled={isAuthOrderProperty(newProfileKey.trim()) && !isValidAuthOrder(newProfileValue)}
+            disabled={!isValidPropertyKey(newProfileKey) || (isAuthOrderProperty(newProfileKey.trim()) && !isValidAuthOrder(newProfileValue))}
             data-testid="add-property-confirm"
           >
             {l10n.t("Add")}

@@ -20,6 +20,8 @@ import type {
 } from "../types";
 import { CONFIG_EDITOR_SETTINGS_KEY, createDefaultEditorSettings } from "../store/initialization";
 import type { EditorStore } from "../store/editorStore";
+import { doesSavedProfileExist } from "../utils/profileKeyListing";
+import { selectHasConfigurationDialog } from "../store/selectors";
 
 /** Minimal VS Code webview API used by message handlers (postMessage to extension host). */
 export interface ConfigEditorWebviewApi {
@@ -27,6 +29,7 @@ export interface ConfigEditorWebviewApi {
 }
 
 interface ConfigurationsMessagePayload {
+    configurationRequestId?: number;
     contents: ConfigurationWithSchema[];
     parseErrors?: ConfigParseError[];
     secureValuesAllowed?: boolean;
@@ -36,8 +39,17 @@ interface ConfigurationsMessagePayload {
 // Handle CONFIGURATIONS message
 export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, store: EditorStore) => {
     const props = store.getState();
+    if (data.configurationRequestId !== undefined && data.configurationRequestId !== props.pendingConfigurationsRequestId) return;
     // A background refresh cannot complete a save or replace the snapshot used by its draft.
     if (props.isSaving) return;
+    if (selectHasConfigurationDialog(props)) {
+        // A read started before the dialog opened must not change its target underneath it.
+        props.setPendingConfigurationsRequestId(null);
+        props.setConfigurationRefreshDeferred(true);
+        return;
+    }
+    props.setPendingConfigurationsRequestId(null);
+    props.setHasLoadedConfigurations(true);
     const {
         setConfigurations,
         setSecureValuesAllowed,
@@ -58,12 +70,24 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
     const { secureValuesAllowed, parseErrors, tutorialSeen } = data;
     const previousConfigurations = props.configurations;
     const hasPendingChanges = props.hasPendingChanges();
+    if (!hasPendingChanges) props.setConfigurationRefreshDeferred(false);
     const contents = hasPendingChanges
         ? [
               ...previousConfigurations,
               ...data.contents.filter((config) => !previousConfigurations.some((previous) => previous.configPath === config.configPath)),
           ]
         : data.contents;
+    if (
+        !hasPendingChanges &&
+        (contents.length !== previousConfigurations.length ||
+            contents.some(
+                (config) =>
+                    !previousConfigurations.some((previous) => previous.configPath === config.configPath && previous.revision === config.revision)
+            ))
+    ) {
+        // Undo/redo entries refer to the previous disk snapshot and cannot be replayed on a new one.
+        props.clearHistory();
+    }
     if (tutorialSeen !== undefined) {
         props.setTutorialSeen(tutorialSeen);
         if (!tutorialSeen) {
@@ -84,7 +108,7 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
     setSchemaValidations(newSchemaValidations);
 
     const resolveSelectedTab = (previousTab: number | null): number | null => {
-        if (!pendingSaveSelection && contents.length > previousConfigurations.length) {
+        if (data.configurationRequestId === undefined && !pendingSaveSelection && contents.length > previousConfigurations.length) {
             const previousPaths = new Set(previousConfigurations.map((config) => config.configPath));
             const addedIndex = contents.findIndex((config) => !previousPaths.has(config.configPath));
             if (addedIndex !== -1) return addedIndex;
@@ -104,6 +128,15 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
         setSortOrderVersion((prev) => prev + 1);
     } else {
         setSelectedTab(resolveSelectedTab);
+        if (data.configurationRequestId !== undefined && !hasPendingChanges && props.selectedProfileKey) {
+            const tab = resolveSelectedTab(props.selectedTab);
+            const config = tab === null ? undefined : contents[tab];
+            const previousPath = props.selectedTab === null ? undefined : previousConfigurations[props.selectedTab]?.configPath;
+            if (!config || config.configPath !== previousPath || !doesSavedProfileExist(props.selectedProfileKey, config.configPath, contents)) {
+                setSelectedProfileKey(null);
+                props.setMergedProperties(null);
+            }
+        }
     }
 
     // Initialize selected profiles for each configuration if not already set.
@@ -114,7 +147,10 @@ export const handleConfigurationsMessage = (data: ConfigurationsMessagePayload, 
         const next = { ...prev };
         let changed = false;
         contents.forEach((config) => {
-            if (!(config.configPath in next)) {
+            if (
+                !(config.configPath in next) ||
+                (!hasPendingChanges && next[config.configPath] && !doesSavedProfileExist(next[config.configPath]!, config.configPath, contents))
+            ) {
                 next[config.configPath] = null;
                 changed = true;
             }
@@ -178,7 +214,7 @@ export const handleSaveSuccessMessage = (data: Partial<ConfigurationsMessagePayl
         handleConfigurationsMessage({ ...data, contents: data.contents }, store);
     } else {
         props.setPendingSaveSelection(null);
-        props.vscodeApi.postMessage({ command: "GET_PROFILES" });
+        store.getState().requestConfigurations();
     }
 };
 
@@ -321,10 +357,6 @@ export const handleInitialSelectionMessage = (data: InitialSelectionMessagePaylo
                 profilesCollapsed: false,
             }));
 
-            // Update the ref immediately so focus/visibility event handlers see the
-            // new selection before React's useEffect has had a chance to sync it.
-            // This prevents spurious GET_PROFILES calls that would clobber the selection.
-
             // Set the selected profile key state
             setSelectedProfileKey(profileName);
 
@@ -403,6 +435,10 @@ export const handleLocalStorageSetSuccessMessage = (_data: { key?: string }, _st
 // Handle RELOAD message
 export const handleReloadMessage = (store: EditorStore) => {
     const props = store.getState();
+    if (selectHasConfigurationDialog(props)) {
+        props.setConfigurationRefreshDeferred(true);
+        return;
+    }
     const {
         setConfigurations,
         setSelectedTab,
@@ -435,7 +471,7 @@ export const handleReloadMessage = (store: EditorStore) => {
     setProfileFilterType(null);
 
     // Request fresh data
-    vscodeApi.postMessage({ command: "GET_PROFILES" });
+    store.getState().requestConfigurations();
     vscodeApi.postMessage({ command: "GET_ENV_INFORMATION" });
 };
 

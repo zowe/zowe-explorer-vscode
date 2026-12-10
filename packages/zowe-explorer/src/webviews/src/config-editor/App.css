@@ -1374,14 +1374,24 @@ ul {
     flex-shrink: 0;
     padding: 0 7px;
     border-radius: 2em;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
-    line-height: 18px;
+    line-height: 20px;
+    height: 22px;
     white-space: nowrap;
     color: var(--vscode-badge-foreground);
     background-color: var(--vscode-badge-background);
     border: 1px solid var(--vscode-contrastBorder, transparent);
     pointer-events: none;
+}
+
+body.vscode-light .profile-default-badge {
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    height: auto;
 }
 
 .modal-body {
