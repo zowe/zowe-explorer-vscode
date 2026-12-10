@@ -7,8 +7,11 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 ### New features and enhancements
 
 - Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
+- Added the static `ProfilesCache.getCommandArgs` method, which builds command arguments from a loaded profile for use with Imperative's `AuthOrder`, so Zowe Explorer no longer need to depend on the z/OSMF API classes. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 
 ### Bug fixes
+
+- Fixed an issue where `AuthHandler.sessTypeFromProfile` returned no authentication type for sessions that had not yet resolved their credentials, and no longer throws if the session cannot be retrieved. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 
 ## `3.7.0`
 
