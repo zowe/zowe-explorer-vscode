@@ -125,6 +125,32 @@ describe("ConfigEditorSaveOperations", () => {
         });
     });
 
+    it.each(["edit", "rename"])("keeps root and nested profiles in file order on %s", async (operation) => {
+        const { store, config, configs, saved, commit } = setup(true);
+        const comment = { type: "LineComment", value: " production settings", inline: false };
+        Reflect.defineProperty(config.layerActive().properties.profiles, Symbol.for("before:base"), { value: [comment], configurable: true });
+        config.set("profiles.last", { properties: {} });
+        config.set("profiles.base.profiles.lastChild", { properties: {} });
+
+        store.getState().handleChange("profiles.base.properties.host", "new-host");
+        store.getState().handleChange("profiles.base.profiles.leaf.properties.host", "new-child-host");
+        if (operation === "rename") {
+            expect(store.getState().handleRenameProfile("base.leaf", "base.child")).toBe(true);
+            expect(store.getState().handleRenameProfile("base", "group")).toBe(true);
+        }
+        await expect(commit()).resolves.toBe(true);
+
+        const parent = operation === "rename" ? "group" : "base";
+        const child = operation === "rename" ? "child" : "leaf";
+        const profiles = saved.get(configs[0].configPath).profiles;
+        expect(Object.keys(profiles)).toEqual([parent, "last"]);
+        expect(Object.keys(profiles[parent].profiles)).toEqual([child, "lastChild"]);
+        expect(Reflect.get(profiles, Symbol.for(`before:${parent}`))).toMatchObject([comment]);
+        expect(profiles[parent].properties.host).toBe("new-host");
+        expect(profiles[parent].profiles[child].properties.host).toBe("new-child-host");
+        expect(config.api.layers.write).toHaveBeenCalledTimes(1);
+    });
+
     it("retains the newly chosen default when cutting the saved default into another layer", async () => {
         const { store, config, configs, saved, commit } = setup();
         const other = { type: "base", properties: { host: "other" } };

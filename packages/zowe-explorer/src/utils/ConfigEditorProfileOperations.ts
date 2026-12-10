@@ -9,7 +9,7 @@
  *
  */
 
-import type { Config, IConfigLayer as ImperativeConfigLayer, ProfileInfo } from "@zowe/imperative";
+import type { Config, IConfig, ProfileInfo } from "@zowe/imperative";
 import type { ConfigMoveAPI } from "../webviews/src/config-editor/types";
 import { updateDefaultsAfterRename } from "../webviews/src/config-editor/utils/moveUtils";
 import { getEffectiveProfileKeys, resolveProfileDestination, resolveProfileKey } from "../webviews/src/config-editor/utils/profileConflicts";
@@ -224,27 +224,60 @@ export class ConfigEditorProfileOperations {
             throw new Error(`Cannot rename profile '${rename.originalKey}' to '${rename.newKey}': Would create circular reference`);
         }
 
-        const targetLayer = teamConfig.layers.find((layer: ImperativeConfigLayer) => layer.path === rename.configPath);
-
-        if (!targetLayer) {
-            throw new Error(`Configuration layer not found for path: ${rename.configPath}`);
+        if (teamConfig.layerActive().path !== rename.configPath) {
+            const targetLayer = teamConfig.layers.find((layer) => layer.path === rename.configPath);
+            if (!targetLayer) {
+                throw new Error(`Configuration layer not found for path: ${rename.configPath}`);
+            }
+            teamConfig.api.layers.activate(targetLayer.user, targetLayer.global);
         }
 
-        teamConfig.api.layers.activate(targetLayer.user, targetLayer.global);
-
-        const validationResult = this.validateProfileRename(teamConfig, originalPath, newPath, rename);
-        if (validationResult.skip) {
-            // Profile doesn't exist yet (newly created) - skip rename, changes will be redirected
+        const sourceParents = rename.originalKey.split(".");
+        const targetParents = rename.newKey.split(".");
+        if ([...sourceParents, ...targetParents].some((name) => ConfigEditorProfileOperations.RESERVED_PROFILE_SEGMENTS.includes(name))) {
+            throw new Error("Invalid profile rename path");
+        }
+        const sourceName = sourceParents.pop();
+        const targetName = targetParents.pop();
+        const profiles = teamConfig.layerActive().properties.profiles;
+        const siblings = sourceParents.reduce((group, name) => group?.[name]?.profiles, profiles);
+        if (!siblings || !Object.prototype.hasOwnProperty.call(siblings, sourceName)) {
+            // Pending changes for a newly created profile already target its effective name.
             return;
         }
+        this.validateProfileRename(profiles, rename);
 
-        if (this.isNestedProfileCreation(rename.originalKey, rename.newKey)) {
+        if (sourceParents.join(".") === targetParents.join(".")) {
+            this.renameSibling(siblings, sourceName, targetName);
+        } else if (this.isNestedProfileCreation(rename.originalKey, rename.newKey)) {
             this.createNestedProfileStructureDirectly(teamConfig, originalPath, newPath);
         } else {
             this.moveProfileDirectly(teamConfig, originalPath, newPath);
         }
 
         this.updateDefaultsAfterRename(teamConfig, rename);
+    }
+
+    private renameSibling(siblings: NestedProfilesMap, oldName: string, newName: string): void {
+        // Object keys follow insertion order. Reinsert the suffix by reference so the renamed
+        // key keeps its slot and even large subtrees stay intact.
+        const names = Object.keys(siblings);
+        for (let index = names.indexOf(oldName); index < names.length; index++) {
+            const name = names[index];
+            const descriptor = Object.getOwnPropertyDescriptor(siblings, name);
+            delete siblings[name];
+            Object.defineProperty(siblings, name === oldName ? newName : name, descriptor);
+        }
+        // Imperative's JSONC parser stores comments on the parent keyed by their position and property name.
+        for (const symbol of Object.getOwnPropertySymbols(siblings)) {
+            const key = Symbol.keyFor(symbol) ?? "";
+            const separator = key.indexOf(":");
+            if (separator >= 0 && key.slice(separator + 1) === oldName) {
+                const target = Symbol.for(key.slice(0, separator + 1) + newName);
+                Object.defineProperty(siblings, target, Object.getOwnPropertyDescriptor(siblings, symbol));
+                Reflect.deleteProperty(siblings, symbol);
+            }
+        }
     }
 
     private getProfileFromTeamConfig(teamConfig: Config, path: string): ProfileTreeNode | null {
@@ -312,40 +345,25 @@ export class ConfigEditorProfileOperations {
         return current as ProfileTreeNode | null;
     }
 
-    private validateProfileRename(
-        teamConfig: Config,
-        originalPath: string,
-        newPath: string,
-        rename: { originalKey: string; newKey: string }
-    ): { skip: boolean } {
-        const originalProfile = this.getProfileFromTeamConfig(teamConfig, originalPath);
-        if (!originalProfile) {
-            // Profile doesn't exist in config - this is likely a newly created profile
-            // that hasn't been saved yet. Skip the rename operation; the pending changes
-            // will be redirected to the new location by updateProfileChangesForRenames.
-            return { skip: true };
-        }
-
-        const sourceKey = rename.originalKey.toLowerCase();
-        const targetKey = rename.newKey.toLowerCase();
-        const keys = Object.keys(ConfigUtils.flattenProfiles(teamConfig.api.layers.get().properties.profiles));
-        const existingTargetProfile = keys.some(
-            (key) =>
-                key !== rename.originalKey &&
-                (key.toLowerCase() === targetKey || key.toLowerCase().startsWith(targetKey + ".")) &&
-                !(sourceKey === targetKey && key.startsWith(rename.originalKey + ".")) &&
-                !(targetKey.startsWith(sourceKey + ".") && key.startsWith(rename.originalKey + "."))
-        );
-        if (existingTargetProfile) {
+    private validateProfileRename(profiles: IConfig["profiles"], rename: ProfileRenameEntry): void {
+        const destination = rename.newKey.toLowerCase().split(".");
+        // Follow only branches matching the destination, including legacy profiles that differ in case.
+        const isOccupied = (siblings: IConfig["profiles"], depth: number, prefix: string): boolean =>
+            Object.keys(siblings).some((name) => {
+                const key = prefix + name;
+                if (name.toLowerCase() !== destination[depth] || key === rename.originalKey) {
+                    return false;
+                }
+                return depth === destination.length - 1 || isOccupied(siblings[name].profiles ?? {}, depth + 1, key + ".");
+            });
+        if (isOccupied(profiles, 0, "")) {
             throw new Error(`Cannot rename profile '${rename.originalKey}' to '${rename.newKey}': Profile '${rename.newKey}' already exists`);
         }
-
-        return { skip: false };
     }
 
     private updateDefaultsAfterRename(teamConfig: Config, rename: { originalKey: string; newKey: string }): void {
         updateDefaultsAfterRename(
-            () => teamConfig.api.layers.get(),
+            () => teamConfig.layerActive(),
             rename.originalKey,
             rename.newKey,
             (updatedDefaults) => teamConfig.set("defaults", updatedDefaults, { parseString: true })

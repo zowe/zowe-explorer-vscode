@@ -471,18 +471,14 @@ describe("ConfigEditorProfileOperations", () => {
         let mockProfileInfo: any;
 
         beforeEach(() => {
+            const draft = { properties: { profiles: { testProfile: { type: "zosmf", properties: { host: "test.host.com" } } } } };
             teamConfig = {
+                layerActive: vi.fn(() => draft),
                 layers: [{ path: "/test/config/path", user: true, global: false }],
                 api: {
                     layers: {
                         activate: vi.fn(),
-                        get: vi.fn(() => ({
-                            properties: {
-                                profiles: {
-                                    testProfile: { type: "zosmf", properties: { host: "test.host.com" } },
-                                },
-                            },
-                        })),
+                        get: vi.fn(() => structuredClone(draft)),
                     },
                 },
                 set: vi.fn(),
@@ -509,12 +505,9 @@ describe("ConfigEditorProfileOperations", () => {
             profileOperations.stageProfileRenames(renames, mockProfileInfo);
 
             expect(teamConfig.api.layers.activate).toHaveBeenCalledWith(true, false);
-            expect(teamConfig.set).toHaveBeenCalledWith(
-                "profiles.renamedProfile",
-                { type: "zosmf", properties: { host: "test.host.com" } },
-                { parseString: true }
-            );
-            expect(teamConfig.delete).toHaveBeenCalledWith("profiles.testProfile");
+            expect(teamConfig.layerActive().properties.profiles).toEqual({
+                renamedProfile: { type: "zosmf", properties: { host: "test.host.com" } },
+            });
             expect(teamConfig.save).not.toHaveBeenCalled();
             expect(mockReadProfilesFromDisk).not.toHaveBeenCalled();
             expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).not.toHaveBeenCalled();
@@ -523,7 +516,7 @@ describe("ConfigEditorProfileOperations", () => {
 
         it("should reject a conflicting target before writing", () => {
             // Both source and target already exist under the layer, which is a critical ("already exists") error.
-            (teamConfig.api.layers.get as Mock).mockReturnValue({
+            (teamConfig.layerActive as Mock).mockReturnValue({
                 properties: {
                     profiles: {
                         testProfile: { type: "zosmf" },
@@ -748,38 +741,22 @@ describe("ConfigEditorProfileOperations", () => {
         });
 
         it("should skip renames whose config layer cannot be found", () => {
-            const teamConfig = { layers: [], api: { layers: { activate: vi.fn(), get: vi.fn() } } };
+            const teamConfig = { layers: [], layerActive: () => ({ path: "/other" }), api: { layers: { activate: vi.fn(), get: vi.fn() } } };
             const renames = [{ originalKey: "profiles.testProfile", newKey: "profiles.renamedProfile", configPath: "/missing" }];
 
             expect(() => profileOperations.simulateProfileRenames(renames, teamConfig as any)).not.toThrow();
             expect(teamConfig.api.layers.activate).not.toHaveBeenCalled();
         });
 
-        it("should move a profile within the simulated team config", () => {
-            const teamConfig = {
-                layers: [{ path: "/test/config/path", user: true, global: false }],
-                api: {
-                    layers: {
-                        activate: vi.fn(),
-                        get: vi.fn(() => ({
-                            properties: { profiles: { testProfile: { type: "zosmf", properties: { host: "test.host.com" } } } },
-                        })),
-                    },
-                },
-                set: vi.fn(),
-                delete: vi.fn(),
-            };
-            const renames = [{ originalKey: "testProfile", newKey: "renamedProfile", configPath: "/test/config/path" }];
+        it("keeps a renamed profile in its original slot in the preview", () => {
+            const layer = createEditorLayer({
+                properties: { profiles: { first: { properties: {} }, middle: { properties: {} }, last: { properties: {} } } },
+            });
+            const { config } = createEditorConfig([layer]);
 
-            profileOperations.simulateProfileRenames(renames, teamConfig as any);
+            profileOperations.simulateProfileRenames([{ originalKey: "middle", newKey: "renamed", configPath: layer.path }], config);
 
-            expect(teamConfig.api.layers.activate).toHaveBeenCalledWith(true, false);
-            expect(teamConfig.set).toHaveBeenCalledWith(
-                "profiles.renamedProfile",
-                { type: "zosmf", properties: { host: "test.host.com" } },
-                { parseString: true }
-            );
-            expect(teamConfig.delete).toHaveBeenCalledWith("profiles.testProfile");
+            expect(Object.keys(layer.properties.profiles)).toEqual(["first", "renamed", "last"]);
         });
 
         it("should create a nested profile structure when the rename nests the profile under itself", () => {
@@ -796,6 +773,7 @@ describe("ConfigEditorProfileOperations", () => {
                 set: vi.fn(),
                 delete: vi.fn(),
             };
+            Object.assign(teamConfig, { layerActive: teamConfig.api.layers.get });
             const renames = [{ originalKey: "tso", newKey: "tso.asdf", configPath: "/test/config/path" }];
 
             profileOperations.simulateProfileRenames(renames, teamConfig as any);
