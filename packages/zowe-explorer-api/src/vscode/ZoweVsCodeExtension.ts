@@ -22,7 +22,6 @@ import { Types } from "../Types";
 import type { BaseProfileAuthOptions } from "./doc/BaseProfileAuth";
 import { FileManagement } from "../utils";
 import { VscSettings } from "./doc/VscSettings";
-import { ZoweExplorerZosmf } from "../profiles/ZoweExplorerZosmfApi";
 
 /**
  * Collection of utility functions for writing Zowe Explorer VS Code extensions.
