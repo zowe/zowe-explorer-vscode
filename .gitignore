@@ -33,3 +33,5 @@ bundle.l10n.*.json
 bundle.l10n.json.template
 packages/zowe-explorer/bin
 .vscode-test-web
+# Local build output left by the retired zedc tool.
+/zedc/target/

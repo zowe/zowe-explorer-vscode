@@ -9,10 +9,10 @@
  *
  */
 
-const { spawn, spawnSync } = require("child_process");
+const { execFile, spawn, spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
-const { parseArgs } = require("util");
+const { parseArgs, promisify } = require("util");
 const { download } = require("@vscode/test-electron");
 
 const REPO = "zowe/zowe-explorer-vscode";
@@ -34,14 +34,14 @@ const SANDBOX_SETTINGS = {
     "update.mode": "none",
     "extensions.autoUpdate": false,
     "extensions.autoCheckUpdates": false,
-    // Keep credentials in the sandbox's Zowe config instead of the OS credential vault.
-    "zowe.security.secureCredentialsEnabled": false,
 };
+
+const TRUST_WARNING = "Only run builds you trust, especially from forks. The sandbox can access your files, credential vault, and inherited environment variables (including ZOWE_* other than ZOWE_CLI_HOME).";
 
 const USAGE = `Usage: pnpm sandbox [<vsix|dir>...] [--pr <number>] [--ref <branch|tag|sha>] [--vscode <version>] [--reset]
 
-Opens a separate VS Code with only the given Zowe Explorer builds installed. Settings, extensions and
-the Zowe config (ZOWE_CLI_HOME) live in .vscode-test/sandbox, away from your own VS Code and ~/.zowe.
+Opens a separate VS Code with its own settings and extensions. ZOWE_CLI_HOME points to
+.vscode-test/sandbox/zowe-home for global Zowe config.
 
   <vsix|dir>      VSIX files, or folders containing them (default: dist/, the output of \`pnpm package\`)
   --pr <number>   Install the CI build of a pull request (repeatable)
@@ -51,60 +51,85 @@ the Zowe config (ZOWE_CLI_HOME) live in .vscode-test/sandbox, away from your own
 
 Extensions are reinstalled on every launch, so close a running sandbox window first.
 --pr and --ref need the GitHub CLI (https://cli.github.com), signed in with \`gh auth login\`.
-Credentials entered in the sandbox are stored unsecured in its Zowe config; to test the OS credential
-vault, enable zowe.security.secureCredentialsEnabled in the sandbox's settings.`;
+Secure credential storage stays enabled by default. Only disable it with disposable test credentials.
+
+${TRUST_WARNING}`;
 
 const shortSha = (sha) => sha.slice(0, 7);
 
-function gh(args) {
-    const result = spawnSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
-    if (result.error?.code === "ENOENT") {
-        throw new Error("--pr and --ref need the GitHub CLI: https://cli.github.com");
+const execFileAsync = promisify(execFile);
+
+async function gh(args) {
+    try {
+        const { stdout } = await execFileAsync("gh", args);
+        return stdout;
+    } catch (err) {
+        if (err.code === "ENOENT") {
+            throw new Error("--pr and --ref need the GitHub CLI: https://cli.github.com");
+        }
+        throw new Error(`\`gh ${args.join(" ")}\` failed.${err.stderr ? `\n${err.stderr.trimEnd()}` : ""}`);
     }
-    if (result.error || result.status !== 0) {
-        throw new Error(`\`gh ${args.join(" ")}\` failed.`);
-    }
-    return result.stdout;
 }
 
-const ghApi = (endpoint) => JSON.parse(gh(["api", endpoint]));
+const ghApi = async (endpoint) => JSON.parse(await gh(["api", endpoint]));
 
 /** Returns the newest successful VSIX build matching the run filter `query` whose artifact has not expired. */
-function findVsixRun(query) {
-    const { workflow_runs: runs } = ghApi(`repos/${REPO}/actions/runs?${query}&status=success&per_page=50`);
-    return runs
-        .filter((run) => VSIX_WORKFLOWS.includes(run.path))
-        .find((run) => ghApi(`repos/${REPO}/actions/runs/${run.id}/artifacts?name=${ARTIFACT}`).artifacts.some((a) => !a.expired));
+async function findVsixRun(query) {
+    const { workflow_runs } = await ghApi(`repos/${REPO}/actions/runs?${query}&status=success&per_page=50`);
+    const runs = workflow_runs.filter((run) => VSIX_WORKFLOWS.includes(run.path));
+    const hasVsix = async (run) => {
+        const { artifacts } = await ghApi(`repos/${REPO}/actions/runs/${run.id}/artifacts?name=${ARTIFACT}`);
+        return artifacts.some((artifact) => !artifact.expired);
+    };
+
+    // The runs endpoint cannot filter on artifact name. Check the newest run first, then probe
+    // older runs in small batches to avoid serial requests without losing newest-first priority.
+    const newest = runs[0];
+    if (newest && (await hasVsix(newest))) {
+        return newest;
+    }
+    const batchSize = 5;
+    for (let i = 1; i < runs.length; i += batchSize) {
+        const results = await Promise.allSettled(runs.slice(i, i + batchSize).map(hasVsix));
+        for (const [offset, result] of results.entries()) {
+            if (result.status === "rejected") {
+                throw result.reason;
+            }
+            if (result.value) {
+                return runs[i + offset];
+            }
+        }
+    }
 }
 
-function downloadVsixes(run) {
+async function downloadVsixes(run) {
     const dir = path.join(DOWNLOADS_DIR, String(run.id));
     fs.rmSync(dir, { recursive: true, force: true });
     console.log(`Downloading ${ARTIFACT} from ${run.html_url}`);
-    gh(["run", "download", String(run.id), "--repo", REPO, "--name", ARTIFACT, "--dir", dir]);
+    await gh(["run", "download", String(run.id), "--repo", REPO, "--name", ARTIFACT, "--dir", dir]);
     return vsixesIn(dir);
 }
 
-function fromPr(pr) {
-    const { headRefOid, title } = JSON.parse(gh(["pr", "view", pr, "--repo", REPO, "--json", "headRefOid,title"]));
+async function fromPr(pr) {
+    const { headRefOid, title } = JSON.parse(await gh(["pr", "view", pr, "--repo", REPO, "--json", "headRefOid,title"]));
     console.log(`PR #${pr}: ${title}`);
-    const run = findVsixRun(`head_sha=${headRefOid}`);
+    const run = await findVsixRun(`head_sha=${headRefOid}`);
     if (!run) {
         throw new Error(
             `PR #${pr} has no VSIX build for its head commit ${shortSha(headRefOid)} yet. ` +
-                `Wait for CI, or build it locally: gh pr checkout ${pr} && pnpm install && pnpm package && pnpm sandbox`
+                `Wait for CI, or for a trusted PR, build it locally: gh pr checkout ${pr} && pnpm install && pnpm package && pnpm sandbox`
         );
     }
     return downloadVsixes(run);
 }
 
-function fromRef(ref) {
-    const { sha } = ghApi(`repos/${REPO}/commits/${encodeURIComponent(ref)}`);
-    let run = findVsixRun(`head_sha=${sha}`);
+async function fromRef(ref) {
+    const { sha } = await ghApi(`repos/${REPO}/commits/${encodeURIComponent(ref)}`);
+    let run = await findVsixRun(`head_sha=${sha}`);
     if (!run && !sha.startsWith(ref)) {
         // The newest commit of a branch may still be building: fall back to the branch's newest build.
         // Only push builds count, since pull requests from forks can reuse upstream branch names.
-        run = findVsixRun(`branch=${encodeURIComponent(ref)}&event=push`);
+        run = await findVsixRun(`branch=${encodeURIComponent(ref)}&event=push`);
     }
     if (!run) {
         throw new Error(`No VSIX build found for ${ref} (${shortSha(sha)}).`);
@@ -215,19 +240,57 @@ function writeSettings() {
     }
 }
 
+function processStartTime(pid) {
+    if (process.platform === "win32") {
+        const command = `([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`;
+        const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
+            encoding: "utf8",
+            windowsHide: true,
+        });
+        return result.status === 0 && result.stdout.trim() ? Number(result.stdout) : NaN;
+    }
+    const result = spawnSync("ps", ["-p", String(pid), "-o", "lstart="], {
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C" },
+    });
+    return result.status === 0 ? Date.parse(result.stdout.trim()) : NaN;
+}
+
 /** Fails if the sandbox is open: VS Code keeps its main process ID in code.lock while it runs. */
 function assertSandboxClosed() {
     const lockFile = path.join(USER_DATA_DIR, "code.lock");
-    if (!fs.existsSync(lockFile)) {
+    let writtenAt;
+    let pid;
+    try {
+        writtenAt = fs.statSync(lockFile).mtimeMs;
+        pid = Number(fs.readFileSync(lockFile, "utf8"));
+    } catch (err) {
+        if (err.code === "ENOENT") {
+            return;
+        }
+        throw err;
+    }
+    if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) {
         return;
     }
-    const pid = Number(fs.readFileSync(lockFile, "utf8"));
     try {
         process.kill(pid, 0);
     } catch (err) {
         if (err.code === "ESRCH") {
             return; // Left behind by a crash.
         }
+        throw err;
+    }
+    // VS Code writes the lock after starting; a process born later only reused its PID.
+    const startedAt = processStartTime(pid);
+    if (!Number.isFinite(startedAt)) {
+        if (!fs.existsSync(lockFile)) {
+            return; // VS Code closed while its lock was being checked.
+        }
+        throw new Error(`Could not verify whether the sandbox VS Code is still running (process ${pid}).`);
+    }
+    if (startedAt > writtenAt) {
+        return;
     }
     throw new Error(`The sandbox VS Code is still running (process ${pid}): close its window and try again.`);
 }
@@ -255,11 +318,18 @@ async function main() {
     }
     assertSandboxClosed();
 
+    if (values.pr.length || values.ref.length) {
+        console.warn(TRUST_WARNING);
+    }
+
     // Resolve every VSIX before the VS Code download, so bad input fails fast.
-    const vsixes =
-        positionals.length + values.pr.length + values.ref.length === 0
-            ? fromDist()
-            : [...positionals.flatMap(vsixesIn), ...values.pr.flatMap(fromPr), ...values.ref.flatMap(fromRef)];
+    const vsixes = positionals.length + values.pr.length + values.ref.length === 0 ? fromDist() : positionals.flatMap(vsixesIn);
+    for (const pr of values.pr) {
+        vsixes.push(...(await fromPr(pr)));
+    }
+    for (const ref of values.ref) {
+        vsixes.push(...(await fromRef(ref)));
+    }
 
     const exe = await downloadVSCode(values.vscode);
 

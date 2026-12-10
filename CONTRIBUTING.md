@@ -25,7 +25,11 @@ Contributors are expected to respond to review feedback on their pull requests. 
 
 ### Testing builds in a sandbox
 
-`pnpm sandbox` opens a separate VS Code with only the given Zowe Explorer builds installed. The sandbox keeps its own settings, extensions, and Zowe config (`ZOWE_CLI_HOME`) in `.vscode-test/sandbox`, so your own VS Code setup and `~/.zowe` stay untouched.
+`pnpm sandbox` opens a separate VS Code with only the given Zowe Explorer builds installed. Its settings and extensions live under `.vscode-test/sandbox`, and `ZOWE_CLI_HOME` points to `.vscode-test/sandbox/zowe-home` for global Zowe config.
+
+**Only run builds you trust.** This separates VS Code profiles, not permissions. Extensions still run as your user with access to local files, the OS credential vault, and inherited environment variables, including other `ZOWE_*` variables. Review fork PRs before testing their builds; use a disposable VM without real credentials if you need to test untrusted code.
+
+Secure credential storage stays enabled by default. If you previously used a sandbox that turned it off, re-enable `zowe.security.secureCredentialsEnabled` in that sandbox's settings. Only turn it off with disposable test credentials: credentials saved to the Zowe config can then be stored in plaintext.
 
 ```sh
 pnpm package && pnpm sandbox            # your local build (the VSIXes in dist/)
