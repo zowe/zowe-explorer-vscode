@@ -117,7 +117,8 @@ export class AuthHandler {
      * @throws {Error} If the profile type is not supported by the common APIs in the Zowe Explorer API register
      */
     public static getSessFromProfile(profile: imperative.IProfileLoaded): imperative.Session {
-        return ZoweVsCodeExtension.getZoweExplorerApi().getCommonApi(profile).getSession(profile);
+        const commonApi = ZoweVsCodeExtension.getZoweExplorerApi().getCommonApi(profile);
+        return commonApi.getSession(ProfilesCache.withTokenTypeForAuthOrder(profile, commonApi));
     }
 
     /**

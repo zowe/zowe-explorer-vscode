@@ -1120,6 +1120,68 @@ describe("Profiles Unit Tests - function profileHasSecureToken", () => {
         expect(result).toBeTruthy();
     });
 
+    it("should return false when profile has user and password in secure properties even if base profile has secure token", async () => {
+        const mockBaseProfile = { name: "base" };
+        Object.defineProperty(Constants, "PROFILES_CACHE", {
+            value: { getDefaultProfile: () => mockBaseProfile },
+        });
+
+        vi.spyOn(Profiles.getInstance(), "getProfileInfo").mockResolvedValue({
+            getTeamConfig: () => ({
+                api: {
+                    profiles: {
+                        getProfilePathFromName: (name) => {
+                            if (name === "base") return "profiles.base";
+                            return "profiles.test1.profiles.test2";
+                        },
+                    },
+                    secure: {
+                        secureFields: () => ["profiles.base.properties.tokenValue"],
+                        securePropsForProfile: (name) => {
+                            if (name === "test2") return ["user", "password"];
+                            return [];
+                        },
+                    },
+                },
+            }),
+            isSecured: () => true,
+        } as any);
+
+        const result = await (Profiles.getInstance() as any).profileHasSecureToken({ name: "test2" });
+        expect(result).toBeFalsy();
+    });
+
+    it("should return false when profile object has user and password in secure array even if base profile has secure token", async () => {
+        const mockBaseProfile = { name: "base" };
+        Object.defineProperty(Constants, "PROFILES_CACHE", {
+            value: { getDefaultProfile: () => mockBaseProfile },
+        });
+
+        vi.spyOn(Profiles.getInstance(), "getProfileInfo").mockResolvedValue({
+            getTeamConfig: () => ({
+                api: {
+                    profiles: {
+                        getProfilePathFromName: (name) => {
+                            if (name === "base") return "profiles.base";
+                            return "profiles.test1.profiles.test2";
+                        },
+                    },
+                    secure: {
+                        secureFields: () => ["profiles.base.properties.tokenValue"],
+                        securePropsForProfile: () => [],
+                    },
+                },
+            }),
+            isSecured: () => true,
+        } as any);
+
+        const result = await (Profiles.getInstance() as any).profileHasSecureToken({
+            name: "test2",
+            secure: ["user", "password"],
+        });
+        expect(result).toBeFalsy();
+    });
+
     it("should handle empty secure fields array", async () => {
         Object.defineProperty(Constants, "PROFILES_CACHE", { value: { getDefaultProfile: () => null } });
         vi.spyOn(Profiles.getInstance(), "getProfileInfo").mockResolvedValue({
@@ -1503,12 +1565,12 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             expect(ssoLoginSpy).not.toHaveBeenCalled();
         });
 
-        it("should not use SSO login or prompt for credentials if allowedLoginMethod is direct basic and APIML token auth is detected", async () => {
+        it("should not use SSO login or prompt for credentials if allowedLoginMethod is direct basic and credentials are present", async () => {
             const globalMocks = createGlobalMocks();
             environmentSetup(globalMocks);
             setupProfilesCheck(globalMocks);
             mockTokenType("apimlAuthenticationToken");
-            mockSession(imperative.SessConstants.AUTH_TYPE_TOKEN, true);
+            mockSession(imperative.SessConstants.AUTH_TYPE_BASIC, true);
             vi.spyOn(Profiles.getInstance(), "getAllowedLoginMethod").mockReturnValue(imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_BASIC);
             vi.spyOn(Profiles.getInstance(), "validateProfiles").mockResolvedValue({ status: "active", name: "sestest" });
             const ssoLoginSpy = vi.spyOn(Profiles.getInstance(), "ssoLogin");
@@ -1517,6 +1579,24 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             await expect(Profiles.getInstance().checkCurrentProfile(globalMocks.testProfile)).resolves.toEqual({ name: "sestest", status: "active" });
             expect(ssoLoginSpy).not.toHaveBeenCalled();
             expect(promptCredentialsSpy).not.toHaveBeenCalled();
+        });
+
+        it("should prompt for credentials if allowedLoginMethod is direct basic and credentials are not present", async () => {
+            const globalMocks = createGlobalMocks();
+            environmentSetup(globalMocks);
+            setupProfilesCheck(globalMocks);
+            mockTokenType("apimlAuthenticationToken");
+            mockSession(null, true);
+            delete globalMocks.testProfile.profile.user;
+            delete globalMocks.testProfile.profile.password;
+            vi.spyOn(Profiles.getInstance(), "getAllowedLoginMethod").mockReturnValue(imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_BASIC);
+            vi.spyOn(Profiles.getInstance(), "validateProfiles").mockResolvedValue({ status: "active", name: "sestest" });
+            const ssoLoginSpy = vi.spyOn(Profiles.getInstance(), "ssoLogin");
+            const promptCredentialsSpy = vi.spyOn(Profiles.getInstance(), "promptCredentials").mockResolvedValueOnce(["sestest", "12345"]);
+
+            await expect(Profiles.getInstance().checkCurrentProfile(globalMocks.testProfile)).resolves.toEqual({ name: "sestest", status: "active" });
+            expect(ssoLoginSpy).not.toHaveBeenCalled();
+            expect(promptCredentialsSpy).toHaveBeenCalledTimes(1);
         });
     });
 

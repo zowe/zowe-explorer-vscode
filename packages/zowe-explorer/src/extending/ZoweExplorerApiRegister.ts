@@ -16,6 +16,7 @@ import {
     DataSetAttributesProvider,
     IApiExplorerExtender,
     MainframeInteraction,
+    ProfilesCache,
     Types,
     Validation,
     ZosEncoding,
@@ -256,7 +257,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         if (profile && profile.type && this.registeredUssApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.ussApiImplementations.get(profile.type)) as MainframeInteraction.IUss;
-            api.profile = profile;
+            api.profile = ProfilesCache.withTokenTypeForAuthOrder(profile, api);
             return api;
         } else {
             throw new Error(
@@ -278,7 +279,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         if (profile && profile.type && this.registeredMvsApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.mvsApiImplementations.get(profile.type)) as MainframeInteraction.IMvs;
-            api.profile = profile;
+            api.profile = ProfilesCache.withTokenTypeForAuthOrder(profile, api);
             return api;
         } else {
             throw new Error(
@@ -300,7 +301,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         if (profile && profile.type && this.registeredJesApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.jesApiImplementations.get(profile.type)) as MainframeInteraction.IJes;
-            api.profile = profile;
+            api.profile = ProfilesCache.withTokenTypeForAuthOrder(profile, api);
             return api;
         } else {
             throw new Error(
@@ -322,7 +323,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         if (profile && profile.type && this.registeredCommandApiTypes().includes(profile.type)) {
             // create a clone of the API object that remembers the profile with which it was created
             const api = Object.create(this.commandApiImplementations.get(profile.type)) as MainframeInteraction.ICommand;
-            api.profile = profile;
+            api.profile = ProfilesCache.withTokenTypeForAuthOrder(profile, api);
             return api;
         } else {
             throw new Error(

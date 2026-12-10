@@ -104,8 +104,9 @@ export class Profiles extends ProfilesCache {
      * @returns True if the profile, a parent on the profile, or the default base profile has a secure token, false otherwise.
      */
     public async profileHasSecureToken(theProfile: imperative.IProfileLoaded): Promise<boolean> {
-        const sessTypeFromProf = AuthHandler.sessTypeFromProfile(theProfile);
+        const sessTypeFromProf = typeof theProfile === "object" && theProfile != null ? AuthHandler.sessTypeFromProfile(theProfile) : undefined;
         if (
+            sessTypeFromProf &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_TOKEN &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_BEARER &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_NONE
@@ -117,6 +118,28 @@ export class Profiles extends ProfilesCache {
         }
 
         const teamConfig = (await this.getProfileInfo()).getTeamConfig();
+        const targetProfileName = typeof theProfile === "string" ? theProfile : theProfile?.name;
+        if (teamConfig?.api?.secure?.securePropsForProfile && targetProfileName) {
+            const profSecureProps = teamConfig.api.secure.securePropsForProfile(targetProfileName);
+            if (
+                profSecureProps &&
+                profSecureProps.includes("user") &&
+                profSecureProps.includes("password") &&
+                !profSecureProps.includes("tokenValue")
+            ) {
+                return false;
+            }
+        }
+        const profileSecure = (theProfile as any)?.secure || theProfile?.profile?.secure;
+        if (
+            Array.isArray(profileSecure) &&
+            profileSecure.includes("user") &&
+            profileSecure.includes("password") &&
+            !profileSecure.includes("tokenValue")
+        ) {
+            return false;
+        }
+
         const profName = teamConfig.api.profiles.getProfilePathFromName(theProfile.name);
 
         const getCumulativePaths = (pName: string): string[] => {
@@ -222,7 +245,6 @@ export class Profiles extends ProfilesCache {
             usingTokenAuth = false;
             usingBasicAuth = false;
         } else if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_BASIC) {
-            usingBasicAuth = true;
             usingTokenAuth = false;
             usingCertAuth = false;
         }
@@ -915,7 +937,10 @@ export class Profiles extends ProfilesCache {
         if (filteredProfile === undefined) {
             try {
                 if (getSessStatus.getStatus) {
-                    profileStatus = await this.profileValidationHelper(theProfile, getSessStatus.getStatus.bind(getSessStatus));
+                    profileStatus = await this.profileValidationHelper(
+                        ProfilesCache.withTokenTypeForAuthOrder(theProfile, getSessStatus),
+                        getSessStatus.getStatus.bind(getSessStatus)
+                    );
                 } else {
                     profileStatus = "unverified";
                 }

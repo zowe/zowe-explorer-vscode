@@ -746,6 +746,41 @@ describe("AuthHandler", () => {
             expect(getSessionMock).toHaveBeenCalledTimes(1);
             expect(session).toBe(mockSession);
         });
+
+        it("should supply the extender token type when authOrder leads with token and the token was removed by a logout", () => {
+            const getSessionMock = vi.fn().mockReturnValue({} as Session);
+            vi.spyOn(ZoweVsCodeExtension, "getZoweExplorerApi").mockImplementation(() => {
+                return {
+                    getCommonApi: () => ({
+                        getSession: getSessionMock,
+                        getTokenTypeName: () => "jwtToken",
+                    }),
+                } as any;
+            });
+
+            const profile = { name: "rseWithToken", type: "rse", profile: { authOrder: "token, bearer" } } as unknown as IProfileLoaded;
+            AuthHandler.getSessFromProfile(profile);
+
+            expect(getSessionMock).toHaveBeenCalledWith(expect.objectContaining({ profile: { authOrder: "token, bearer", tokenType: "jwtToken" } }));
+            expect(profile.profile.tokenType).toBeUndefined();
+        });
+
+        it("should not change the profile when authOrder does not lead with token or bearer", () => {
+            const getSessionMock = vi.fn().mockReturnValue({} as Session);
+            vi.spyOn(ZoweVsCodeExtension, "getZoweExplorerApi").mockImplementation(() => {
+                return {
+                    getCommonApi: () => ({
+                        getSession: getSessionMock,
+                        getTokenTypeName: () => "jwtToken",
+                    }),
+                } as any;
+            });
+
+            const profile = { name: "p", type: "rse", profile: { authOrder: "basic, token" } } as unknown as IProfileLoaded;
+            AuthHandler.getSessFromProfile(profile);
+
+            expect(getSessionMock).toHaveBeenCalledWith(profile);
+        });
     });
 
     describe("sessTypeFromSession", () => {
