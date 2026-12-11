@@ -19,7 +19,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Fixed use of optional chaining in code to address inconsistent null checks. [#4635](https://github.com/zowe/zowe-explorer-vscode/pull/4635)
 - Fixed PDS member favorites being restored as directories for extender type profiles. [#4632](https://github.com/zowe/zowe-explorer-vscode/pull/4632)
 - Fixed incorrect profile validation results for profiles that use certificates or set the `authOrder` property. [#4617](https://github.com/zowe/zowe-explorer-vscode/pull/4617)
-- Fixed an issue where authentication was handled incorrectly for extender profiles, such as profiles using basic authentication over APIML or `allowedLoginMethod` set to direct basic. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
+- Fixed an issue where authentication was handled incorrectly for extender profiles, such as profiles using basic authentication over Zowe API Mediation Layer or profiles with the `allowedLoginMethod` property set to `direct-basic`. The `allowedLoginMethod` profile property restricts which login method Zowe Explorer offers for a profile (`apiml-basic`, `apiml-cert-pem`, `direct-basic`, `direct-cert-pem`, or `prompt` to choose at login). [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 - Fixed an issue where pasting a data set member onto a profile node in the **Data Sets** view asked for a member name and then failed. Zowe Explorer now shows an error before the paste starts and keeps the copied member on the clipboard. [#3949](https://github.com/zowe/zowe-explorer-vscode/issues/3949)
 
 ## `3.7.0`
