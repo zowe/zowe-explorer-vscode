@@ -14,6 +14,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ### Bug fixes
 
+- Fixed an issue where opening a spool file from its URI failed with "Unable to resolve nonexistent file" the first time if its job had not been expanded in the Jobs tree. [#4610](https://github.com/zowe/zowe-explorer-vscode/issues/4610)
 - Fixed an issue where creating directories in workspace folders added via 'Add to Workspace' failed to write back to the host. [#3953](https://github.com/zowe/zowe-explorer-vscode/issues/3953)
 - Improved validation of resource names and destination paths when downloading data sets, members, and z/OS UNIX files and directories. [#4636](https://github.com/zowe/zowe-explorer-vscode/pull/4636)
 - Fixed use of optional chaining in code to address inconsistent null checks. [#4635](https://github.com/zowe/zowe-explorer-vscode/pull/4635)

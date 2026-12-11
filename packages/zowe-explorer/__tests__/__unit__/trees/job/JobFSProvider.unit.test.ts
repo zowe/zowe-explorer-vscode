@@ -22,6 +22,7 @@ import {
     imperative,
     MainframeInteraction,
 } from "@zowe/zowe-explorer-api";
+import * as zosjobs from "@zowe/zos-jobs-for-zowe-sdk";
 import { createIProfile } from "../../../__mocks__/mockCreators/shared";
 import { createIJobFile, createIJobObject } from "../../../__mocks__/mockCreators/jobs";
 import { ZoweExplorerApiRegister } from "../../../../src/extending/ZoweExplorerApiRegister";
@@ -90,6 +91,129 @@ describe("stat", () => {
             ...testEntries.job,
         });
         lookupMock.mockRestore();
+    });
+
+    describe("when the entry is not in the tree yet", () => {
+        // A spool URI that an extension opens before the user expands the job in the Jobs tree (#4610)
+        const profile = { ...createIProfile(), name: "lpar4610" };
+        const spoolUri = Uri.from({ scheme: ZoweScheme.Jobs, path: "/lpar4610/JOB1234/TESTJOB.JOB1234.STEP.STDOUT.101" });
+        // Not-found cases must fail the same way before and after the fix, so a synchronous throw counts as a rejection
+        const statAsync = (uri: Uri): Promise<vscode.FileStat> => Promise.resolve().then(() => JobFSProvider.instance.stat(uri));
+        let jesApi: { getJob: ReturnType<typeof vi.fn>; getSpoolFiles: ReturnType<typeof vi.fn> };
+        let getInfoFromUriMock: ReturnType<typeof vi.spyOn>;
+
+        beforeEach(() => {
+            vi.restoreAllMocks();
+            jesApi = {
+                getJob: vi.fn().mockResolvedValue(createIJobObject()),
+                getSpoolFiles: vi.fn().mockResolvedValue([createIJobFile()]),
+            };
+            getInfoFromUriMock = vi.spyOn(JobFSProvider.instance as any, "_getInfoFromUri").mockReturnValue({
+                profile,
+                path: "/JOB1234/TESTJOB.JOB1234.STEP.STDOUT.101",
+            });
+            vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
+                getJesApi: vi.fn().mockReturnValue(jesApi),
+                registeredJesApiTypes: vi.fn().mockReturnValue(["zosmf"]),
+            } as any);
+            vi.spyOn(AuthUtils, "ensureAuthNotCancelled").mockResolvedValue(undefined);
+            vi.spyOn(AuthHandler, "waitForUnlock").mockResolvedValue(undefined);
+        });
+
+        afterEach(() => {
+            (JobFSProvider.instance as any).root.entries.delete(profile.name);
+            vi.restoreAllMocks();
+        });
+
+        it("creates the job and spool entries from the URI and returns the spool as read-only", async () => {
+            expect(await JobFSProvider.instance.stat(spoolUri)).toMatchObject({
+                name: "TESTJOB.JOB1234.STEP.STDOUT.101",
+                type: FileType.File,
+                permissions: FilePermission.Readonly,
+            });
+            expect(jesApi.getJob).toHaveBeenCalledWith("JOB1234");
+            expect(jesApi.getSpoolFiles).toHaveBeenCalledWith("TESTJOB", "JOB1234");
+        });
+
+        it("finds the new entries in the tree on the next call without asking the host again", async () => {
+            await JobFSProvider.instance.stat(spoolUri);
+            await JobFSProvider.instance.stat(spoolUri);
+            expect(jesApi.getJob).toHaveBeenCalledTimes(1);
+            expect(jesApi.getSpoolFiles).toHaveBeenCalledTimes(1);
+        });
+
+        it("rejects with FileNotFound when the job is not on the host", async () => {
+            // The FTP API returns an empty job object when it cannot find the job
+            jesApi.getJob.mockResolvedValue({ ...createIJobObject(), jobid: "" });
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when z/OSMF lists no job with that ID", async () => {
+            // The z/OSMF JES API delegates to the SDK's GetJobs.getJob, which throws when the job list is empty
+            vi.spyOn(zosjobs.GetJobs, "getJobsCommon").mockResolvedValue([]);
+            const session = { ISession: { protocol: "https", hostname: "example.invalid", port: 443, basePath: "", type: "basic" } };
+            jesApi.getJob.mockImplementation((jobid: string) => zosjobs.GetJobs.getJob(session as any, jobid));
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(zosjobs.GetJobs.getJobsCommon).toHaveBeenCalledWith(session, { jobid: "JOB1234", owner: "*" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when the host returns HTTP 404 for the job", async () => {
+            jesApi.getJob.mockRejectedValue(new imperative.ImperativeError({ msg: "Job not found", errorCode: "404" }));
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("propagates other host errors unchanged", async () => {
+            const error = new imperative.ImperativeError({ msg: "Server error", errorCode: "500" });
+            jesApi.getJob.mockRejectedValue(error);
+            await expect(statAsync(spoolUri)).rejects.toBe(error);
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound and caches no job entry when the host returns a different job", async () => {
+            jesApi.getJob.mockResolvedValue({ ...createIJobObject(), jobid: "JOB9999" });
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+            expect(JobFSProvider.instance.exists(spoolUri.with({ path: "/lpar4610/JOB1234" }))).toBe(false);
+        });
+
+        it("returns the spool stat when the job was listed under the profile but not expanded", async () => {
+            // readDirectory on the profile folder creates the job entry; stat must then add the spool entry under it
+            vi.spyOn(FsAbstractUtils, "getInfoForUri").mockReturnValue({
+                profile,
+                isRoot: true,
+                slashAfterProfilePos: -1,
+                profileName: profile.name,
+            });
+            (jesApi as any).getJobsByParameters = vi.fn().mockResolvedValue([createIJobObject()]);
+            const profileUri = spoolUri.with({ path: "/lpar4610" });
+            getInfoFromUriMock.mockReturnValueOnce({ profile, path: "/" });
+            JobFSProvider.instance.createDirectory(profileUri, { isFilter: true });
+            await JobFSProvider.instance.readDirectory(profileUri);
+
+            expect(await JobFSProvider.instance.stat(spoolUri)).toMatchObject({
+                name: "TESTJOB.JOB1234.STEP.STDOUT.101",
+                type: FileType.File,
+                permissions: FilePermission.Readonly,
+            });
+            expect(jesApi.getJob).not.toHaveBeenCalled();
+            expect(jesApi.getSpoolFiles).toHaveBeenCalledWith("TESTJOB", "JOB1234");
+        });
+
+        it("rejects with FileNotFound when the job has no spool file with that name", async () => {
+            const otherSpoolUri = spoolUri.with({ path: "/lpar4610/JOB1234/TESTJOB.JOB1234.STEP.SYSOUT.999" });
+            getInfoFromUriMock.mockReturnValue({ profile, path: "/JOB1234/TESTJOB.JOB1234.STEP.SYSOUT.999" });
+            await expect(statAsync(otherSpoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+        });
+
+        it("rejects with FileNotFound for a job folder URI without asking the host", async () => {
+            const jobUri = spoolUri.with({ path: "/lpar4610/JOB1234" });
+            getInfoFromUriMock.mockReturnValue({ profile, path: "/JOB1234" });
+            await expect(statAsync(jobUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getJob).not.toHaveBeenCalled();
+        });
     });
 });
 
@@ -161,6 +285,7 @@ describe("readDirectory", () => {
             prefix: "JOB*",
             status: "*",
         });
+        expect(filterEntry.entries.get("JOB3456")?.metadata).toStrictEqual({ profile: testProfile, path: "/JOB3456" });
         jesApiMock.mockRestore();
     });
 
@@ -836,7 +961,7 @@ describe("_createEntriesFromUri", () => {
         const lookupAsDirMock = vi.spyOn(JobFSProvider.instance as any, "_lookupAsDirectory").mockReturnValue(jobEntryWithSpools);
 
         const mockJesApi = {
-            getJobsByParameters: vi.fn().mockResolvedValue([mockJob]),
+            getJob: vi.fn().mockResolvedValue(mockJob),
             getSpoolFiles: vi.fn().mockResolvedValue([mockSpoolFile]),
         };
         const jesApiMock = vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
@@ -884,7 +1009,7 @@ describe("_createEntriesFromUri", () => {
         const lookupAsDirMock = vi.spyOn(JobFSProvider.instance as any, "_lookupAsDirectory").mockReturnValue(jobEntryWithSpools);
 
         const mockJesApi = {
-            getJobsByParameters: vi.fn().mockResolvedValue([mockJob]),
+            getJob: vi.fn().mockResolvedValue(mockJob),
             getSpoolFiles: vi.fn().mockResolvedValue([mockSpoolFile]),
         };
         const jesApiMock = vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
@@ -903,7 +1028,7 @@ describe("_createEntriesFromUri", () => {
 
         await (JobFSProvider.instance as any)._createEntriesFromUri(testJobUri);
 
-        expect(mockJesApi.getJobsByParameters).toHaveBeenCalledWith({ jobid: "JOB1234" });
+        expect(mockJesApi.getJob).toHaveBeenCalledWith("JOB1234");
         expect(createDirectoryMock).toHaveBeenCalledWith(
             expect.objectContaining({ path: "/sestest/JOB1234" }),
             expect.objectContaining({ job: mockJob })
@@ -932,7 +1057,7 @@ describe("_createEntriesFromUri", () => {
             .mockReturnValueOnce(false); // job doesn't exist
 
         const mockJesApi = {
-            getJobsByParameters: vi.fn().mockResolvedValue([]), // No jobs found
+            getJob: vi.fn().mockResolvedValue({ ...mockJob, jobid: "" }), // FTP returns an empty job when none is found
         };
         const jesApiMock = vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
             getJesApi: vi.fn().mockReturnValue(mockJesApi),
