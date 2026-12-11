@@ -20,3 +20,7 @@
 {{/unless}}
 
 {{/each}}
+
+Test a trusted build locally: `pnpm sandbox --pr {{context.payload.pull_request.number}}`
+
+The sandbox still has access to your files and inherited environment variables (including `ZOWE_*`). Review builds from forks before running them.
