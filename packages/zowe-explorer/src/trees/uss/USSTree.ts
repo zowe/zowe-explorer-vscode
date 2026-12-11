@@ -263,6 +263,27 @@ export class USSTree extends ZoweTreeProvider<IZoweUSSTreeNode> implements Types
             return undefined;
         };
 
+        // SSH profiles for different hosts: move or copy with a backup archive, which keeps the permissions and the file tags
+        const droppedNodes: IZoweUSSTreeNode[] = droppedItems.value.map((item: any) => findDraggedNode(item.uri, item.label)).filter(Boolean);
+        // The archive has the source paths, so give the paths in the target directory
+        const rename = Object.fromEntries(
+            droppedNodes.map((node) => [node.fullPath, path.posix.join(target.fullPath, SharedUtils.getNodeProperty(node, "label"))])
+        );
+        // A drop to the same path can be a drop on the same file system, so the validation below rejects it
+        if (
+            SharedUtils.canTransferWithBackup(droppedNodes, target.getProfile()) &&
+            Object.entries(rename).every(([oldPath, newPath]) => oldPath !== newPath)
+        ) {
+            if (await SharedUtils.transferWithBackup(droppedNodes, target, rename)) {
+                for (const parent of new Set(droppedNodes.map((node) => node.getParent()).filter(Boolean))) {
+                    this.refreshElement(parent as IZoweUSSTreeNode);
+                }
+                this.refreshElement(target);
+            }
+            this.draggedNodes = {};
+            return;
+        }
+
         // Run per-item validation and bail on first violation.
         for (const item of droppedItems.value) {
             const node = findDraggedNode(item.uri, item.label);

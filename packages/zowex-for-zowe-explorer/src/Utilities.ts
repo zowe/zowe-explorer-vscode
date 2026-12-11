@@ -12,7 +12,7 @@
 import { Gui, imperative, ZoweExplorerApiType, type IApiExplorerExtender, type IZoweTreeNode } from "@zowe/zowe-explorer-api";
 import * as vscode from "vscode";
 import { SessionContext, ZSshClient, ZSshUtils } from "@zowe/zowex-for-zowe-sdk";
-import { BackupRestore } from "./BackupRestore";
+import { BackupRestore, type TransferOptions } from "./BackupRestore";
 import { ConfigUtils } from "./ConfigUtils";
 import { VscePromptApi } from "./VscePromptApi";
 import { SshClientCache } from "./SshClientCache";
@@ -43,6 +43,11 @@ export class Utilities {
                 backupRestore.backup(node, nodeList)
             ),
             vscode.commands.registerCommand(`zowe.zowex.restore`, (node?: IZoweTreeNode) => backupRestore.restore(node)),
+            vscode.commands.registerCommand(
+                `zowe.zowex.transfer`,
+                (nodes: IZoweTreeNode[], targetProfile: imperative.IProfileLoaded, options?: TransferOptions) =>
+                    backupRestore.transfer(nodes, targetProfile, options)
+            ),
         ];
     }
 

@@ -30,6 +30,7 @@ import { MockedProperty } from "../../../__mocks__/mockUtils";
 import { createIJobFile, createJobSessionNode } from "../../../__mocks__/mockCreators/jobs";
 import { JobFSProvider } from "../../../../src/trees/job/JobFSProvider";
 import { ZoweExplorerApiRegister } from "../../../../src/extending/ZoweExplorerApiRegister";
+import { ReadOnlyManagement } from "../../../../src/management/ReadOnlyManagement";
 
 vi.mock("../../../../src/tools/ZoweLocalStorage");
 
@@ -2330,5 +2331,74 @@ describe("Shared utils unit tests - jobStringValidator", () => {
         it("returns an error for an empty part (leading comma)", () => {
             expect(SharedUtils.jobStringValidator(",ABC", "prefix")).not.toBeNull();
         });
+    });
+});
+
+describe("Shared utils unit tests - transfer with a backup archive", () => {
+    const sshProfile = (name: string, host = name): any => ({ name, type: "ssh", profile: { host } });
+    const makeNode = (label: string, profile: any, children?: any[]): any => ({
+        label,
+        children,
+        resourceUri: vscode.Uri.from({ scheme: "zowe-ds", path: `/${profile.name as string}/${label}` }),
+        getProfile: () => profile,
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        ["SSH profiles for different hosts", sshProfile("lpar1"), sshProfile("lpar2"), true],
+        ["the same profile", sshProfile("lpar1"), sshProfile("lpar1"), false],
+        ["SSH profiles for the same host", sshProfile("lpar1", "host"), sshProfile("lpar2", "host"), false],
+        ["a source profile that is not an SSH profile", { name: "zosmf1", type: "zosmf", profile: {} }, sshProfile("lpar2"), false],
+        ["a target profile that is not an SSH profile", sshProfile("lpar1"), { name: "zosmf1", type: "zosmf", profile: {} }, false],
+    ])("canTransferWithBackup: %s", (_name, source, target, expected) => {
+        expect(SharedUtils.canTransferWithBackup([makeNode("A.DS", source)], target)).toBe(expected);
+    });
+
+    it("canTransferWithBackup: rejects no nodes and nodes of different profiles", () => {
+        const target = sshProfile("lpar2");
+        expect(SharedUtils.canTransferWithBackup([], target)).toBe(false);
+        expect(SharedUtils.canTransferWithBackup([makeNode("A.DS", sshProfile("lpar1")), makeNode("B.DS", sshProfile("lpar3"))], target)).toBe(false);
+    });
+
+    it("transferWithBackup: runs the transfer command without replace if no name exists in the target", async () => {
+        const node = makeNode("A.DS", sshProfile("lpar1"));
+        const target = makeNode("lpar2", sshProfile("lpar2"), [makeNode("B.DS", sshProfile("lpar2"))]);
+        const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(true);
+        const warningMessage = vi.spyOn(Gui, "warningMessage");
+
+        expect(await SharedUtils.transferWithBackup([node], target, { "A.DS": "C.DS" })).toBe(true);
+
+        expect(warningMessage).not.toHaveBeenCalled();
+        expect(executeCommand).toHaveBeenCalledWith("zowe.zowex.transfer", [node], target.getProfile(), {
+            replace: false,
+            rename: { "A.DS": "C.DS" },
+        });
+    });
+
+    it("transferWithBackup: asks before it replaces a resource of the target", async () => {
+        const node = makeNode("A.DS", sshProfile("lpar1"));
+        const target = makeNode("lpar2", sshProfile("lpar2"), [makeNode("A.DS", sshProfile("lpar2"))]);
+        const executeCommand = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(false);
+        const warningMessage = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined).mockResolvedValueOnce("Confirm");
+
+        expect(await SharedUtils.transferWithBackup([node], target)).toBe(false);
+        expect(executeCommand).not.toHaveBeenCalled();
+
+        expect(await SharedUtils.transferWithBackup([node], target)).toBe(false);
+        expect(warningMessage).toHaveBeenCalledTimes(2);
+        expect(executeCommand).toHaveBeenCalledWith("zowe.zowex.transfer", [node], target.getProfile(), { replace: true, rename: undefined });
+    });
+
+    it("transferWithBackup: stops if the source is read-only", async () => {
+        const node = makeNode("A.DS", sshProfile("lpar1"));
+        const target = makeNode("lpar2", sshProfile("lpar2"));
+        vi.spyOn(ReadOnlyManagement, "showErrorIfReadOnly").mockResolvedValue(true);
+        const executeCommand = vi.spyOn(vscode.commands, "executeCommand");
+
+        expect(await SharedUtils.transferWithBackup([node], target)).toBe(false);
+        expect(executeCommand).not.toHaveBeenCalled();
     });
 });

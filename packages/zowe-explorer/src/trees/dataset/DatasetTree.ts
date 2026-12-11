@@ -242,6 +242,22 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
         }
     }
 
+    private async transferWithBackup(nodes: IZoweDatasetTreeNode[], target: IZoweDatasetTreeNode): Promise<void> {
+        // The restore keeps the data set name, so the two profiles must not show the same data set
+        for (const node of nodes) {
+            if (await SharedUtils.isSamePhysicalDataset(node.getProfile(), target.getProfile(), node.getLabel() as string)) {
+                Gui.errorMessage(vscode.l10n.t(SharedUtils.ERROR_SAME_OBJECT_DROP));
+                return;
+            }
+        }
+        if (await SharedUtils.transferWithBackup(nodes, target)) {
+            for (const parent of new Set(nodes.map((node) => node.getParent()).filter(Boolean))) {
+                this.refreshElement(parent as IZoweDatasetTreeNode);
+            }
+            this.refreshElement(target);
+        }
+    }
+
     public async handleDrop(
         targetNode: IZoweDatasetTreeNode | undefined,
         dataTransfer: vscode.DataTransfer,
@@ -258,6 +274,18 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
         } else if (SharedContext.isDsMember(target) || SharedContext.isInformation(target)) {
             // If node is member or says "No data sets/members found", use its parent as target
             target = target.getParent() as IZoweDatasetTreeNode;
+        }
+
+        // SSH profiles for different hosts: move or copy full data sets (VSAM included) with a backup archive
+        const droppedNodes: IZoweDatasetTreeNode[] = droppedItems.value.map((item) => this.draggedNodes[item.uri.path]).filter(Boolean);
+        if (
+            SharedContext.isSession(target) &&
+            droppedNodes.every((node) => SharedContext.isDs(node) || SharedContext.isPds(node) || SharedContext.isVsam(node)) &&
+            SharedUtils.canTransferWithBackup(droppedNodes, target.getProfile())
+        ) {
+            await this.transferWithBackup(droppedNodes, target);
+            this.draggedNodes = {};
+            return;
         }
 
         // check each dropped node for same-object, member collision, and structure issues

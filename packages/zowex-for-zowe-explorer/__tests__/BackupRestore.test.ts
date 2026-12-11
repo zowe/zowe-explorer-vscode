@@ -85,6 +85,7 @@ describe("BackupRestore", () => {
         vi.mocked(Gui.showOpenDialog).mockResolvedValue([{ fsPath: "/home/me/backup.pax" }] as any);
         vi.mocked(Gui.warningMessage).mockResolvedValue("Restore");
         vi.mocked(Gui.showQuickPick).mockResolvedValue("No" as any);
+        vi.mocked(Gui.showInputBox).mockResolvedValue("");
         backupRestore = new BackupRestore(extenderApi);
     });
 
@@ -213,12 +214,163 @@ describe("BackupRestore", () => {
             expect(BackupUtils.restoreFromFile).not.toHaveBeenCalled();
         });
 
+        it("should pass the new names and the catalog to the restore", async () => {
+            settings = { catalog: " ucat.target " };
+            vi.mocked(Gui.showInputBox).mockResolvedValue("MY.DS=NEW.DS, /u/me/dir = /u/me/copy, SAME.DS=SAME.DS");
+
+            await backupRestore.restore(makeNode("lpar1"));
+
+            const validate = vi.mocked(Gui.showInputBox).mock.calls[0][0].validateInput!;
+            expect(validate("")).toBeUndefined();
+            expect(validate("MY.APP.**=NEW.APP.**, /u/a=/u/b")).toBeUndefined();
+            expect(validate("MY.DS")).toBeDefined();
+            expect(validate("MY.DS=/u/me")).toBeDefined();
+            expect(validate("/u/me=relative")).toBeDefined();
+            expect(BackupUtils.restoreFromFile).toHaveBeenCalledWith(
+                client,
+                "/home/me/backup.pax",
+                expect.objectContaining({ catalog: "ucat.target", rename: ["MY.DS=NEW.DS", "/u/me/dir=/u/me/copy"], replace: false })
+            );
+        });
+
+        it("should not restore if the user cancels the prompt for the names", async () => {
+            vi.mocked(Gui.showInputBox).mockResolvedValue(undefined);
+            await backupRestore.restore(makeNode("lpar1"));
+            expect(BackupUtils.restoreFromFile).not.toHaveBeenCalled();
+        });
+
         it("should show the error if the restore fails", async () => {
             const error = new Error("restore failed");
             vi.mocked(BackupUtils.restoreFromFile).mockRejectedValue(error);
             await backupRestore.restore(makeNode("lpar1"));
             expect(handleError).toHaveBeenCalledWith(error, "all", "Restore");
             expect(Gui.showMessage).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("transfer", () => {
+        const targetProfile = { name: "lpar2", type: "ssh", profile: { host: "lpar2" } } as any;
+        const archive = Buffer.from("archive bytes");
+        let received: Buffer[];
+        let source: any;
+        let target: any;
+
+        beforeEach(() => {
+            received = [];
+            source = {
+                backup: { create: vi.fn().mockResolvedValue({ success: true, file: "/tmp/source.pax", resourceCount: 3 }) },
+                ds: { deleteDataset: vi.fn().mockResolvedValue({}), deleteVsam: vi.fn().mockResolvedValue({}) },
+                uss: {
+                    readFile: vi.fn((request: any, progress: (percent: number) => void) => {
+                        progress(100);
+                        request.stream().end(archive);
+                        return Promise.resolve({ success: true });
+                    }),
+                    deleteFile: vi.fn().mockResolvedValue({}),
+                },
+            };
+            target = {
+                backup: { restore: vi.fn().mockResolvedValue({ success: true, resourceCount: 3 }) },
+                uss: {
+                    createFile: vi.fn().mockResolvedValue({}),
+                    writeFile: vi.fn(async (request: any) => {
+                        for await (const chunk of request.stream()) {
+                            received.push(chunk);
+                        }
+                        return { success: true };
+                    }),
+                    deleteFile: vi.fn().mockResolvedValue({}),
+                },
+            };
+            vi.mocked(SshClientCache.inst.connect).mockImplementation((profile: any) => Promise.resolve(profile === sshProfile ? source : target));
+            vi.mocked(Gui.warningMessage).mockResolvedValue("Move");
+        });
+
+        const nodes = (): any[] => [
+            makeNode("MY.PDS", { contextValue: "pds.profile=ssh." }),
+            makeNode("MY.VSAM", { contextValue: "vsam" }),
+            makeNode("dir", { fullPath: "/u/me/dir", contextValue: "directory" }),
+        ];
+
+        it("should move the resources: stream the archive, restore it, then delete the sources", async () => {
+            settings = { volume: "WRK001", catalog: "UCAT.TARGET" };
+            vi.mocked(Gui.showInputBox).mockResolvedValue("/u/me/dir=/u/you/dir, MY.PDS=YOUR.PDS");
+
+            const result = await backupRestore.transfer(nodes(), targetProfile, { replace: true, rename: { "/u/me/dir": "/u/you/dir" } });
+
+            expect(result).toBe(true);
+            expect(vi.mocked(Gui.showInputBox).mock.calls[0][0].value).toBe("/u/me/dir=/u/you/dir");
+            const sourceFile = source.backup.create.mock.calls[0][0].file;
+            const targetFile = target.uss.createFile.mock.calls[0][0].fspath;
+            expect(source.backup.create).toHaveBeenCalledWith({ resources: ["MY.PDS", "MY.VSAM", "/u/me/dir"], file: sourceFile, volume: "WRK001" });
+            expect(target.uss.createFile).toHaveBeenCalledWith({ fspath: targetFile, permissions: "600" });
+            expect(source.uss.readFile.mock.calls[0][0]).toMatchObject({ fspath: "/tmp/source.pax", encoding: "binary" });
+            expect(Buffer.concat(received)).toEqual(archive);
+            expect(target.backup.restore).toHaveBeenCalledWith({
+                file: targetFile,
+                volume: "WRK001",
+                catalog: "UCAT.TARGET",
+                rename: ["/u/me/dir=/u/you/dir", "MY.PDS=YOUR.PDS"],
+                replace: true,
+            });
+            expect(source.ds.deleteDataset).toHaveBeenCalledWith({ dsname: "MY.PDS" });
+            expect(source.ds.deleteVsam).toHaveBeenCalledWith({ dsname: "MY.VSAM" });
+            expect(source.uss.deleteFile).toHaveBeenCalledWith({ fspath: "/u/me/dir", recursive: true });
+            expect(source.uss.deleteFile).toHaveBeenCalledWith({ fspath: sourceFile });
+            expect(target.uss.deleteFile).toHaveBeenCalledWith({ fspath: targetFile });
+            expect(Gui.showMessage).toHaveBeenCalledWith("Moved 3 resource(s) to profile lpar2");
+        });
+
+        it("should keep the sources if the user selects Copy, and show the name of one resource", async () => {
+            vi.mocked(Gui.warningMessage).mockResolvedValue("Copy");
+
+            expect(await backupRestore.transfer([nodes()[0]], targetProfile)).toBe(true);
+
+            expect(vi.mocked(Gui.showInputBox).mock.calls[0][0].value).toBe("MY.PDS=MY.PDS");
+            expect(target.backup.restore).toHaveBeenCalledWith({ file: expect.any(String), replace: false });
+            expect(source.ds.deleteDataset).not.toHaveBeenCalled();
+            expect(Gui.showMessage).toHaveBeenCalledWith("Copied 3 resource(s) to profile lpar2");
+        });
+
+        it.each([
+            ["the move or copy prompt", undefined, ""],
+            ["the prompt for the names", "Move", undefined],
+        ])("should do nothing if the user cancels %s", async (_name, choice, names) => {
+            vi.mocked(Gui.warningMessage).mockResolvedValue(choice as any);
+            vi.mocked(Gui.showInputBox).mockResolvedValue(names);
+            expect(await backupRestore.transfer(nodes(), targetProfile)).toBe(false);
+            expect(SshClientCache.inst.connect).not.toHaveBeenCalled();
+        });
+
+        it("should reject a member and a target profile that is not an SSH profile", async () => {
+            expect(await backupRestore.transfer([makeNode("MEM1", { contextValue: "member", parent: nodes()[0] })], targetProfile)).toBe(false);
+            expect(await backupRestore.transfer(nodes(), { name: "zosmf1", type: "zosmf" } as any)).toBe(false);
+            expect(Gui.errorMessage).toHaveBeenCalledTimes(2);
+            expect(Gui.warningMessage).not.toHaveBeenCalled();
+        });
+
+        it("should not delete the sources if the archive transfer fails", async () => {
+            const error = new Error("download failed");
+            source.uss.readFile.mockRejectedValue(error);
+
+            expect(await backupRestore.transfer(nodes(), targetProfile)).toBe(false);
+
+            expect(handleError).toHaveBeenCalledWith(error, "all", "Transfer");
+            expect(target.backup.restore).not.toHaveBeenCalled();
+            expect(source.ds.deleteDataset).not.toHaveBeenCalled();
+            expect(source.uss.deleteFile).toHaveBeenCalledTimes(1);
+            expect(target.uss.deleteFile).toHaveBeenCalledTimes(1);
+        });
+
+        it("should report the sources that the move could not delete", async () => {
+            const error = new Error("in use");
+            source.ds.deleteVsam.mockRejectedValue(error);
+
+            expect(await backupRestore.transfer(nodes(), targetProfile)).toBe(true);
+
+            expect(handleError).toHaveBeenCalledWith(error, "all", "Transfer");
+            expect(source.uss.deleteFile).toHaveBeenCalledWith({ fspath: "/u/me/dir", recursive: true });
+            expect(Gui.showMessage).toHaveBeenCalledWith("Copied 3 resource(s) to profile lpar2. 1 resource(s) were not deleted from profile lpar1.");
         });
     });
 });

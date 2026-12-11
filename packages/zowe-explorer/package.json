@@ -2475,6 +2475,13 @@
           "description": "%zowe.zowex.backup.volume%",
           "scope": "window"
         },
+        "zowe.zowex.backup.catalog": {
+          "type": "string",
+          "default": "",
+          "maxLength": 44,
+          "description": "%zowe.zowex.backup.catalog%",
+          "scope": "window"
+        },
         "zowe.zowex.backup.jobCard": {
           "type": "string",
           "default": "",

@@ -218,6 +218,7 @@
   "zowe.zowex.workerCount": "Number of workers for the zo server. Each worker runs as a separate thread within a single address space.",
   "zowe.zowex.responseTimeout": "Response timeout in seconds before the originating request is forcibly timed out. Set to a higher value if responses are expected to take longer to complete.",
   "zowe.zowex.backup.volume": "Volume serial for the work data sets of a backup or restore, and for restored data sets. If empty, the system selects the volume. Applies to SSH profiles.",
+  "zowe.zowex.backup.catalog": "Catalog for the data sets of a restore, or of a move or copy between SSH profiles. If empty, the system uses the standard order of search. Applies to SSH profiles.",
   "zowe.zowex.backup.jobCard": "JOB statement for the DFSMSdss job that backs up or restores data sets. If empty, the zo server uses a JOB statement without accounting information. Applies to SSH profiles.",
   "zowe.zowex.experimentalNativeSsh": "Use an experimental native SSH client rather than the default ssh2 package for improved performance when using SSH profiles with Zowe Explorer's zo backend. This setting is not a requirement for using SSH profiles with zo. Not yet fully tested.",
   "zowe.zowex.defaultHandshakeTimeout": "Time in milliseconds to wait for the SSH handshake to complete.",

@@ -7544,6 +7544,66 @@ describe("DataSetTree Unit Tests - Function handleDrop", () => {
         expect(statusBarMsgSpy).not.toHaveBeenCalled();
     });
 
+    describe("SSH profiles for different hosts", () => {
+        const sshProfile = (name: string): any => ({ name, type: "ssh", profile: { host: name } });
+        const makeNode = (label: string, contextValue: string, profile: any, parent?: any): any => ({
+            label,
+            contextValue,
+            resourceUri: vscode.Uri.from({ scheme: "zowe-ds", path: `/${profile.name as string}/${label}` }),
+            getLabel: () => label,
+            getProfile: () => profile,
+            getParent: () => parent,
+        });
+
+        function setup(contextValue: string) {
+            createGlobalMocks();
+            const testTree = new DatasetTree();
+            const sourceSession = makeNode("lpar1", Constants.DS_SESSION_CONTEXT, sshProfile("lpar1"));
+            const node = makeNode("MY.VSAM", contextValue, sshProfile("lpar1"), sourceSession);
+            const target = makeNode("lpar2", Constants.DS_SESSION_CONTEXT, sshProfile("lpar2"));
+            const draggedNodeMock = new MockedProperty(testTree, "draggedNodes", undefined, { [node.resourceUri.path]: node });
+            return {
+                testTree,
+                sourceSession,
+                node,
+                target,
+                draggedNodeMock,
+                dataTransfer: makeDataTransfer([{ label: node.label, uri: node.resourceUri }]),
+                crossLparMove: vi.spyOn(DatasetTree.prototype as any, "crossLparMove").mockResolvedValue(true),
+                transfer: vi.spyOn(SharedUtils, "transferWithBackup").mockResolvedValue(true),
+                samePhysical: vi.spyOn(SharedUtils, "isSamePhysicalDataset").mockResolvedValue(false),
+                refreshElement: vi.spyOn(testTree, "refreshElement").mockImplementation(() => undefined),
+            };
+        }
+
+        it("moves a full data set with a backup archive when it is dropped on a profile", async () => {
+            const mocks = setup(Constants.VSAM_CONTEXT);
+            await mocks.testTree.handleDrop(mocks.target, mocks.dataTransfer, undefined);
+            expect(mocks.transfer).toHaveBeenCalledWith([mocks.node], mocks.target);
+            expect(mocks.crossLparMove).not.toHaveBeenCalled();
+            expect(mocks.refreshElement).toHaveBeenCalledWith(mocks.sourceSession);
+            expect(mocks.refreshElement).toHaveBeenCalledWith(mocks.target);
+            mocks.draggedNodeMock[Symbol.dispose]();
+        });
+
+        it("does not transfer a data set that the two profiles share", async () => {
+            const mocks = setup(Constants.DS_PDS_CONTEXT);
+            mocks.samePhysical.mockResolvedValue(true);
+            await mocks.testTree.handleDrop(mocks.target, mocks.dataTransfer, undefined);
+            expect(mocks.transfer).not.toHaveBeenCalled();
+            expect(mocks.crossLparMove).not.toHaveBeenCalled();
+            expect(Gui.errorMessage).toHaveBeenCalledWith(SharedUtils.ERROR_SAME_OBJECT_DROP);
+            mocks.draggedNodeMock[Symbol.dispose]();
+        });
+
+        it("does not use a backup archive for a member", async () => {
+            const mocks = setup(Constants.DS_MEMBER_CONTEXT);
+            await mocks.testTree.handleDrop(mocks.target, mocks.dataTransfer, undefined);
+            expect(mocks.transfer).not.toHaveBeenCalled();
+            mocks.draggedNodeMock[Symbol.dispose]();
+        });
+    });
+
     it("handle moving of pds to different profiles dropping on seq - should throw error", async () => {
         createGlobalMocks();
         const testTree = new DatasetTree();

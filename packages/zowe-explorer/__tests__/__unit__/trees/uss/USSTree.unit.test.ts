@@ -2057,7 +2057,7 @@ describe("USSTree Unit Tests - Function loadProfilesForFavorites", () => {
 
         vi.spyOn(UssFSProvider.instance, "exists").mockReturnValueOnce(false);
         const createParentDirsSpy = vi.spyOn(UssFSProvider.instance, "createParentDirectories").mockImplementation(() => {});
-        const createDirectorySpy = vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(() => ({} as any));
+        const createDirectorySpy = vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(() => ({}) as any);
         await globalMocks.testTree.loadProfilesForFavorites(blockMocks.log, favProfileNode);
         expect(createParentDirsSpy).toHaveBeenCalledWith(favDirNode.resourceUri);
         expect(createDirectorySpy).toHaveBeenCalledWith(favDirNode.resourceUri);
@@ -2404,6 +2404,47 @@ describe("USSTree.handleDrop - blocking behavior", () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
+    it("uses a backup archive with the paths of the target directory for SSH profiles for different hosts", async () => {
+        const sshProfile = (name: string): any => ({ name, type: "ssh", profile: { host: name } });
+        const sourceParent: any = { label: "source" };
+        const srcNode: any = {
+            label: "file2.txt",
+            fullPath: "/u/source/file2.txt",
+            contextValue: Constants.USS_TEXT_FILE_CONTEXT,
+            resourceUri: vscode.Uri.from({ scheme: "zowe-uss", path: "/lpar1/u/source/file2.txt" }),
+            getProfile: () => sshProfile("lpar1"),
+            getParent: () => sourceParent,
+        };
+        const targetProfile = sshProfile("lpar2");
+        const targetNode: any = {
+            label: "target",
+            fullPath: "/u/target",
+            contextValue: Constants.USS_DIR_CONTEXT,
+            resourceUri: vscode.Uri.from({ scheme: "zowe-uss", path: "/lpar2/u/target" }),
+            getProfile: () => targetProfile,
+        };
+        new MockedProperty(ussTree as any, "draggedNodes", undefined, { [srcNode.resourceUri.path]: srcNode });
+        const transfer = vi.spyOn(SharedUtils, "transferWithBackup").mockResolvedValue(true);
+        const crossLparMove = vi.spyOn(USSTree.prototype as any, "crossLparMove").mockResolvedValue(true);
+        const refreshElement = vi.spyOn(ussTree, "refreshElement").mockImplementation(() => undefined);
+        const dataTransfer = { get: vi.fn().mockReturnValue({ value: [{ label: srcNode.label, uri: srcNode.resourceUri }] }) } as any;
+
+        await ussTree.handleDrop(targetNode, dataTransfer, undefined);
+
+        expect(transfer).toHaveBeenCalledWith([srcNode], targetNode, { "/u/source/file2.txt": "/u/target/file2.txt" });
+        expect(crossLparMove).not.toHaveBeenCalled();
+        expect(refreshElement).toHaveBeenCalledWith(sourceParent);
+        expect(refreshElement).toHaveBeenCalledWith(targetNode);
+
+        // A drop to the same path on the other profile stays an error
+        transfer.mockClear();
+        const errorSpy = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined as any);
+        new MockedProperty(ussTree as any, "draggedNodes", undefined, { [srcNode.resourceUri.path]: srcNode });
+        await ussTree.handleDrop({ ...targetNode, fullPath: "/u/source" }, dataTransfer, undefined);
+        expect(transfer).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledWith(SharedUtils.ERROR_SAME_OBJECT_DROP);
+    });
+
     it("handles a DataTransfer-like object whose get() throws (defensive try/catch) and returns early without side effects", async () => {
         const session = createISession();
         const profile = createIProfile();

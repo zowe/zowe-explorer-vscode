@@ -156,9 +156,10 @@ describe("Utilities", () => {
 
         Utilities.registerCommands({} as ExtensionContext, mockedExplorer.ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi());
 
-        expect(registerCommandSpy).toHaveBeenCalledTimes(5);
+        expect(registerCommandSpy).toHaveBeenCalledTimes(6);
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.backup", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.restore", expect.any(Function));
+        expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.transfer", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.connect", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.restart", expect.any(Function));
         expect(registerCommandSpy).toHaveBeenCalledWith("zowe.zowex.uninstall", expect.any(Function));

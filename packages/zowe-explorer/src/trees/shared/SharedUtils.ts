@@ -36,6 +36,7 @@ import { SharedContext } from "./SharedContext";
 import { Definitions } from "../../configuration/Definitions";
 import { SettingsConfig } from "../../configuration/SettingsConfig";
 import { ZoweExplorerApiRegister } from "../../extending/ZoweExplorerApiRegister";
+import { ReadOnlyManagement } from "../../management/ReadOnlyManagement";
 
 export const isDataTransfer = (o: any): o is { get: (m: string) => any } => !!o && typeof o.get === "function";
 
@@ -687,6 +688,53 @@ export class SharedUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * Checks if a drop can use a backup archive. The source profile and the target profile must be SSH profiles for different hosts.
+     */
+    public static canTransferWithBackup(nodes: IZoweTreeNode[], targetProfile: imperative.IProfileLoaded): boolean {
+        const sourceProfile = nodes[0]?.getProfile();
+        return (
+            sourceProfile?.type === "ssh" &&
+            targetProfile?.type === "ssh" &&
+            sourceProfile.name !== targetProfile.name &&
+            sourceProfile.profile?.host !== targetProfile.profile?.host &&
+            nodes.every((node) => node.getProfile()?.name === sourceProfile.name)
+        );
+    }
+
+    /**
+     * Moves or copies the dropped nodes to the system of the target node with a backup archive.
+     * The archive is not written to a local file.
+     * @param rename Suggested names on the system of the target node. The key is the data set name or the z/OS Unix path of a node.
+     * @returns true if the system of the target node has the resources
+     */
+    public static async transferWithBackup(
+        nodes: (IZoweDatasetTreeNode | IZoweUSSTreeNode)[],
+        target: IZoweDatasetTreeNode | IZoweUSSTreeNode,
+        rename?: Record<string, string>
+    ): Promise<boolean> {
+        // A move deletes the source and creates the destination, so neither can be read-only
+        for (const node of nodes) {
+            const destUri = target.resourceUri.with({
+                path: path.posix.join(target.resourceUri.path, SharedUtils.getNodeProperty(node, "label")),
+            });
+            if (
+                (await ReadOnlyManagement.showErrorIfReadOnly(node.resourceUri)) ||
+                (await ReadOnlyManagement.showErrorIfReadOnly(destUri, { checkParent: true }))
+            ) {
+                return false;
+            }
+        }
+        const replace = nodes.some((node) => target.children?.some((child) => child.label === node.label));
+        if (
+            replace &&
+            !(await SharedUtils.handleDragAndDropOverwrite(target, Object.fromEntries(nodes.map((node) => [node.resourceUri.path, node]))))
+        ) {
+            return false;
+        }
+        return (await vscode.commands.executeCommand<boolean>("zowe.zowex.transfer", nodes, target.getProfile(), { replace, rename })) === true;
     }
 
     public static async handleProfileChange(treeProviders: Definitions.IZoweProviders, profile: imperative.IProfileLoaded): Promise<void> {

@@ -656,6 +656,9 @@
   "zowe.zowex.backup.volume": {
     "Volume serial for the work data sets of a backup or restore, and for restored data sets. If empty, the system selects the volume. Applies to SSH profiles.": ""
   },
+  "zowe.zowex.backup.catalog": {
+    "Catalog for the data sets of a restore, or of a move or copy between SSH profiles. If empty, the system uses the standard order of search. Applies to SSH profiles.": ""
+  },
   "zowe.zowex.backup.jobCard": {
     "JOB statement for the DFSMSdss job that backs up or restores data sets. If empty, the zo server uses a JOB statement without accounting information. Applies to SSH profiles.": ""
   },

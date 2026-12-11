@@ -9,6 +9,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ### New features and enhancements
 
 - Added the `zowe.zowex.backup` and `zowe.zowex.restore` commands. The commands back up data sets (VSAM included) and z/OS Unix resources to a local archive and restore them with the `zo` server. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+- Added the `zowe.zowex.transfer` command. The command moves or copies data sets and z/OS Unix resources between two SSH profiles. The archive goes from one system to the other as a stream, and the user can change the resource names. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
+- Added a prompt for new resource names to the `zowe.zowex.restore` command, and support for the `zowe.zowex.backup.catalog` setting. [#XXXX](https://github.com/zowe/zowe-explorer-vscode/pull/XXXX)
 
 ### Bug fixes
 
