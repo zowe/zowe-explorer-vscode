@@ -11,6 +11,7 @@
  * transitions can be tested without rendering.
  */
 
+import type { ProfileOrder } from "./profileOrder";
 import { DeletionsMap, PendingChangesMap, PendingDefaultsMap, RenamesMap } from "../types";
 
 export interface UndoableState {
@@ -20,6 +21,7 @@ export interface UndoableState {
     defaultsDeletions: DeletionsMap;
     renames: RenamesMap;
     dragDroppedProfiles: { [configPath: string]: Set<string> };
+    profileOrders: ProfileOrder[];
     autostoreChanges: { [configPath: string]: boolean };
     hiddenItems: { [configPath: string]: { [key: string]: { path: string } } };
 }
@@ -44,6 +46,7 @@ export const UNDOABLE_KEYS: UndoableKey[] = [
     "defaultsDeletions",
     "renames",
     "dragDroppedProfiles",
+    "profileOrders",
     "autostoreChanges",
     "hiddenItems",
 ];

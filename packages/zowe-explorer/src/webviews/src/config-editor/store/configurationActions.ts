@@ -112,6 +112,7 @@ export function createConfigurationActions(state: EditorRuntime) {
             deletions: deleteKeys,
             defaultsChanges,
             defaultsDeleteKeys,
+            profileOrders: state.profileOrders,
             otherChanges,
             renames: renamesData,
         });
@@ -134,6 +135,7 @@ export function createConfigurationActions(state: EditorRuntime) {
             Object.keys(deletions).length > 0 ||
             Object.keys(pendingDefaults).length > 0 ||
             Object.keys(defaultsDeletions).length > 0 ||
+            state.profileOrders.length > 0 ||
             Object.keys(autostoreChanges).length > 0 ||
             Object.keys(renames).length > 0 ||
             Object.keys(dragDroppedProfiles).length > 0;
@@ -152,6 +154,7 @@ export function createConfigurationActions(state: EditorRuntime) {
         setPendingDefaults({});
         setDefaultsDeletions({});
         setAutostoreChanges({});
+        state.setProfileOrders([]);
         setRenames({});
         setDragDroppedProfiles({});
         setPendingPropertyDeletion(null);

@@ -10,6 +10,7 @@
  */
 
 import type { Config, IConfig, ProfileInfo } from "@zowe/imperative";
+import { orderedProfileNames, type ProfileOrder } from "../webviews/src/config-editor/utils/profileOrder";
 import type { ConfigMoveAPI } from "../webviews/src/config-editor/types";
 import { updateDefaultsAfterRename } from "../webviews/src/config-editor/utils/moveUtils";
 import { getEffectiveProfileKeys, resolveProfileDestination, resolveProfileKey } from "../webviews/src/config-editor/utils/profileConflicts";
@@ -258,15 +259,40 @@ export class ConfigEditorProfileOperations {
         this.updateDefaultsAfterRename(teamConfig, rename);
     }
 
+    public stageProfileOrder(profiles: IConfig["profiles"], { parentKey, names }: ProfileOrder): void {
+        let siblings = profiles;
+        for (const parent of parentKey ? parentKey.split(".") : []) {
+            siblings = siblings && Object.prototype.hasOwnProperty.call(siblings, parent) ? siblings[parent].profiles : undefined;
+        }
+        // A later edit in this draft may have removed the group.
+        if (!siblings) return;
+        const current = Object.keys(siblings);
+        const ordered = orderedProfileNames(current, names);
+        // Keep the longest prefix already in relative order. Only the remaining keys need to be appended.
+        let next = 0;
+        for (const name of current) {
+            if (name === ordered[next]) {
+                next++;
+            }
+        }
+        for (; next < ordered.length; next++) {
+            this.reinsertSibling(siblings, ordered[next]);
+        }
+    }
+
+    private reinsertSibling(siblings: NestedProfilesMap, name: string, newName = name): void {
+        const descriptor = Object.getOwnPropertyDescriptor(siblings, name);
+        delete siblings[name];
+        Object.defineProperty(siblings, newName, descriptor);
+    }
+
     private renameSibling(siblings: NestedProfilesMap, oldName: string, newName: string): void {
         // Object keys follow insertion order. Reinsert the suffix by reference so the renamed
         // key keeps its slot and even large subtrees stay intact.
         const names = Object.keys(siblings);
         for (let index = names.indexOf(oldName); index < names.length; index++) {
             const name = names[index];
-            const descriptor = Object.getOwnPropertyDescriptor(siblings, name);
-            delete siblings[name];
-            Object.defineProperty(siblings, name === oldName ? newName : name, descriptor);
+            this.reinsertSibling(siblings, name, name === oldName ? newName : name);
         }
         // Imperative's JSONC parser stores comments on the parent keyed by their position and property name.
         for (const symbol of Object.getOwnPropertySymbols(siblings)) {

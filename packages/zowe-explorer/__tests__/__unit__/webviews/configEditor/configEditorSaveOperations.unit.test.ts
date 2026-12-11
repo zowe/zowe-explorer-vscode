@@ -35,7 +35,7 @@ vi.mock("vscode", () => ({
     Uri: { file: (fsPath: string) => ({ fsPath }) },
 }));
 
-function setup(withVault = false) {
+function setup(withVault = false, extraProfiles: IConfigLayer["properties"]["profiles"] = {}) {
     const layers: IConfigLayer[] = [
         {
             path: "/mock/team.json",
@@ -50,6 +50,7 @@ function setup(withVault = false) {
                         secure: ["password"],
                         profiles: { leaf: { type: "zosmf", properties: { host: "child" } } },
                     },
+                    ...extraProfiles,
                 },
                 defaults: { base: "base", zosmf: "base.leaf" },
             },
@@ -123,6 +124,73 @@ describe("ConfigEditorSaveOperations", () => {
             }
             expect(config.envVarManaged).toEqual([]);
         });
+    });
+
+    it("saves sibling order once for the edited layer, preserving subtrees, JSONC comments, defaults and secure values", async () => {
+        const { store, config, configs, saved, save } = setup(true, {
+            dev: { properties: {} },
+            test: { properties: {}, profiles: { one: { properties: {} }, two: { properties: {} } } },
+        });
+        const api = store.getState();
+        const root = config.layerActive().properties.profiles;
+        const base = root.base;
+        const children = root.test.profiles;
+        const comment = { type: "LineComment", value: " group comment", inline: false };
+        Reflect.defineProperty(root, Symbol.for("before:base"), { value: [comment], configurable: true });
+
+        api.reorderProfile("dev", "base", "before");
+        api.reorderProfile("test.one", "test.two", "after");
+        expect(api.hasPendingChanges()).toBe(true);
+        expect(api.getAvailableProfiles()).toEqual(["root", "dev", "base", "base.leaf", "test", "test.two", "test.one"]);
+        api.undo();
+        expect(api.getAvailableProfiles().slice(-2)).toEqual(["test.one", "test.two"]);
+        api.redo();
+        api.handleSave();
+        const payload = vi.mocked(api.vscodeApi.postMessage).mock.lastCall![0] as SaveChangesMessage;
+        expect(payload.renames).toEqual([]);
+        expect(payload.changes).toEqual([]);
+        await expect(new ConfigEditorSaveOperations().save(payload, async () => true)).resolves.toBe(true);
+
+        const persisted = saved.get(configs[0].configPath)!;
+        expect(Object.keys(persisted.profiles)).toEqual(["dev", "base", "test"]);
+        expect(Object.keys(persisted.profiles.test.profiles)).toEqual(["two", "one"]);
+        expect(root.base).toBe(base);
+        expect(root.test.profiles).toBe(children);
+        expect(Reflect.get(persisted.profiles, Symbol.for("before:base"))).toMatchObject([comment]);
+        expect(persisted.defaults).toEqual({ base: "base", zosmf: "base.leaf" });
+        expect(persisted.profiles.base.properties.password).toBeUndefined();
+        expect(config.api.secure.securePropsForLayer(configs[0].configPath)).toMatchObject({
+            "profiles.base.properties.password": "synthetic-credential",
+        });
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(config.api.layers.write).toHaveBeenCalledTimes(1);
+    });
+
+    it("honors the final drop when a profile also changes parent in the same save", async () => {
+        const { store, configs, saved } = setup(true, { test: { properties: {}, profiles: { one: { properties: {} }, two: { properties: {} } } } });
+        const api = store.getState();
+        expect(api.handleRenameProfile("base.leaf", "test.leaf", true)).toBe(true);
+        api.reorderProfile("test.leaf", "test.two", "after");
+        api.reorderProfile("test.leaf", "test.one", "before");
+        api.handleSave();
+        const payload = vi.mocked(api.vscodeApi.postMessage).mock.lastCall![0] as SaveChangesMessage;
+        await expect(new ConfigEditorSaveOperations().save(payload, async () => true)).resolves.toBe(true);
+        expect(Object.keys(saved.get(configs[0].configPath)!.profiles.test.profiles)).toEqual(["leaf", "one", "two"]);
+    });
+
+    it("clears a restored order and rebases outstanding orders through renames and deletions", async () => {
+        const { store, configs, saved } = setup(true, { other: { properties: {} }, last: { properties: {} } });
+        const api = store.getState();
+        api.reorderProfile("other", "base", "before");
+        api.reorderProfile("other", "base", "after");
+        expect(api.hasPendingChanges()).toBe(false);
+        api.reorderProfile("other", "base", "before");
+        api.handleRenameProfile("other", "dev");
+        api.confirmDeleteProfile("last");
+        api.handleSave();
+        const payload = vi.mocked(api.vscodeApi.postMessage).mock.lastCall![0] as SaveChangesMessage;
+        await expect(new ConfigEditorSaveOperations().save(payload, async () => true)).resolves.toBe(true);
+        expect(Object.keys(saved.get(configs[0].configPath)!.profiles)).toEqual(["dev", "base"]);
     });
 
     it.each(["edit", "rename"])("keeps root and nested profiles in file order on %s", async (operation) => {

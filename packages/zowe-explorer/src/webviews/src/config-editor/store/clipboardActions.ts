@@ -61,6 +61,7 @@ export function createClipboardActions(state: EditorRuntime) {
             pendingChanges,
             renames,
             deletions: state.deletions,
+            profileOrders: state.profileOrders,
         });
     };
     const uniqueKey = (proposedKey: string) => getUniqueProfileKey(proposedKey, profileKeys);

@@ -58,6 +58,7 @@ export function createEditorData(): EditorData {
         defaultsDeletions: {},
         renames: {},
         dragDroppedProfiles: {},
+        profileOrders: [],
         autostoreChanges: {},
         hiddenItems: {},
 

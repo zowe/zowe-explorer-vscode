@@ -53,6 +53,7 @@ export class ConfigEditorSaveOperations {
         });
         const paths = new Set([
             ...grouped.map((group) => group.configPath),
+            ...(message.profileOrders ?? []).map((order) => order.configPath),
             ...(message.renames ?? []).map((rename) => rename.configPath),
             ...(message.otherChanges ?? []).map((change) => change.configPath),
         ]);
@@ -106,6 +107,12 @@ export class ConfigEditorSaveOperations {
         const updated = operations.updateProfileChangesForRenames({ ...message, changes }, message.renames ?? []);
         await ConfigChangeHandlers.stageChanges(updated, config, areSecureValuesAllowed);
         await ConfigChangeHandlers.handleAutostoreToggle(message.otherChanges ?? [], config);
+
+        for (const order of message.profileOrders ?? []) {
+            const { user, global } = originals.get(order.configPath).layer;
+            config.api.layers.activate(user, global);
+            operations.stageProfileOrder(config.layerActive().properties.profiles, order);
+        }
 
         const attempted: string[] = [];
         const committedRevisions = new Map<string, string>();

@@ -25,16 +25,18 @@ export function Tabs() {
     "handleExportRedacted"
   );
 
-  const { configurations, selectedTab, pendingChanges, autostoreChanges, renames, deletions, pendingDefaults, defaultsDeletions } = useEditorFields(
-    "configurations",
-    "selectedTab",
-    "pendingChanges",
-    "autostoreChanges",
-    "renames",
-    "deletions",
-    "pendingDefaults",
-    "defaultsDeletions"
-  );
+  const { configurations, selectedTab, pendingChanges, profileOrders, autostoreChanges, renames, deletions, pendingDefaults, defaultsDeletions } =
+    useEditorFields(
+      "configurations",
+      "selectedTab",
+      "pendingChanges",
+      "profileOrders",
+      "autostoreChanges",
+      "renames",
+      "deletions",
+      "pendingDefaults",
+      "defaultsDeletions"
+    );
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; tabIndex: number } | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +97,7 @@ export function Tabs() {
     const hasDeletions = deletions[config.configPath] && deletions[config.configPath].length > 0;
     const hasDefaultsDeletions = defaultsDeletions[config.configPath] && defaultsDeletions[config.configPath].length > 0;
     return (
+      profileOrders.some((order) => order.configPath === config.configPath) ||
       hasRegularChanges ||
       hasDefaultsChanges ||
       hasProfilePropertyChanges ||

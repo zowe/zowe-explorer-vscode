@@ -1,7 +1,7 @@
 import { ProfileContextMenu } from "./ProfileContextMenu";
 import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
 import { useProfileClipboard } from "../hooks/useProfileClipboard";
-import React, { useState, useRef, useEffect } from "react";
+import React from "react";
 import * as l10n from "@vscode/l10n";
 import { getAllQualifiedProfileKeys } from "../utils/profileRenames";
 import { useIsLightTheme } from "../hooks/useIsLightTheme";
@@ -9,7 +9,9 @@ import { useScrollToSelected } from "../hooks/useScrollToSelected";
 import { ProfileTypeBadge } from "./ProfileTypeBadge";
 import { DefaultBadge } from "./DefaultBadge";
 import { getEffectiveProfileKeys, resolveProfileDestination } from "../utils/profileConflicts";
-import { suppressClickAfterDrag } from "../utils/dragDropUtils";
+import { useEditorStore } from "../context/EditorStoreContext";
+import { useProfileDrag } from "../hooks/useProfileDrag";
+import { profileDropPosition } from "../utils/dragDropUtils";
 
 // Re-exported for backward compatibility with existing importers (e.g. ProfileList, tests).
 export { getColorForProfileType, PROFILE_TYPE_COLORS, coreTypeColors, coreColors } from "../utils/profileColors";
@@ -48,6 +50,8 @@ function resolveDropTargetKey(params: {
 }
 
 interface ProfileTreeProps {
+  naturalOrder: boolean;
+  nextSibling: ReadonlyMap<string, string>;
   profileKeys: string[];
   selectedProfileKey: string | null;
   pendingProfiles: { [key: string]: any };
@@ -81,6 +85,8 @@ interface ProfileNode {
 }
 
 export function ProfileTree({
+  naturalOrder,
+  nextSibling,
   profileKeys,
   selectedProfileKey,
   pendingProfiles,
@@ -104,17 +110,8 @@ export function ProfileTree({
 }: ProfileTreeProps) {
   const hasNestedProfiles = profileKeys.some((key) => key.includes("."));
 
-  // Drag and drop state
-  const [draggedProfile, setDraggedProfile] = useState<string | null>(null);
-  const [dragOverProfile, setDragOverProfile] = useState<string | null>(null);
   const scrollContainerRef = useScrollToSelected(selectedProfileKey);
   const isLightTheme = useIsLightTheme();
-
-  const activeDragCleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => activeDragCleanupRef.current?.();
-  }, []);
 
   const { contextMenu, setContextMenu, contextMenuRef, openContextMenu } = useProfileContextMenu();
 
@@ -223,7 +220,7 @@ export function ProfileTree({
     }
 
     const newProfileKey =
-      targetProfileKey === "ROOT"
+      targetProfileKey === ""
         ? resolveDropTargetKey({
             proposedKey: sourceProfile.split(".").pop() || sourceProfile,
             draggedProfile: sourceProfile,
@@ -248,7 +245,7 @@ export function ProfileTree({
     }
 
     // Special case for root level - always allow dropping to root
-    if (targetProfile === "ROOT") {
+    if (targetProfile === "") {
       return false;
     }
 
@@ -289,137 +286,19 @@ export function ProfileTree({
     return false;
   };
 
-  // handleRowMouseDown's mousemove/mouseup listeners are attached once, at the start of a drag,
-  // so they'd otherwise keep closing over stale profileKeys/renames/configurations for the whole
-  // drag if any of that data changes mid-drag (e.g. an external config reload). Routing calls
-  // through this ref (refreshed every render) keeps them reading the latest data instead.
-  const dragHelpersRef = useRef({ isInvalidDrop, computeDropResultKey, performDrop });
-  useEffect(() => {
-    dragHelpersRef.current = { isInvalidDrop, computeDropResultKey, performDrop };
-  });
-
-  const DRAG_MOVE_THRESHOLD_PX = 4;
-
-  const handleRowMouseDown = (e: any, profileKey: string) => {
-    if (e.button !== 0) {
-      return;
+  const reorderProfile = useEditorStore((state) => state.reorderProfile);
+  const { draggedProfile, hover, handleRowMouseDown } = useProfileDrag(
+    configurations?.[selectedTab ?? -1]?.configPath,
+    nextSibling,
+    (source, target, fraction) => {
+      if (target === "") return source.includes(".") ? "inside" : null;
+      return profileDropPosition(source, target, fraction, naturalOrder, "tree", !isInvalidDrop(source, target));
+    },
+    (source, { target, position }) => {
+      if (position === "inside") performDrop(source, target);
+      else reorderProfile(source, target, position);
     }
-
-    const rowEl = e.currentTarget;
-    const rect = rowEl.getBoundingClientRect();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const offsetX = startX - rect.left;
-    const offsetY = startY - rect.top;
-
-    let moved = false;
-    let ghost: HTMLDivElement | null = null;
-
-    const positionGhost = (clientX: number, clientY: number) => {
-      if (ghost) {
-        ghost.style.transform = `translate(${clientX - offsetX}px, ${clientY - offsetY}px)`;
-      }
-    };
-
-    const updateHoverTarget = (clientX: number, clientY: number): string | null => {
-      const elements = ghost ? [ghost] : [];
-
-      elements.forEach((el) => (el.style.visibility = "hidden"));
-      const under = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
-      elements.forEach((el) => (el.style.visibility = "visible"));
-
-      const targetEl = under?.closest("[data-profile-key]") as HTMLElement | null;
-      const targetKey = targetEl?.getAttribute("data-profile-key") ?? null;
-
-      if (targetKey && !dragHelpersRef.current.isInvalidDrop(profileKey, targetKey)) {
-        setDragOverProfile(targetKey);
-        return targetKey;
-      }
-
-      setDragOverProfile(null);
-      return null;
-    };
-
-    let lastHoverTarget: string | null = null;
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      if (!moved) {
-        const dx = moveEvent.clientX - startX;
-        const dy = moveEvent.clientY - startY;
-        if (Math.hypot(dx, dy) < DRAG_MOVE_THRESHOLD_PX) {
-          return;
-        }
-
-        moved = true;
-        setDraggedProfile(profileKey);
-        document.body.style.cursor = "grabbing";
-
-        ghost = rowEl.cloneNode(true) as HTMLDivElement;
-        // A drag preview must follow the cursor immediately, regardless of row transitions.
-        ghost.style.transition = "none";
-        ghost.style.position = "fixed";
-        ghost.style.left = "0";
-        ghost.style.top = "0";
-        ghost.style.width = `${rect.width}px`;
-        ghost.style.margin = "0";
-        ghost.style.pointerEvents = "none";
-        ghost.style.zIndex = "10000";
-        ghost.style.opacity = "0.9";
-        ghost.style.boxShadow = "0 4px 14px rgba(0, 0, 0, 0.35)";
-        ghost.style.willChange = "transform";
-        document.body.appendChild(ghost);
-      }
-
-      positionGhost(moveEvent.clientX, moveEvent.clientY);
-      lastHoverTarget = updateHoverTarget(moveEvent.clientX, moveEvent.clientY);
-    };
-
-    const cleanup = () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("blur", onWindowBlur);
-      document.body.style.cursor = "";
-      ghost?.remove();
-      ghost = null;
-      activeDragCleanupRef.current = null;
-    };
-
-    const onMouseUp = () => {
-      if (moved) {
-        suppressClickAfterDrag();
-        if (lastHoverTarget) {
-          dragHelpersRef.current.performDrop(profileKey, lastHoverTarget);
-        }
-      }
-      setDraggedProfile(null);
-      setDragOverProfile(null);
-      cleanup();
-    };
-
-    const onKeyDown = (keyEvent: KeyboardEvent) => {
-      if (keyEvent.key === "Escape") {
-        setDraggedProfile(null);
-        setDragOverProfile(null);
-        cleanup();
-      }
-    };
-
-    // If the mouse is released outside the webview (e.g. over the editor pane), no mouseup ever
-    // reaches us. Losing window focus mid-drag is a reliable signal that this has happened, so
-    // treat it the same as an Escape cancel instead of leaving the drag state stuck.
-    const onWindowBlur = () => {
-      setDraggedProfile(null);
-      setDragOverProfile(null);
-      cleanup();
-    };
-
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", onWindowBlur);
-    activeDragCleanupRef.current = cleanup;
-  };
+  );
 
   const renderNode = (node: ProfileNode): React.ReactNode => {
     const isSelected = selectedProfileKey === node.key;
@@ -429,7 +308,8 @@ export function ProfileTree({
     const hasRename = hasPendingRename(node.key);
     const rowHasPendingEdits = Boolean(hasPendingChanges) || hasSecureChanges || hasRename || hasPendingDefaultChange(node.key);
     const isDragging = draggedProfile === node.key;
-    const isDragOver = dragOverProfile === node.key;
+    const dropPosition = hover?.target === node.key ? hover.position : null;
+    const isDragOver = dropPosition === "inside";
     const canDrop = draggedProfile && draggedProfile !== node.key && !isInvalidDrop(draggedProfile, node.key);
     const isCut = !!(
       profileClipboard &&
@@ -461,6 +341,8 @@ export function ProfileTree({
             paddingLeft: `${8 + node.level * 16}px`,
             opacity: isDragging || isCut ? 0.5 : 1,
           }}
+          data-profile-drop-key={node.key}
+          data-drop-position={dropPosition}
           draggable={false}
           tabIndex={0}
           role="treeitem"
@@ -603,13 +485,14 @@ export function ProfileTree({
 
   // Root drop zone for moving profiles to root level
   const renderRootDropZone = () => {
-    const isDragOverRoot = dragOverProfile === "ROOT";
-    const canDropToRoot = draggedProfile && !isInvalidDrop(draggedProfile, "ROOT");
+    const isDragOverRoot = hover?.target === "";
+    const canDropToRoot = draggedProfile && !isInvalidDrop(draggedProfile, "");
     const isDragging = draggedProfile !== null;
 
     return (
       <div
         data-profile-key="ROOT"
+        data-profile-drop-key=""
         style={{
           position: "sticky",
           top: 0,

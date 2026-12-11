@@ -11,6 +11,8 @@
 
 import type { ConfigParseError, SecurePropertySource } from "../webviews/src/config-editor/types";
 
+import type { ProfileOrder } from "../webviews/src/config-editor/utils/profileOrder";
+
 export type { ConfigParseError };
 
 /** Single change row sent from the config editor webview and applied via imperative. */
@@ -181,6 +183,7 @@ export interface SaveChangesMessage extends WebviewCommandMessage, LayerChangesP
     saveRequestId?: number;
     revisions?: Record<string, string>;
     renames?: ProfileRenameEntry[];
+    profileOrders?: ProfileOrder[];
     otherChanges?: AutostoreToggleChange[];
 }
 

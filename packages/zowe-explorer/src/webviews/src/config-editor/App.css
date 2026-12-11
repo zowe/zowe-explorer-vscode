@@ -137,6 +137,46 @@ body {
         opacity var(--ce-transition);
 }
 
+.profile-list-item {
+    position: relative;
+    /* Absolute offsets start inside the row's 1px border. */
+    --insertion-offset: calc(-1px - var(--profile-row-margin));
+}
+
+.profile-tree-node,
+.profile-tree-children {
+    /* Keep row margins inside their subtree, including the last expanded child. */
+    display: flow-root;
+}
+
+.profile-tree-node {
+    --insertion-offset: 0px;
+}
+
+.profile-list-item[data-drop-position="before"]::before,
+.profile-tree-node:has(> .profile-tree-item[data-drop-position="before"])::before {
+    content: "";
+    top: var(--insertion-offset);
+    transform: translateY(-50%);
+}
+
+.profile-list-item[data-drop-position="after"]::before,
+.profile-tree-node:has(> .profile-tree-item[data-drop-position="after"])::before {
+    content: "";
+    bottom: var(--insertion-offset);
+    transform: translateY(50%);
+}
+
+.profile-list-item::before,
+.profile-tree-node::before {
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background-color: var(--vscode-focusBorder);
+    pointer-events: none;
+    z-index: 2;
+}
+
 .profile-tree-item.profile-tree-drop-preview-row {
     border: 1px dashed var(--vscode-focusBorder);
     background-color: transparent;
@@ -165,11 +205,12 @@ body.vscode-high-contrast-light {
 /* Shared tree/list rhythm keeps the profile name, type and default aligned in either view. */
 .profile-list-item,
 .profile-tree-item {
+    --profile-row-margin: 2px;
     display: flex;
     align-items: center;
     box-sizing: border-box;
     min-height: 36px;
-    margin: 2px 0;
+    margin: var(--profile-row-margin) 0;
     padding: 4px 8px;
     gap: 8px;
     border: 1px solid transparent;

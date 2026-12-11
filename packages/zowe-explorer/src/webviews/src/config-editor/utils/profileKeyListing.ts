@@ -14,6 +14,7 @@ import { flattenProfiles } from "./configUtils";
 import { Configuration, ConfigStateContext, ProfileMap, RenamesMap, DeletionsMap, ProfileSortOrder } from "../types";
 import { getProfileType } from "./profileTypeResolution";
 import { getAllQualifiedProfileKeys, getRenamedProfileKeyWithNested } from "./profileRenames";
+import type { ProfileOrder } from "./profileOrder";
 import { sortProfilesAtLevel } from "./sortingUtils";
 
 /** Ordered effective names shared by the profile list and parent-profile choices. */
@@ -24,11 +25,13 @@ export function getVisibleProfileKeys(params: {
     renames: RenamesMap;
     deletions: DeletionsMap;
     sortOrder: ProfileSortOrder | null;
+    profileOrders?: ProfileOrder[];
 }): string[] {
     const { profiles, pendingProfiles, configPath, renames, deletions, sortOrder } = params;
     return sortProfilesAtLevel(
         getEffectiveProfileKeys(getAllQualifiedProfileKeys(profiles), Object.keys(pendingProfiles), renames[configPath] || {}, deletions[configPath]),
-        sortOrder
+        sortOrder,
+        params.profileOrders?.filter((order) => order.configPath === configPath)
     );
 }
 

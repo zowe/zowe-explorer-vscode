@@ -33,6 +33,7 @@ const BASE: UndoableState = {
     defaultsDeletions: {},
     renames: {},
     dragDroppedProfiles: {},
+    profileOrders: [],
     autostoreChanges: {},
     hiddenItems: {},
 };

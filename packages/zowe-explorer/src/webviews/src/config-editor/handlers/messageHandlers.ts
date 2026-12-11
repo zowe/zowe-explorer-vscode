@@ -204,6 +204,7 @@ export const handleSaveSuccessMessage = (data: Partial<ConfigurationsMessagePayl
     props.setPendingDefaults({});
     props.setDefaultsDeletions({});
     props.setAutostoreChanges({});
+    props.setProfileOrders([]);
     props.setRenames({});
     props.setDragDroppedProfiles({});
     props.clearHistory();

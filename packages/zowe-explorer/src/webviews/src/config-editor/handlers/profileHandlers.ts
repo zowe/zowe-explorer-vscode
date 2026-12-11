@@ -10,6 +10,7 @@
  */
 
 import { profileKeyToPath } from "../utils/configUtils";
+import { profileLeaf, profileParent } from "../utils/profileOrder";
 import { mapProfilePath } from "../utils/profilePaths";
 import { getEffectiveProfileKeys, planProfileRename, rebaseProfileKey, resolveProfileDestination } from "../utils/profileConflicts";
 import { getRenamedProfileKeyWithNested, getOriginalProfileKeyWithNested } from "../utils/profileUtils";
@@ -46,6 +47,19 @@ export const handleRenameProfile = (currentKey: string, newKey: string, _isDragD
         savedKeys.includes(originalKey) && getRenamedProfileKeyWithNested(originalKey, configPath, renames) === currentKey
             ? planProfileRename(currentRenames, originalKey, currentKey, newKey)
             : Object.fromEntries(Object.entries(currentRenames).map(([key, target]) => [key, rebase(target)]));
+    if (props.profileOrders.some((order) => order.configPath === configPath)) {
+        props.setProfileOrders(
+            props.profileOrders.map((order) => {
+                if (order.configPath !== configPath) return order;
+                const parentKey = rebase(order.parentKey);
+                const names = order.names
+                    .map((name) => rebase(order.parentKey ? order.parentKey + "." + name : name))
+                    .filter((key) => profileParent(key) === parentKey)
+                    .map(profileLeaf);
+                return { ...order, parentKey, names };
+            })
+        );
+    }
     props.setRenames((prev) => {
         const next = { ...prev };
         if (Object.keys(updatedRenames).length) next[configPath] = updatedRenames;

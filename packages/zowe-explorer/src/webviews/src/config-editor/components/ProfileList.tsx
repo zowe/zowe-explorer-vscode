@@ -1,8 +1,10 @@
+import { useProfileDrag } from "../hooks/useProfileDrag";
+import { nextVisibleSiblings, profileDropPosition } from "../utils/dragDropUtils";
 import { useProfileClipboardShortcuts } from "../hooks/useProfileClipboardShortcuts";
 import { ProfileContextMenu } from "./ProfileContextMenu";
 import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
 import { useProfileClipboard } from "../hooks/useProfileClipboard";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import * as l10n from "@vscode/l10n";
 import { ProfileSearchFilter } from "./ProfileSearchFilter";
 import { ProfileTree } from "./ProfileTree";
@@ -62,11 +64,23 @@ export function ProfileList({
   selectedTab,
   renames,
   onViewModeToggle,
+  configPath,
 }: ProfileListProps) {
+  const [filteredProfileKeys, setFilteredProfileKeys] = useState<string[]>(sortedProfileKeys);
+  const naturalOrder = profileSortOrder === "natural";
+  const nextSibling = useMemo(() => nextVisibleSiblings(sortedProfileKeys, filteredProfileKeys), [sortedProfileKeys, filteredProfileKeys]);
+  const reorderProfile = useEditorStore((state) => state.reorderProfile);
+  const { hover, handleRowMouseDown } = useProfileDrag(
+    configPath,
+    nextSibling,
+    (source, target, fraction) => profileDropPosition(source, target, fraction, naturalOrder, "flat"),
+    (source, { target, position }) => {
+      if (position !== "inside") reorderProfile(source, target, position);
+    }
+  );
   const searchTerm = useEditorStore((state) => state.profileSearchTerm);
   const filterType = useEditorStore((state) => state.profileFilterType);
   const onFilterChange = useEditorStore((state) => state.setProfileFilterType);
-  const [filteredProfileKeys, setFilteredProfileKeys] = useState<string[]>(sortedProfileKeys);
   const [isFilteringActive, setIsFilteringActive] = useState<boolean>(false);
   const [lastSelectedProfileKey, setLastSelectedProfileKey] = useState<string | null>(null);
   const scrollContainerRef = useScrollToSelected(selectedProfileKey);
@@ -218,6 +232,7 @@ export function ProfileList({
         maxHeight: "400px",
         overflow: "hidden",
       }}
+      data-profile-list=""
       data-testid="profile-list"
       data-view-mode={viewMode}
       data-profile-count={filteredProfileKeys.length}
@@ -247,7 +262,7 @@ export function ProfileList({
           overflowX: "hidden",
           display: "flex",
           flexDirection: "column",
-          padding: "0 4px",
+          padding: "1px 4px",
         }}
         onClick={(e) => {
           if (e.target === e.currentTarget) {
@@ -265,6 +280,8 @@ export function ProfileList({
       >
         {viewMode === "tree" ? (
           <ProfileTree
+            naturalOrder={naturalOrder}
+            nextSibling={nextSibling}
             profileKeys={filteredProfileKeys}
             selectedProfileKey={selectedProfileKey}
             pendingProfiles={pendingProfiles}
@@ -334,6 +351,9 @@ export function ProfileList({
                     }
                   }}
                   title={profileKey}
+                  onMouseDown={naturalOrder ? (event) => handleRowMouseDown(event, profileKey) : undefined}
+                  data-profile-drop-key={profileKey}
+                  data-drop-position={hover?.target === profileKey ? hover.position : undefined}
                   data-testid="profile-list-item"
                   data-profile-key={profileKey}
                   data-profile-name={profileKey}
