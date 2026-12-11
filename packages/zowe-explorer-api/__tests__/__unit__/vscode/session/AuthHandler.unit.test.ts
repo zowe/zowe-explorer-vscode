@@ -746,6 +746,41 @@ describe("AuthHandler", () => {
             expect(getSessionMock).toHaveBeenCalledTimes(1);
             expect(session).toBe(mockSession);
         });
+
+        it("should supply the extender token type when authOrder leads with token and the token was removed by a logout", () => {
+            const getSessionMock = vi.fn().mockReturnValue({} as Session);
+            vi.spyOn(ZoweVsCodeExtension, "getZoweExplorerApi").mockImplementation(() => {
+                return {
+                    getCommonApi: () => ({
+                        getSession: getSessionMock,
+                        getTokenTypeName: () => "jwtToken",
+                    }),
+                } as any;
+            });
+
+            const profile = { name: "rseWithToken", type: "rse", profile: { authOrder: "token, bearer" } } as unknown as IProfileLoaded;
+            AuthHandler.getSessFromProfile(profile);
+
+            expect(getSessionMock).toHaveBeenCalledWith(expect.objectContaining({ profile: { authOrder: "token, bearer", tokenType: "jwtToken" } }));
+            expect(profile.profile.tokenType).toBeUndefined();
+        });
+
+        it("should not change the profile when authOrder does not lead with token or bearer", () => {
+            const getSessionMock = vi.fn().mockReturnValue({} as Session);
+            vi.spyOn(ZoweVsCodeExtension, "getZoweExplorerApi").mockImplementation(() => {
+                return {
+                    getCommonApi: () => ({
+                        getSession: getSessionMock,
+                        getTokenTypeName: () => "jwtToken",
+                    }),
+                } as any;
+            });
+
+            const profile = { name: "p", type: "rse", profile: { authOrder: "basic, token" } } as unknown as IProfileLoaded;
+            AuthHandler.getSessFromProfile(profile);
+
+            expect(getSessionMock).toHaveBeenCalledWith(profile);
+        });
     });
 
     describe("sessTypeFromSession", () => {
@@ -800,6 +835,57 @@ describe("AuthHandler", () => {
 
             expect(getSessFromProfileMock).toHaveBeenCalledWith(profile);
             expect(sessionType).toBe(SessConstants.AUTH_TYPE_BASIC);
+
+            getSessFromProfileMock.mockRestore();
+        });
+
+        it("should resolve credentials onto the session if the session has no type yet", () => {
+            const profile = { name: "test-profile", type: "zosmf", profile: { host: "fake.host", user: "fakeUser", password: "fakePass" } } as any;
+            const mockSession = { ISession: { type: undefined } } as any as Session;
+            const getSessFromProfileMock = vi.spyOn(AuthHandler, "getSessFromProfile").mockReturnValue(mockSession);
+            const addCredsToSessionMock = vi.spyOn(imperative.AuthOrder, "addCredsToSession").mockImplementation((sess: any) => {
+                sess.type = SessConstants.AUTH_TYPE_BASIC;
+            });
+
+            expect(AuthHandler.sessTypeFromProfile(profile)).toBe(SessConstants.AUTH_TYPE_BASIC);
+            expect(addCredsToSessionMock).toHaveBeenCalledTimes(1);
+            expect(addCredsToSessionMock.mock.calls[0][0]).toBe(mockSession.ISession);
+            expect(addCredsToSessionMock.mock.calls[0][1]).toMatchObject({ $0: "zowe", _: [""], user: "fakeUser", password: "fakePass" });
+
+            getSessFromProfileMock.mockRestore();
+            addCredsToSessionMock.mockRestore();
+        });
+
+        it("should not resolve credentials if the session already has a type", () => {
+            const profile = { name: "test-profile", type: "zosmf" } as IProfileLoaded;
+            const getSessFromProfileMock = vi
+                .spyOn(AuthHandler, "getSessFromProfile")
+                .mockReturnValue({ ISession: { type: SessConstants.AUTH_TYPE_TOKEN } } as Session);
+            const addCredsToSessionMock = vi.spyOn(imperative.AuthOrder, "addCredsToSession");
+
+            expect(AuthHandler.sessTypeFromProfile(profile)).toBe(SessConstants.AUTH_TYPE_TOKEN);
+            expect(addCredsToSessionMock).not.toHaveBeenCalled();
+
+            getSessFromProfileMock.mockRestore();
+            addCredsToSessionMock.mockRestore();
+        });
+
+        it("should return AUTH_TYPE_NONE if the session has no ISession", () => {
+            const profile = { name: "test-profile", type: "zosmf" } as IProfileLoaded;
+            const getSessFromProfileMock = vi.spyOn(AuthHandler, "getSessFromProfile").mockReturnValue({} as Session);
+
+            expect(AuthHandler.sessTypeFromProfile(profile)).toBe(SessConstants.AUTH_TYPE_NONE);
+
+            getSessFromProfileMock.mockRestore();
+        });
+
+        it("should return AUTH_TYPE_NONE if the session cannot be retrieved from the profile", () => {
+            const profile = { name: "test-profile", type: "unsupported" } as IProfileLoaded;
+            const getSessFromProfileMock = vi.spyOn(AuthHandler, "getSessFromProfile").mockImplementation(() => {
+                throw new Error("unsupported profile type");
+            });
+
+            expect(AuthHandler.sessTypeFromProfile(profile)).toBe(SessConstants.AUTH_TYPE_NONE);
 
             getSessFromProfileMock.mockRestore();
         });
