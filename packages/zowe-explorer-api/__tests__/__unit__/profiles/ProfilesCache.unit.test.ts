@@ -991,6 +991,24 @@ describe("ProfilesCache", () => {
             expect(profInfoMock.updateProperty).not.toHaveBeenCalled();
         });
     });
+    describe("getCommandArgs", () => {
+        it("should build command arguments from the loaded profile's properties", () => {
+            const profile = {
+                name: "lpar1",
+                type: "zosmf",
+                profile: { host: "fake.host", port: 443, user: "fakeUser" },
+            } as imperative.IProfileLoaded;
+            expect(ProfilesCache.getCommandArgs(profile)).toEqual({ $0: "zowe", _: [""], host: "fake.host", port: 443, user: "fakeUser" });
+        });
+
+        it("should return only the default arguments if the profile has no properties", () => {
+            expect(ProfilesCache.getCommandArgs({ name: "lpar1", type: "zosmf" } as imperative.IProfileLoaded)).toEqual({ $0: "zowe", _: [""] });
+        });
+
+        it("should return only the default arguments if the profile is undefined", () => {
+            expect(ProfilesCache.getCommandArgs(undefined as unknown as imperative.IProfileLoaded)).toEqual({ $0: "zowe", _: [""] });
+        });
+    });
 
     describe("isUsingApiml", () => {
         let profCache: ProfilesCache;

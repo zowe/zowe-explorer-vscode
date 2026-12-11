@@ -9,6 +9,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 ### Bug fixes
 
 - Fixed an issue where creating directories in workspace folders added via 'Add to Workspace' failed to write back to the host. [#3953](https://github.com/zowe/zowe-explorer-vscode/issues/3953)
+- Fixed an issue where authentication was handled incorrectly for extender profiles, such as profiles using basic authentication over Zowe API Mediation Layer or profiles with the `allowedLoginMethod` property set to `direct-basic`. The `allowedLoginMethod` profile property restricts which login method Zowe Explorer offers for a profile (`apiml-basic`, `apiml-cert-pem`, `direct-basic`, `direct-cert-pem`, or `prompt` to choose at login). [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 
 ## `3.7.0`
 
