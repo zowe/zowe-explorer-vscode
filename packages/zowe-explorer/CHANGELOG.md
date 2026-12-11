@@ -20,7 +20,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Fixed PDS member favorites being restored as directories for extender type profiles. [#4632](https://github.com/zowe/zowe-explorer-vscode/pull/4632)
 - Fixed incorrect profile validation results for profiles that use certificates or set the `authOrder` property. [#4617](https://github.com/zowe/zowe-explorer-vscode/pull/4617)
 - Fixed an issue where pasting a data set member onto a profile node in the **Data Sets** view asked for a member name and then failed. Zowe Explorer now shows an error before the paste starts and keeps the copied member on the clipboard. [#3949](https://github.com/zowe/zowe-explorer-vscode/issues/3949)
-- Fixed `notifyFileChanged` to refresh file contents without removing cached filesystem metadata, preserving the encoding selected with "Open with encoding...". A download that was already running when the notification arrived is now repeated so it cannot restore the old contents. [#4663](https://github.com/zowe/zowe-explorer-vscode/pull/4663)
+- Fixed the `notifyFileChanged` method, which extenders call to tell Zowe Explorer that a file was changed outside of its filesystem provider. It now refreshes the file contents without removing cached filesystem metadata, so the encoding selected with the **Open with Encoding** option is preserved. A download that was already running when the notification arrived is now repeated so it cannot restore the old contents. [#4663](https://github.com/zowe/zowe-explorer-vscode/pull/4663)
 
 ## `3.7.0`
 
