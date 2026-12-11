@@ -564,31 +564,36 @@ export class UssFSProvider extends BaseProvider implements vscode.FileSystemProv
         await AuthHandler.waitForAuthFlow(profile);
 
         await AuthUtils.retryRequest(uriInfo.profile, async () => {
-            bufBuilder = new BufferBuilder();
-            try {
-                resp = await ZoweExplorerApiRegister.getUssApi(profile).getContents(filePath, {
-                    binary: file.encoding?.kind === "binary",
-                    encoding: file.encoding?.kind === "other" ? file.encoding.codepage : profileEncoding,
-                    responseTimeout: profile.profile?.responseTimeout,
-                    returnEtag: true,
-                    stream: bufBuilder,
-                });
-            } catch (err) {
-                void handleError(err, (error) => {
-                    ZoweLogger.error(`[UssFSProvider] fetchFileAtUri failed due to an error. Details: \n${error.message}`);
-                });
-                if (
-                    !(
-                        (err instanceof imperative.ImperativeError &&
-                            (Number(err.errorCode) === imperative.RestConstants.HTTP_STATUS_401 ||
-                                err.message.includes("All configured authentication methods failed"))) ||
-                        err.message.includes("HTTP(S) status 401")
-                    )
-                ) {
-                    return null;
+            let invalidationCountBefore: number | undefined;
+            // Download again if the entry was invalidated mid-request, so stale bytes never reach the cache
+            do {
+                invalidationCountBefore = file.invalidationCount;
+                bufBuilder = new BufferBuilder();
+                try {
+                    resp = await ZoweExplorerApiRegister.getUssApi(profile).getContents(filePath, {
+                        binary: file.encoding?.kind === "binary",
+                        encoding: file.encoding?.kind === "other" ? file.encoding.codepage : profileEncoding,
+                        responseTimeout: profile.profile?.responseTimeout,
+                        returnEtag: true,
+                        stream: bufBuilder,
+                    });
+                } catch (err) {
+                    void handleError(err, (error) => {
+                        ZoweLogger.error(`[UssFSProvider] fetchFileAtUri failed due to an error. Details: \n${error.message}`);
+                    });
+                    if (
+                        !(
+                            (err instanceof imperative.ImperativeError &&
+                                (Number(err.errorCode) === imperative.RestConstants.HTTP_STATUS_401 ||
+                                    err.message.includes("All configured authentication methods failed"))) ||
+                            err.message.includes("HTTP(S) status 401")
+                        )
+                    ) {
+                        return null;
+                    }
+                    throw err;
                 }
-                throw err;
-            }
+            } while (file.invalidationCount !== invalidationCountBefore);
         });
         if (resp == null) {
             return null;

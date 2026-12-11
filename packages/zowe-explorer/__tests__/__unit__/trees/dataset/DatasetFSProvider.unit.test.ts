@@ -643,6 +643,29 @@ describe("DatasetFSProvider", () => {
             expect(fakePo.conflictData?.size).toBe(contents.length);
         });
 
+        it("downloads again if the entry was invalidated while the download was in flight", async () => {
+            const fakePo = { ...testEntries.ps, invalidationCount: 0 };
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("old");
+                    fakePo.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("new");
+                    return { apiResponse: { etag: "new-etag" } };
+                });
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockReturnValue(fakePo);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps);
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fakePo.data?.toString()).toBe("new");
+            expect(fakePo.etag).toBe("new-etag");
+        });
+
         it("returns null if API call fails", async () => {
             const mockMvsApi = {
                 getContents: vi.fn().mockRejectedValue(new Error("unknown API error")),

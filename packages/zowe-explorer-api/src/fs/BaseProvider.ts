@@ -155,6 +155,7 @@ export class BaseProvider {
 
         entry.data = null;
         entry.wasAccessed = false;
+        entry.invalidationCount = (entry.invalidationCount ?? 0) + 1;
         this.openedUris = this.openedUris.filter((u) => u !== uri);
         return true;
     }

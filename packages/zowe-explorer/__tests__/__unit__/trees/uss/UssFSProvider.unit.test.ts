@@ -1465,6 +1465,32 @@ describe("UssFSProvider", () => {
             expect(fileEntry.data?.byteLength).toBe(exampleData.length);
             autoDetectEncodingMock.mockRestore();
         });
+        it("downloads again if the entry was invalidated while the download was in flight", async () => {
+            const fileEntry = { ...testEntries.file, invalidationCount: 0 };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_filePath, opts) => {
+                    opts.stream.write("old");
+                    fileEntry.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockImplementationOnce((_filePath, opts) => {
+                    opts.stream.write("new");
+                    return { apiResponse: { etag: "new-etag" } };
+                });
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi")
+                .mockReturnValueOnce({ getContents } as any)
+                .mockReturnValueOnce({ getContents } as any);
+
+            await UssFSProvider.instance.fetchFileAtUri(testUris.file);
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fileEntry.data?.toString()).toBe("new");
+            expect(fileEntry.etag).toBe("new-etag");
+            autoDetectEncodingMock.mockRestore();
+        });
         it("returns early if it failed to fetch contents", async () => {
             const fileEntry = { ...testEntries.file };
             const fireSoonSpy = vi.spyOn(UssFSProvider.instance as any, "fireSoon");
