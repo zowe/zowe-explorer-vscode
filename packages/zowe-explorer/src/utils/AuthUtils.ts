@@ -20,7 +20,7 @@ import {
     ErrorCorrelator,
     ZoweExplorerApiType,
     AuthHandler,
-    ZoweExplorerZosmf,
+    ProfilesCache,
     AuthPromptParams,
     AuthCancelledError,
 } from "@zowe/zowe-explorer-api";
@@ -286,7 +286,7 @@ export class AuthUtils {
 
     public static updateNodeToolTip(sessionNode: IZoweTreeNode, profile: imperative.IProfileLoaded): void {
         const iSessFromProf = AuthHandler.getSessFromProfile(profile).ISession;
-        imperative.AuthOrder.addCredsToSession(iSessFromProf, ZoweExplorerZosmf.CommonApi.getCommandArgs(profile));
+        imperative.AuthOrder.addCredsToSession(iSessFromProf, ProfilesCache.getCommandArgs(profile));
 
         let usingBasicAuth: boolean = false;
         let usingTokenAuth: boolean = false;
