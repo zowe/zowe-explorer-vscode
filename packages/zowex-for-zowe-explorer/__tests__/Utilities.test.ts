@@ -114,6 +114,7 @@ vi.mock("../src/SshClientCache", async (importOriginal) => {
         SshClientCache: {
             WRITE_ACCESS_TO_SERVER_PATH_ERR: original.SshClientCache.WRITE_ACCESS_TO_SERVER_PATH_ERR,
             inst: {
+                createSession: vi.fn((profile) => ZSshUtils.buildSession(profile.profile)),
                 connect: vi.fn().mockResolvedValue({}),
                 end: vi.fn(),
                 detectServerOnPath: vi.fn().mockResolvedValue(false),

@@ -13,8 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as vscode from "vscode";
 import { VscePromptApi } from "../src/VscePromptApi";
 import { SshClientCache } from "../src/SshClientCache";
-import { MESSAGE_TYPE } from "@zowe/zowex-for-zowe-sdk";
-import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { AbstractConfigManager, MESSAGE_TYPE } from "@zowe/zowex-for-zowe-sdk";
+import { Gui, imperative, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { SshSession } from "@zowe/zos-uss-for-zowe-sdk";
+
+class TestPromptApi extends VscePromptApi {
+    public configureSession(session: SshSession): void {
+        this.configureSshSession(session);
+    }
+}
 
 describe("VscePromptApi", () => {
     let api: VscePromptApi;
@@ -27,6 +34,71 @@ describe("VscePromptApi", () => {
         // AbstractConfigManager requires a ProfileInfo in its constructor.
         return new VscePromptApi({} as any);
     }
+
+    describe("host key validation during profile setup", () => {
+        const info = { key: "host-key", fingerprint: "SHA256:new-key", changed: false };
+        let promptApi: TestPromptApi;
+        let updateProperty: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+            updateProperty = vi.fn().mockResolvedValue(undefined);
+            promptApi = new TestPromptApi({
+                getTeamConfig: () => ({ properties: { autoStore: true } }),
+                updateProperty,
+            } as unknown as imperative.ProfileInfo);
+            vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue");
+        });
+
+        it("saves an accepted key after the SDK has created the profile", async () => {
+            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockImplementation(async () => {
+                const session = new SshSession({ hostname: "host", port: 2222 });
+                promptApi.configureSession(session);
+                expect(await session.hostKeyVerifier!(info)).toBe(true);
+                expect(updateProperty).not.toHaveBeenCalled();
+                const retry = new SshSession({ hostname: "host", port: 2222 });
+                promptApi.configureSession(retry);
+                expect(retry.ISshSession.hostKey).toBe(info.key);
+                const differentPort = new SshSession({ hostname: "host", port: 22 });
+                promptApi.configureSession(differentPort);
+                expect(differentPort.ISshSession.hostKey).toBeUndefined();
+                return { name: "new-ssh", type: "ssh", profile: { host: "host", port: 2222 }, message: "", failNotFound: false };
+            });
+
+            expect((await promptApi.promptForProfile())?.profile?.hostKey).toBe(info.key);
+            expect(updateProperty).toHaveBeenCalledExactlyOnceWith({
+                profileName: "new-ssh",
+                profileType: "ssh",
+                property: "hostKey",
+                value: info.key,
+                setSecure: false,
+            });
+        });
+
+        it("preserves an existing pinned key when attaching the setup verifier", async () => {
+            const session = new SshSession({ hostname: "host", hostKey: "existing-pin" });
+            promptApi.configureSession(session);
+            expect(session.ISshSession.hostKey).toBe("existing-pin");
+            expect(session.hostKeyVerifier).toBeTypeOf("function");
+        });
+
+        it("ends profile setup when the host key is rejected", async () => {
+            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockRejectedValue(
+                new imperative.ImperativeError({ msg: "Host key rejected", errorCode: "EHOSTKEYREJECTED" })
+            );
+            expect(await promptApi.promptForProfile()).toBeUndefined();
+            expect(updateProperty).not.toHaveBeenCalled();
+        });
+
+        it("preserves the name for the SDK's named-profile shortcut", async () => {
+            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockResolvedValue({
+                type: "ssh",
+                profile: { host: "host" },
+                message: "",
+                failNotFound: false,
+            });
+            expect((await promptApi.promptForProfile("existing-ssh"))?.name).toBe("existing-ssh");
+        });
+    });
 
     describe("showMessage", () => {
         beforeEach(() => {

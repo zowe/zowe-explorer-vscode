@@ -1,5 +1,5 @@
 import { ProfileConstants } from "@zowe/core-for-zowe-sdk";
-import type { ISshSession } from "@zowe/zos-uss-for-zowe-sdk";
+import type { ISshSession, SshSession } from "@zowe/zos-uss-for-zowe-sdk";
 import * as vscode from "vscode";
 import { Gui, ZoweVsCodeExtension, imperative } from "@zowe/zowe-explorer-api";
 import {
@@ -9,12 +9,67 @@ import {
     MESSAGE_TYPE,
     type PrivateKeyWarningOptions,
     type ProgressCallback,
+    type PromptForProfileOptions,
     type qpItem,
     type qpOpts,
 } from "@zowe/zowex-for-zowe-sdk";
 import { SshClientCache } from "./SshClientCache";
+import { SshHostKeyPrompts } from "./SshHostKeyPrompts";
 
 export class VscePromptApi extends AbstractConfigManager {
+    private readonly trustedHostKeys = new Map<string, string>();
+    private setupStatusBar?: IDisposable;
+
+    public constructor(private readonly profileInfo: imperative.ProfileInfo) {
+        super(profileInfo);
+    }
+
+    public async promptForProfile(profileName?: string, options?: PromptForProfileOptions): Promise<imperative.IProfileLoaded | undefined> {
+        this.trustedHostKeys.clear();
+        let profile: imperative.IProfileLoaded | undefined;
+        try {
+            profile = await super.promptForProfile(profileName, options);
+        } catch (err) {
+            if (err instanceof imperative.ImperativeError && err.errorCode === "EHOSTKEYREJECTED") {
+                return undefined;
+            }
+            throw err;
+        } finally {
+            this.setupStatusBar?.dispose();
+            this.setupStatusBar = undefined;
+        }
+        if (profile?.profile) {
+            // The SDK's named-profile shortcut returns the properties without the profile name.
+            profile.name ??= profileName;
+            const key = this.trustedHostKeys.get(this.hostId(profile.profile.host, profile.profile.port));
+            if (key) {
+                profile.profile.hostKey = key;
+                try {
+                    await SshHostKeyPrompts.saveHostKey(profile, this.profileInfo, key);
+                } catch (err) {
+                    imperative.Logger.getAppLogger().error("Could not save SSH host key: %s", (err as Error).message);
+                    Gui.warningMessage(
+                        vscode.l10n.t("Could not save the host key to the ssh profile; you may be asked to confirm it again next time.")
+                    );
+                }
+            }
+        }
+        return profile;
+    }
+
+    protected configureSshSession(session: SshSession): void {
+        const hostId = this.hostId(session.ISshSession.hostname, session.ISshSession.port);
+        session.ISshSession.hostKey ??= this.trustedHostKeys.get(hostId);
+        SshHostKeyPrompts.attach(session, (key) => {
+            // A new profile does not exist until setup finishes. Save the key after that step.
+            this.trustedHostKeys.set(hostId, key);
+        });
+    }
+
+    private hostId(host: string | undefined, port: number | undefined): string {
+        return JSON.stringify([host, port ?? 22]);
+    }
+
     protected showMessage(message: string, messageType: MESSAGE_TYPE): void {
         switch (messageType) {
             case MESSAGE_TYPE.INFORMATION:
@@ -194,6 +249,7 @@ export class VscePromptApi extends AbstractConfigManager {
     }
 
     protected showStatusBar(): IDisposable | undefined {
-        return Gui.setStatusBarMessage("$(loading~spin) Attempting SSH connection");
+        this.setupStatusBar = Gui.setStatusBarMessage("$(loading~spin) Attempting SSH connection");
+        return this.setupStatusBar;
     }
 }

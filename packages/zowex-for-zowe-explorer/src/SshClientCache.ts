@@ -18,6 +18,7 @@ import { deployWithProgress } from "./ServerDeployment";
 import { SshErrorHandler } from "./SshErrorHandler";
 import path from "path";
 import { ImperativeError } from "@zowe/imperative";
+import { SshHostKeyPrompts } from "./SshHostKeyPrompts";
 
 class AsyncMutex extends imperative.DeferredPromise<void> implements Disposable {
     public constructor(private onDispose?: () => void) {
@@ -152,7 +153,7 @@ export class SshClientCache extends vscode.Disposable {
             const statusBarMsg = Gui.setStatusBarMessage(
                 `$(sync~spin) ${opts.restart ? "Restarting" : "Starting"} zo server for profile "${profile.name as string}"...`
             );
-            const session = ZSshUtils.buildSession(profile.profile!);
+            const session = this.createSession(profile);
             using sessionHandle = new SessionContext(session);
 
             let serverPath = ConfigUtils.getServerPath(profile.profile) ?? ZSshClient.DEFAULT_SERVER_PATH;
@@ -270,6 +271,15 @@ export class SshClientCache extends vscode.Disposable {
         }
 
         return this.mClientSessionMap.get(clientId)?.client as ZSshClient;
+    }
+
+    public createSession(profile: imperative.IProfileLoaded): SshSession {
+        const session = ZSshUtils.buildSession(profile.profile!);
+        SshHostKeyPrompts.attach(session, async (key) => {
+            profile.profile!.hostKey = key;
+            await SshHostKeyPrompts.saveHostKey(profile, await this.mProfilesCache.getProfileInfo(), key);
+        });
+        return session;
     }
 
     private async confirmServerDeployment(): Promise<boolean> {

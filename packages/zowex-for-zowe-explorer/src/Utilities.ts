@@ -43,7 +43,7 @@ export class Utilities {
             return;
         }
         let configuredServerPath = ConfigUtils.getServerPath(profile.profile);
-        const sshSession = ZSshUtils.buildSession(profile.profile);
+        const sshSession = SshClientCache.inst.createSession(profile);
         using sessionHandle = new SessionContext(sshSession);
         let onEnvPathServer: string | undefined = undefined;
         if (configuredServerPath == null) {
@@ -115,7 +115,7 @@ export class Utilities {
 
         // Create error callback for uninstall operation
         const errorCallback = SshErrorHandler.getInstance().createErrorCallback(ZoweExplorerApiType.All, "Server uninstall");
-        await ZSshUtils.uninstallServer(ZSshUtils.buildSession(profile.profile), serverPath, {
+        await ZSshUtils.uninstallServer(SshClientCache.inst.createSession(profile), serverPath, {
             onError: errorCallback,
         });
 

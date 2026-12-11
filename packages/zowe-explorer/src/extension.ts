@@ -25,6 +25,7 @@ import { USSInit } from "./trees/uss/USSInit";
 import { ProfilesUtils } from "./utils/ProfilesUtils";
 import { TableViewUtils } from "./utils/TableViewUtils";
 import { FeatureFlags } from "@zowe/zowe-explorer-api";
+import { SshClientCache } from "zowex-for-zowe-explorer";
 
 /**
  * The function that runs when the extension is loaded
@@ -42,6 +43,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<ZoweEx
     await ProfilesUtils.initializeZoweProfiles((msg) => ZoweExplorerExtender.showZoweConfigError(msg));
     await ProfilesUtils.handleV1MigrationStatus();
     await Profiles.createInstance(ZoweLogger.imperativeLogger);
+
+    // Tree initialization creates sessions for saved SSH profiles.
+    context.subscriptions.push(SshClientCache.initialize(ZoweExplorerApiRegister.getInstance().getExplorerExtenderApi().getProfilesCache()));
 
     const providers = await SharedTreeProviders.initializeProviders({
         ds: () => DatasetInit.initDatasetProvider(context),

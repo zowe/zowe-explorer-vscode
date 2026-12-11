@@ -74,6 +74,10 @@ describe("SshCommonApi", () => {
     });
 
     describe("getSshSession", () => {
+        beforeEach(() => {
+            SshClientCache.initialize({} as Parameters<typeof SshClientCache.initialize>[0]);
+        });
+
         it("should call buildSession", () => {
             const mockSession: SshSession = { mISshSession: {}, ISshSession: {}, buildSession: vi.fn() };
             const mockProfile = { type: "ssh", message: "test", failNotFound: true, profile: { data: "fake" } };

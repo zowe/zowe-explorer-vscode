@@ -33,6 +33,8 @@ import { JobTree } from "../../src/trees/job/JobTree";
 import { MockedProperty } from "../__mocks__/mockUtils";
 import { ZoweExplorerApiRegister } from "../../src/extending/ZoweExplorerApiRegister";
 import { TableViewUtils } from "../../src/utils/TableViewUtils";
+import { SshCommonApi } from "zowex-for-zowe-explorer";
+import { DatasetInit } from "../../src/trees/dataset/DatasetInit";
 
 const hoistedMocks = vi.hoisted(() => {
     const mockReadProfilesFromDisk = vi.fn().mockReturnValue(Promise.resolve());
@@ -493,6 +495,7 @@ async function createGlobalMocks() {
 
 describe("Extension Unit Tests", () => {
     const allCommands: Array<{ cmd: string; fun: () => void; toMock: () => void }> = [];
+    let startupSshSession: imperative.Session;
     let globalMocks;
     beforeAll(async () => {
         globalMocks = await createGlobalMocks();
@@ -511,7 +514,20 @@ describe("Extension Unit Tests", () => {
             },
         });
 
+        const initDatasetProvider = DatasetInit.initDatasetProvider;
+        const initDatasetProviderSpy = vi.spyOn(DatasetInit, "initDatasetProvider").mockImplementationOnce(async (context) => {
+            startupSshSession = new SshCommonApi({
+                name: "ssh",
+                type: "ssh",
+                message: "",
+                failNotFound: false,
+                profile: { host: "fake-host", port: 22, user: "fake" },
+            }).getSession();
+            return initDatasetProvider(context);
+        });
+
         await extension.activate(globalMocks.mockExtension);
+        initDatasetProviderSpy.mockRestore();
 
         // Check that tree providers are initialized successfully
         expect(globalMocks.mockCreateTreeView.mock.calls.length).toBe(3);
@@ -534,6 +550,11 @@ describe("Extension Unit Tests", () => {
 
     it("Testing that activate correctly executes", () => {
         expect(allCommands.map((c) => c.cmd)).toEqual(globalMocks.expectedCommands);
+    });
+
+    it("creates sessions for SSH profiles while initializing the tree providers", () => {
+        expect(startupSshSession.ISession.hostname).toBe("fake-host");
+        expect(startupSshSession.ISession.user).toBe("fake");
     });
 
     it("Tests that TableViewUtils.initialize is called during activation", async () => {
