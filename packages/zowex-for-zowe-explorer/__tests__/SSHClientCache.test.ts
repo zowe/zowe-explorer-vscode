@@ -17,7 +17,8 @@ import { SshClientCache } from "../src/SshClientCache";
 import { deployWithProgress } from "../src/ServerDeployment";
 import { ConfigUtils } from "../src/ConfigUtils";
 import { SshErrorHandler } from "../src/SshErrorHandler";
-import { SshSession } from "@zowe/zos-uss-for-zowe-sdk";
+import type { HostVerifier } from "ssh2";
+import { SshKnownHosts, SshSession } from "@zowe/zos-uss-for-zowe-sdk";
 
 vi.mock("@zowe/zowe-explorer-api", () => {
     class MockDeferredPromise {
@@ -84,7 +85,11 @@ vi.mock("@zowe/zowe-explorer-api", () => {
 vi.mock("@zowe/zowex-for-zowe-sdk", () => {
     return {
         SessionContext: class {
-            public constructor(public readonly session: unknown) {}
+            public constructor(public readonly session: SshSession) {}
+            public get ISshSession() {
+                return this.session.ISshSession;
+            }
+            public getSsh = vi.fn();
             public [Symbol.dispose](): void {}
         },
         ZSshClient: {
@@ -154,6 +159,7 @@ describe("SshClientCache", () => {
         // Create mock ProfilesCache
         mockGetProfilesCache = {
             getLoadedProfConfig: vi.fn(),
+            getProfileInfo: vi.fn(),
             getCoreProfileTypes: vi.fn().mockReturnValue([]),
             getConfigArray: vi.fn().mockReturnValue([]),
         };
@@ -183,32 +189,32 @@ describe("SshClientCache", () => {
     });
 
     describe("connect()", () => {
-        beforeEach(() => {
-            vi.mocked(ZSshUtils.buildSession).mockReturnValue({ ISshSession: { hostname: "fake-mock-host" } } as any);
+        const picker: { showQuickPick(items: string[], options?: vscode.QuickPickOptions): Thenable<string | undefined> } = Gui;
+
+        beforeEach(async () => {
+            const sdk = await vi.importActual<typeof import("@zowe/zowex-for-zowe-sdk")>("@zowe/zowex-for-zowe-sdk");
+            vi.mocked(ZSshUtils.buildSession).mockImplementation(sdk.ZSshUtils.buildSession);
         });
 
         it.each([false, true])("attaches host key validation before starting the client with native SSH set to %s", async (useNativeSsh) => {
-            const session = new SshSession({ hostname: "host" });
-            vi.mocked(ZSshUtils.buildSession).mockReturnValue(session);
             vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
                 get: vi.fn((key, fallback) => (key === "zowex.experimentalNativeSsh" ? useNativeSsh : fallback)),
             } as unknown as vscode.WorkspaceConfiguration);
             await cache.connect(mockProfile);
+            const session = vi.mocked(ZSshUtils.buildSession).mock.results[0].value as SshSession;
             expect(session.hostKeyVerifier).toBeTypeOf("function");
             expect(ZSshClient.create).toHaveBeenCalledWith(session, expect.objectContaining({ useNativeSsh }));
         });
 
         it("saves an accepted key against the loaded profile", async () => {
             const profile = { ...mockProfile, profile: { host: "host" } };
-            const session = new SshSession({ hostname: "host" });
             const updateProperty = vi.fn().mockResolvedValue(undefined);
             mockGetProfilesCache.getProfileInfo = vi.fn().mockResolvedValue({
                 getTeamConfig: () => ({ properties: { autoStore: true } }),
                 updateProperty,
             });
-            vi.mocked(ZSshUtils.buildSession).mockReturnValue(session);
-            vi.mocked(Gui.showQuickPick).mockResolvedValue("Trust and continue");
-            cache.createSession(profile);
+            vi.mocked(picker.showQuickPick).mockResolvedValue("Trust and continue");
+            const session = cache.createSession(profile);
             expect(await session.hostKeyVerifier!({ key: "accepted-key", fingerprint: "SHA256:fingerprint", changed: false })).toBe(true);
             expect(profile.profile).toEqual({ host: "host", hostKey: "accepted-key" });
             expect(updateProperty).toHaveBeenCalledWith({
@@ -218,6 +224,28 @@ describe("SshClientCache", () => {
                 value: "accepted-key",
                 setSecure: false,
             });
+        });
+
+        it("does not pin a key if the connection ends while the trust prompt is open", async () => {
+            const sdk = await vi.importActual<typeof import("@zowe/zowex-for-zowe-sdk")>("@zowe/zowex-for-zowe-sdk");
+            vi.spyOn(SshKnownHosts, "getHostKeyAlgorithms").mockReturnValue([]);
+            vi.spyOn(SshKnownHosts, "verify").mockReturnValue({ status: "unknown" });
+            const prompt = new imperative.DeferredPromise<string>();
+            vi.mocked(picker.showQuickPick).mockReturnValue(prompt.promise);
+            const profile = { ...mockProfile, profile: { host: "host" } };
+            const session = cache.createSession(profile);
+            const lifetime = new AbortController();
+            const config = sdk.ZSshUtils.buildSshConfig(session, undefined, lifetime.signal);
+            const verified = new Promise<boolean>((resolve) => (config.hostVerifier as HostVerifier)(Buffer.from("host key"), resolve));
+            expect(Gui.showQuickPick).toHaveBeenCalledOnce();
+
+            lifetime.abort();
+            prompt.resolve("Trust and continue");
+
+            await expect(verified).resolves.toBe(false);
+            expect(session.ISshSession.hostKey).toBeUndefined();
+            expect(profile.profile).not.toHaveProperty("hostKey");
+            expect(mockGetProfilesCache.getProfileInfo).not.toHaveBeenCalled();
         });
 
         it("should harvest in-flight requests and pass them to the new client when retryRequests is true", async () => {
@@ -289,7 +317,7 @@ describe("SshClientCache", () => {
 
             expect(client).toBeDefined();
             expect(ZSshClient.create).toHaveBeenCalled();
-            expect(ZSshUtils.buildSession).toHaveBeenCalledWith(mockProfile.profile);
+            expect(ZSshUtils.buildSession).toHaveBeenCalledWith(mockProfile.profile, expect.objectContaining({ confirm: expect.any(Function) }));
 
             // Verify it was added to the map
             const map = (cache as any).mClientSessionMap;
@@ -631,7 +659,7 @@ describe("SshClientCache", () => {
 
             expect(client).toBeDefined();
             expect(ZSshClient.create).toHaveBeenCalled();
-            expect(ZSshUtils.buildSession).toHaveBeenCalledWith(mockProfile.profile);
+            expect(ZSshUtils.buildSession).toHaveBeenCalledWith(mockProfile.profile, expect.objectContaining({ confirm: expect.any(Function) }));
             expect(cache.detectServerOnPath).not.toHaveBeenCalled();
         });
 
@@ -1096,6 +1124,14 @@ describe("SshClientCache", () => {
             vi.mocked(ZSshUtils.detectServerOnPath).mockResolvedValue({ serverPath: undefined, hasExecutePermission: false });
             const envServerPath = await (cache as any).detectServerOnPath({}, mockProfile);
             expect(envServerPath).toEqual(undefined);
+        });
+
+        it("propagates a failed SSH handshake before attempting the remote shell lookup", async () => {
+            const context = new SessionContext(new SshSession({ hostname: "host" }));
+            const rejection = new Error("Host denied (verification failed)");
+            vi.mocked(context.getSsh).mockRejectedValue(rejection);
+            await expect(cache.detectServerOnPath(context)).rejects.toBe(rejection);
+            expect(ZSshUtils.detectServerOnPath).not.toHaveBeenCalled();
         });
 
         it("should catch errors encounted in ZsshUtils and handle them with  SshErrorHandler", async () => {

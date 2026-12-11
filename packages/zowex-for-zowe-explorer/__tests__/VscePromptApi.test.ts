@@ -13,13 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as vscode from "vscode";
 import { VscePromptApi } from "../src/VscePromptApi";
 import { SshClientCache } from "../src/SshClientCache";
-import { AbstractConfigManager, MESSAGE_TYPE } from "@zowe/zowex-for-zowe-sdk";
+import { MESSAGE_TYPE, SshConfigUtils } from "@zowe/zowex-for-zowe-sdk";
 import { Gui, imperative, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
-import { SshSession } from "@zowe/zos-uss-for-zowe-sdk";
+import { SshKnownHosts } from "@zowe/zos-uss-for-zowe-sdk";
+import { Client, type ClientCallback, type ClientChannel, type ExecOptions, type HostVerifier, type SyncHostVerifier } from "ssh2";
+import { PassThrough } from "node:stream";
 
-class TestPromptApi extends VscePromptApi {
-    public configureSession(session: SshSession): void {
-        this.configureSshSession(session);
+class NewHostWizard extends VscePromptApi {
+    protected showCustomMenu() {
+        return Promise.resolve({ label: "user@mainframe", description: "Custom SSH Host" });
     }
 }
 
@@ -36,67 +38,121 @@ describe("VscePromptApi", () => {
     }
 
     describe("host key validation during profile setup", () => {
-        const info = { key: "host-key", fingerprint: "SHA256:new-key", changed: false };
-        let promptApi: TestPromptApi;
-        let updateProperty: ReturnType<typeof vi.fn>;
+        const key = Buffer.from("server host key");
+        const createProfile = vi.fn();
+        const updateProperty = vi.fn();
+        let wizard: NewHostWizard;
+        let authenticatedKey: Buffer;
 
         beforeEach(() => {
-            updateProperty = vi.fn().mockResolvedValue(undefined);
-            promptApi = new TestPromptApi({
-                getTeamConfig: () => ({ properties: { autoStore: true } }),
+            authenticatedKey = key;
+            const config = {
+                properties: { autoStore: true },
+                layerExists: () => true,
+                layerActive: () => ({ properties: { profiles: {} } }),
+                api: {
+                    profiles: { set: createProfile, defaultGet: vi.fn(), defaultSet: vi.fn() },
+                },
+                save: vi.fn(),
+            };
+            wizard = new NewHostWizard({
+                getAllProfiles: () => [],
+                getTeamConfig: () => config,
+                isSecured: () => true,
                 updateProperty,
             } as unknown as imperative.ProfileInfo);
-            vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue");
+            vi.spyOn(SshConfigUtils, "migrateSshConfig").mockResolvedValue([]);
+            vi.spyOn(SshConfigUtils, "findPrivateKeys").mockResolvedValue([]);
+            vi.spyOn(SshKnownHosts, "getHostKeyAlgorithms").mockReturnValue([]);
+            vi.spyOn(SshKnownHosts, "verify").mockReturnValue({ status: "unknown" });
+            vi.spyOn(vscode.window, "showInputBox").mockResolvedValue("test-password");
+            const picker: { showQuickPick(items: string[], options?: vscode.QuickPickOptions): Thenable<string | undefined> } = Gui;
+            vi.spyOn(picker, "showQuickPick").mockResolvedValue("Trust and continue");
+            vi.spyOn(Client.prototype, "exec").mockImplementation(function (
+                this: Client,
+                command: string,
+                ...args: [ClientCallback] | [ExecOptions, ClientCallback]
+            ) {
+                expect(command).toBe("exit");
+                const callback = args.length === 1 ? args[0] : args[1];
+                const channel = Object.assign(new PassThrough(), { stderr: new PassThrough() });
+                callback(undefined, channel as unknown as ClientChannel);
+                channel.emit("close");
+                return this;
+            });
+            vi.spyOn(Client.prototype, "connect").mockImplementation(function (this: Client, options) {
+                if (!options.password) {
+                    expect(options.privateKey).toBeUndefined();
+                    expect(options.agent).toBeUndefined();
+                    expect((options.hostVerifier as SyncHostVerifier)(key)).toBe(false);
+                } else {
+                    (options.hostVerifier as HostVerifier)(authenticatedKey, (trusted) => {
+                        if (trusted) {
+                            this.emit("ready");
+                        } else {
+                            this.emit("error", new Error("Host key verification failed"));
+                        }
+                    });
+                }
+                return this;
+            });
         });
 
-        it("saves an accepted key after the SDK has created the profile", async () => {
-            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockImplementation(async () => {
-                const session = new SshSession({ hostname: "host", port: 2222 });
-                promptApi.configureSession(session);
-                expect(await session.hostKeyVerifier!(info)).toBe(true);
-                expect(updateProperty).not.toHaveBeenCalled();
-                const retry = new SshSession({ hostname: "host", port: 2222 });
-                promptApi.configureSession(retry);
-                expect(retry.ISshSession.hostKey).toBe(info.key);
-                const differentPort = new SshSession({ hostname: "host", port: 22 });
-                promptApi.configureSession(differentPort);
-                expect(differentPort.ISshSession.hostKey).toBeUndefined();
-                return { name: "new-ssh", type: "ssh", profile: { host: "host", port: 2222 }, message: "", failNotFound: false };
-            });
-
-            expect((await promptApi.promptForProfile())?.profile?.hostKey).toBe(info.key);
+        it("trusts an unknown host before validating credentials and saves its pin after profile creation", async () => {
+            const profile = await wizard.promptForProfile();
+            expect(Gui.showQuickPick).toHaveBeenCalledOnce();
+            expect(profile?.profile?.hostKey).toBe(key.toString("base64"));
+            expect(createProfile).toHaveBeenCalledBefore(updateProperty);
             expect(updateProperty).toHaveBeenCalledExactlyOnceWith({
-                profileName: "new-ssh",
+                profileName: "mainframe",
                 profileType: "ssh",
                 property: "hostKey",
-                value: info.key,
+                value: key.toString("base64"),
                 setSecure: false,
             });
         });
 
-        it("preserves an existing pinned key when attaching the setup verifier", async () => {
-            const session = new SshSession({ hostname: "host", hostKey: "existing-pin" });
-            promptApi.configureSession(session);
-            expect(session.ISshSession.hostKey).toBe("existing-pin");
-            expect(session.hostKeyVerifier).toBeTypeOf("function");
-        });
-
-        it("ends profile setup when the host key is rejected", async () => {
-            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockRejectedValue(
-                new imperative.ImperativeError({ msg: "Host key rejected", errorCode: "EHOSTKEYREJECTED" })
-            );
-            expect(await promptApi.promptForProfile()).toBeUndefined();
+        it("stops before requesting credentials or creating a profile when trust is declined", async () => {
+            vi.mocked(Gui.showQuickPick).mockResolvedValue(undefined);
+            expect(await wizard.promptForProfile()).toBeUndefined();
+            expect(Client.prototype.connect).toHaveBeenCalledTimes(1);
+            expect(vscode.window.showInputBox).not.toHaveBeenCalled();
+            expect(createProfile).not.toHaveBeenCalled();
             expect(updateProperty).not.toHaveBeenCalled();
         });
 
-        it("preserves the name for the SDK's named-profile shortcut", async () => {
-            vi.spyOn(AbstractConfigManager.prototype, "promptForProfile").mockResolvedValue({
-                type: "ssh",
-                profile: { host: "host" },
-                message: "",
-                failNotFound: false,
-            });
-            expect((await promptApi.promptForProfile("existing-ssh"))?.name).toBe("existing-ssh");
+        it("checks the accepted key again on the credential-bearing connection", async () => {
+            authenticatedKey = Buffer.from("different server key");
+            expect(await wizard.promptForProfile()).toBeUndefined();
+            expect(Client.prototype.exec).not.toHaveBeenCalled();
+            expect(createProfile).not.toHaveBeenCalled();
+            expect(updateProperty).not.toHaveBeenCalled();
+        });
+
+        it("uses known_hosts trust without prompting or writing a profile pin", async () => {
+            vi.mocked(SshKnownHosts.verify).mockReturnValue({ status: "trusted" });
+            expect((await wizard.promptForProfile())?.name).toBe("mainframe");
+            expect(Gui.showQuickPick).not.toHaveBeenCalled();
+            expect(updateProperty).not.toHaveBeenCalled();
+        });
+
+        it("reports a revoked key and stops before collecting credentials", async () => {
+            vi.mocked(SshKnownHosts.verify).mockReturnValue({ status: "revoked" });
+            const error = vi.spyOn(vscode.window, "showErrorMessage");
+            expect(await wizard.promptForProfile()).toBeUndefined();
+            expect(error).toHaveBeenCalledOnce();
+            expect(vscode.window.showInputBox).not.toHaveBeenCalled();
+            expect(Gui.showQuickPick).not.toHaveBeenCalled();
+            expect(createProfile).not.toHaveBeenCalled();
+        });
+
+        it("preserves the name and skips validation for the SDK's named-profile shortcut", async () => {
+            const named = new VscePromptApi({
+                getAllProfiles: () => [{ profName: "existing" }],
+                mergeArgsForProfile: () => ({ knownArgs: [{ argName: "host", argValue: "mainframe" }] }),
+            } as unknown as imperative.ProfileInfo);
+            expect((await named.promptForProfile("existing"))?.name).toBe("existing");
+            expect(Client.prototype.connect).not.toHaveBeenCalled();
         });
     });
 
@@ -112,13 +168,13 @@ describe("VscePromptApi", () => {
         });
 
         it("should show a warning message", () => {
-            const spy = vi.spyOn(vscode.window, "showWarningMessage").mockReturnValue(undefined);
+            const spy = vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValue(undefined);
             (api as any).showMessage("careful", MESSAGE_TYPE.WARNING);
             expect(spy).toHaveBeenCalledWith("careful");
         });
 
         it("should show an error message", () => {
-            const spy = vi.spyOn(vscode.window, "showErrorMessage").mockReturnValue(undefined);
+            const spy = vi.spyOn(vscode.window, "showErrorMessage").mockResolvedValue(undefined);
             (api as any).showMessage("oops", MESSAGE_TYPE.ERROR);
             expect(spy).toHaveBeenCalledWith("oops");
         });
@@ -237,6 +293,7 @@ describe("VscePromptApi", () => {
 
         it("should map separator items to a separator-kind QuickPick item", async () => {
             api = makeApi();
+            let accept: () => void;
             const qp = {
                 items: [],
                 title: "",
@@ -244,14 +301,14 @@ describe("VscePromptApi", () => {
                 selectedItems: [{ label: "HostA", description: "desc" }],
                 onDidChangeValue: vi.fn(() => ({ dispose: vi.fn() })),
                 onDidAccept: vi.fn((cb) => {
-                    qp._accept = cb;
+                    accept = cb;
                     return { dispose: vi.fn() };
                 }),
                 onDidHide: vi.fn(() => ({ dispose: vi.fn() })),
-                show: vi.fn(() => qp._accept()),
+                show: vi.fn(() => accept()),
                 hide: vi.fn(),
             };
-            vi.spyOn(vscode.window, "createQuickPick").mockReturnValue(qp);
+            vi.spyOn(vscode.window, "createQuickPick").mockReturnValue(qp as unknown as vscode.QuickPick<vscode.QuickPickItem>);
 
             await (api as any).showCustomMenu({
                 items: [

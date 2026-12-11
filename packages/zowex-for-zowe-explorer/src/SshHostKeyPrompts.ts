@@ -9,16 +9,23 @@
  *
  */
 
-import { SshHostKeyVerifier, type SshSession } from "@zowe/zos-uss-for-zowe-sdk";
+import { type ISshHostKeyVerifierOptions, SshHostKeyVerifier, type SshSession } from "@zowe/zos-uss-for-zowe-sdk";
 import { Gui, imperative } from "@zowe/zowe-explorer-api";
 import * as vscode from "vscode";
 
 /** VS Code prompts and profile persistence for the SDK's SSH trust workflow. */
 export class SshHostKeyPrompts {
     public static attach(session: SshSession, onTrust: (key: string) => void | Promise<void>): void {
-        SshHostKeyVerifier.attach(session, {
-            onChanged: (info) => {
-                const hostname = session.ISshSession.hostname ?? "";
+        SshHostKeyVerifier.attach(
+            session,
+            this.options(() => session.ISshSession.hostname, onTrust)
+        );
+    }
+
+    public static options(getHostname: () => string | undefined, onTrust: (key: string) => void | Promise<void>): ISshHostKeyVerifierOptions {
+        return {
+            onChanged: (info): void => {
+                const hostname = getHostname() ?? "";
                 const message = info.knownHosts
                     ? vscode.l10n.t(
                           "Host key verification failed for {0}. The server's host key does not match known_hosts. " +
@@ -39,8 +46,8 @@ export class SshHostKeyPrompts {
                 imperative.Logger.getAppLogger().error(message);
                 Gui.errorMessage(message);
             },
-            confirm: async (info) => {
-                const hostname = session.ISshSession.hostname ?? "";
+            confirm: async (info): Promise<boolean> => {
+                const hostname = getHostname() ?? "";
                 const trust = vscode.l10n.t("Trust and continue");
                 const choice = await Gui.showQuickPick([trust, vscode.l10n.t("Cancel")], {
                     title: vscode.l10n.t("The authenticity of host '{0}' can't be established", hostname),
@@ -55,11 +62,11 @@ export class SshHostKeyPrompts {
                 return choice === trust;
             },
             save: (key) => Promise.resolve(onTrust(key)),
-            onSaveError: (err) => {
+            onSaveError: (err): void => {
                 imperative.Logger.getAppLogger().error("Could not save SSH host key: %s", err.message);
                 Gui.warningMessage(vscode.l10n.t("Could not save the host key to the ssh profile; you may be asked to confirm it again next time."));
             },
-        });
+        };
     }
 
     public static async saveHostKey(profile: imperative.IProfileLoaded, profileInfo: imperative.ProfileInfo, key: string): Promise<void> {

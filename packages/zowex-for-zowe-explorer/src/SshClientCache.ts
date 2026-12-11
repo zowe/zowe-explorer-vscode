@@ -116,6 +116,12 @@ export class SshClientCache extends vscode.Disposable {
      * @returns true if a usable version of the SSH backend server is detected on the user's path
      */
     public async detectServerOnPath(session: SshSession | SessionContext): Promise<string | undefined> {
+        if (!(session instanceof SessionContext)) {
+            using context = new SessionContext(session);
+            return await this.detectServerOnPath(context);
+        }
+        // Complete host verification before treating shell lookup errors as a missing binary.
+        await session.getSsh();
         try {
             const pathServer = await ZSshUtils.detectServerOnPath(session);
             imperative.Logger.getAppLogger().debug("detectServerOnPath return value: %s", JSON.stringify(pathServer));
@@ -180,9 +186,10 @@ export class SshClientCache extends vscode.Disposable {
                     requests: replayRequests,
                     useNativeSsh,
                 });
-                imperative.Logger.getAppLogger().debug(`Server version: ${newClient.serverVersion}`);
+                const serverVersion = newClient.serverInfo?.version;
+                imperative.Logger.getAppLogger().debug(`Server version: ${serverVersion}`);
                 serverNotFound = false;
-                if (ZSshUtils.checkIfOutdated(newClient.serverVersion)) {
+                if (ZSshUtils.checkIfOutdated(serverVersion)) {
                     // assume autoUpdate is allowed unless the SSH profile says otherwise
                     if (profile.profile?.autoUpdate === false) {
                         imperative.Logger.getAppLogger().warn(`Profile has autoUpdate set to false, skipping update for ${profile.name}`);
@@ -274,11 +281,17 @@ export class SshClientCache extends vscode.Disposable {
     }
 
     public createSession(profile: imperative.IProfileLoaded): SshSession {
-        const session = ZSshUtils.buildSession(profile.profile!);
-        SshHostKeyPrompts.attach(session, async (key) => {
-            profile.profile!.hostKey = key;
-            await SshHostKeyPrompts.saveHostKey(profile, await this.mProfilesCache.getProfileInfo(), key);
-        });
+        const properties = profile.profile!;
+        const session: SshSession = ZSshUtils.buildSession(
+            properties,
+            SshHostKeyPrompts.options(
+                () => session.ISshSession.hostname,
+                async (key) => {
+                    properties.hostKey = key;
+                    await SshHostKeyPrompts.saveHostKey(profile, await this.mProfilesCache.getProfileInfo(), key);
+                }
+            )
+        );
         return session;
     }
 

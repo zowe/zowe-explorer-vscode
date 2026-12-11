@@ -9,6 +9,7 @@
  *
  */
 import { ExtensionContext } from "vscode";
+import { ImperativeError } from "@zowe/imperative";
 import { Utilities } from "../src/Utilities";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext, ZSshUtils } from "@zowe/zowex-for-zowe-sdk";
@@ -132,6 +133,9 @@ vi.mock("../src/SshErrorHandler", () => ({
 vi.mock("@zowe/zowex-for-zowe-sdk", () => ({
     SessionContext: class {
         public constructor(public readonly session: unknown) {}
+        public getSsh(): Promise<void> {
+            return Promise.resolve();
+        }
         public [Symbol.dispose](): void {}
     },
     ZSshUtils: {
@@ -210,6 +214,26 @@ describe("Utilities", () => {
     });
 
     describe("connectCallback", () => {
+        it("stops deployment when host verification fails during path detection", async () => {
+            const { VscePromptApi } = await vi.importMock("../src/VscePromptApi");
+            const { ConfigUtils } = await vi.importMock("../src/ConfigUtils");
+            const { deployWithProgress } = await vi.importMock("../src/ServerDeployment");
+            const { ZoweVsCodeExtension } = await vi.importMock("@zowe/zowe-explorer-api");
+            const promptForDeployDirectory = vi.fn();
+            VscePromptApi.mockImplementation(function () {
+                return { promptForProfile: vi.fn().mockResolvedValue({ name: "named", profile: { host: "host" } }), promptForDeployDirectory };
+            });
+            vi.spyOn(ConfigUtils, "getServerPath").mockReturnValue(undefined);
+            const denied = new Error("Host denied (verification failed)");
+            vi.mocked(SshClientCache.inst.detectServerOnPath).mockRejectedValueOnce(denied);
+
+            const api = ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi();
+            await expect((Utilities as any).connectCallback(api, "named")).rejects.toBe(denied);
+            expect(promptForDeployDirectory).not.toHaveBeenCalled();
+            expect(ZSshUtils.lacksWriteAccess).not.toHaveBeenCalled();
+            expect(deployWithProgress).not.toHaveBeenCalled();
+        });
+
         it("should deploy the server and report success when a profile and directory are chosen", async () => {
             const mockedExplorer = await vi.importMock("@zowe/zowe-explorer-api");
             const mockedConfig = await vi.importMock("../src/ConfigUtils");
@@ -441,7 +465,8 @@ describe("Utilities", () => {
 
             expect(endSpy).toHaveBeenCalledWith(profile);
             expect(showSessionSpy).toHaveBeenCalledWith("myProf", false, api);
-            expect(uninstallSpy).toHaveBeenCalledWith({ ISshSession: {} }, "/server/path", { onError: expect.any(Function) });
+            expect(uninstallSpy).toHaveBeenCalledWith(expect.any(SessionContext), "/server/path", { onError: expect.any(Function) });
+            expect(uninstallSpy).toHaveBeenCalledBefore(showSessionSpy);
             expect(showMessageSpy).toHaveBeenCalledTimes(1);
         });
 
@@ -480,6 +505,44 @@ describe("Utilities", () => {
             expect(showMessageSpy).toHaveBeenCalledWith(expect.stringMatching(/\bfrom myProf$/));
         });
 
+        it("keeps the active connection and tree history when uninstall host verification is declined", async () => {
+            const { VscePromptApi } = await vi.importMock("../src/VscePromptApi");
+            const { ConfigUtils } = await vi.importMock("../src/ConfigUtils");
+            const { ZoweVsCodeExtension, Gui } = await vi.importMock("@zowe/zowe-explorer-api");
+            VscePromptApi.mockImplementation(function () {
+                return { promptForProfile: vi.fn().mockResolvedValue({ name: "named", profile: { host: "host" } }) };
+            });
+            vi.spyOn(ConfigUtils, "getServerPath").mockReturnValue("/server/path");
+            const denied = new Error("Host denied (verification failed)");
+            vi.spyOn(SessionContext.prototype, "getSsh").mockRejectedValue(denied);
+            const api = ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi();
+
+            await expect((Utilities as any).uninstallCallback(api, "named")).rejects.toBe(denied);
+            expect(SshClientCache.inst.end).not.toHaveBeenCalled();
+            expect(ZSshUtils.uninstallServer).not.toHaveBeenCalled();
+            expect(ConfigUtils.showSessionInTree).not.toHaveBeenCalled();
+            expect(Gui.showMessage).not.toHaveBeenCalled();
+        });
+
+        it("keeps the profile visible when the SDK reports an expired password through its callback", async () => {
+            const { VscePromptApi } = await vi.importMock("../src/VscePromptApi");
+            const { ConfigUtils } = await vi.importMock("../src/ConfigUtils");
+            const { ZoweVsCodeExtension, Gui } = await vi.importMock("@zowe/zowe-explorer-api");
+            VscePromptApi.mockImplementation(function () {
+                return { promptForProfile: vi.fn().mockResolvedValue({ name: "named", profile: { host: "host" } }) };
+            });
+            vi.spyOn(ConfigUtils, "getServerPath").mockReturnValue("/server/path");
+            const expired = new ImperativeError({ msg: "Password expired", errorCode: "EPASSWD_EXPIRED" });
+            vi.mocked(ZSshUtils.uninstallServer).mockImplementationOnce(async (_session, _path, options) => {
+                await options!.onError!(expired, "unlink");
+            });
+            const api = ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi();
+
+            await expect((Utilities as any).uninstallCallback(api, "named")).rejects.toBe(expired);
+            expect(ConfigUtils.showSessionInTree).not.toHaveBeenCalled();
+            expect(Gui.showMessage).not.toHaveBeenCalled();
+        });
+
         it("should propagate a rejection from ZSshUtils.uninstallServer", async () => {
             const mockedExplorer = await vi.importMock("@zowe/zowe-explorer-api");
             const mockedConfig = await vi.importMock("../src/ConfigUtils");
@@ -496,6 +559,8 @@ describe("Utilities", () => {
 
             const api = mockedExplorer.ZoweVsCodeExtension.getZoweExplorerApi().getExplorerExtenderApi();
             await expect((Utilities as any).uninstallCallback(api, "myProf")).rejects.toThrow("uninstall failed");
+            expect(mockedConfig.ConfigUtils.showSessionInTree).not.toHaveBeenCalled();
+            expect(mockedExplorer.Gui.showMessage).not.toHaveBeenCalled();
         });
     });
 });

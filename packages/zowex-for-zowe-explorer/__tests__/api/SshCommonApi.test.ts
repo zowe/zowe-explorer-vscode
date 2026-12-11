@@ -90,7 +90,7 @@ describe("SshCommonApi", () => {
 
             expect(sess).toEqual(mockSession);
             expect(buildSessionSpy).toHaveBeenCalledTimes(1);
-            expect(buildSessionSpy).toHaveBeenCalledWith({ data: "fake" });
+            expect(buildSessionSpy).toHaveBeenCalledWith({ data: "fake" }, expect.objectContaining({ confirm: expect.any(Function) }));
         });
 
         it("should fall back to this.profile when no profile argument is provided", () => {
@@ -102,7 +102,7 @@ describe("SshCommonApi", () => {
             const sess = commonApi.getSshSession();
 
             expect(sess).toEqual(mockSession);
-            expect(buildSessionSpy).toHaveBeenCalledWith({ name: "profileInstance" });
+            expect(buildSessionSpy).toHaveBeenCalledWith({ name: "profileInstance" }, expect.objectContaining({ confirm: expect.any(Function) }));
         });
     });
 

@@ -105,19 +105,26 @@ export class Utilities {
             return;
         }
 
-        SshClientCache.inst.end(profile);
         const serverPath = ConfigUtils.getServerPath(profile.profile);
         if (serverPath == null) {
             return;
         }
 
-        await ConfigUtils.showSessionInTree(profile.name!, false, zoweExplorerApi);
+        using session = new SessionContext(SshClientCache.inst.createSession(profile));
+        await session.getSsh();
+        SshClientCache.inst.end(profile);
 
-        // Create error callback for uninstall operation
         const errorCallback = SshErrorHandler.getInstance().createErrorCallback(ZoweExplorerApiType.All, "Server uninstall");
-        await ZSshUtils.uninstallServer(SshClientCache.inst.createSession(profile), serverPath, {
-            onError: errorCallback,
+        await ZSshUtils.uninstallServer(session, serverPath, {
+            onError: (err, operation) => {
+                // SDK 1.2.1 otherwise resolves uninstall after reporting an expired password.
+                if (err instanceof ImperativeError && err.errorCode === "EPASSWD_EXPIRED") {
+                    throw err;
+                }
+                return errorCallback(err, operation);
+            },
         });
+        await ConfigUtils.showSessionInTree(profile.name!, false, zoweExplorerApi);
 
         const infoMsg = `Uninstalled zo server from ${(profile.profile.host as string) ?? profile.name}`;
         imperative.Logger.getAppLogger().info(infoMsg);
