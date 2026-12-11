@@ -140,6 +140,11 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
                     if (!fsEntry.entries.has(job.jobid)) {
                         const newJob = new JobEntry(job.jobid);
                         newJob.job = job;
+                        // Give listed jobs the same metadata as createDirectory, so a spool entry can be written under them later
+                        newJob.metadata = {
+                            profile: fsEntry.metadata?.profile ?? uriInfo.profile,
+                            path: path.posix.join(fsEntry.metadata?.path ?? "/", job.jobid),
+                        };
                         fsEntry.entries.set(job.jobid, newJob);
                     }
                 }
@@ -472,18 +477,20 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
             AuthUtils.ensureAuthNotCancelled(metadata.profile);
             await AuthHandler.waitForUnlock(metadata.profile);
 
-            // Get job by job ID
+            // Get the job by its ID. Not every JES API honors a `jobid` filter in getJobsByParameters (FTP and SSH ignore it),
+            // so ask for the job itself and check that the host returned the requested job before caching anything.
             let job: IJob;
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const jobs = await jesApi.getJobsByParameters({ jobid: jobId });
-                if (!jobs || jobs.length === 0) {
-                    throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
-                }
-                job = jobs[0];
+                job = await jesApi.getJob(jobId);
             });
+            if (job?.jobid == null || job.jobid.toUpperCase() !== jobId.toUpperCase()) {
+                throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+            }
             this.createDirectory(jobUri, { job });
         }
         const jobEntry = this._lookupAsDirectory(jobUri, false) as JobEntry;
+        // A job entry listed before its metadata was tracked needs it before spool entries are written under it
+        jobEntry.metadata ??= { profile: metadata.profile, path: `/${jobId}` };
 
         // Fetch spool files for the job if not already loaded
         if (jobEntry.entries.size === 0) {
