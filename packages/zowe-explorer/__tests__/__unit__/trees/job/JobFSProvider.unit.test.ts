@@ -22,6 +22,7 @@ import {
     imperative,
     MainframeInteraction,
 } from "@zowe/zowe-explorer-api";
+import * as zosjobs from "@zowe/zos-jobs-for-zowe-sdk";
 import { createIProfile } from "../../../__mocks__/mockCreators/shared";
 import { createIJobFile, createIJobObject } from "../../../__mocks__/mockCreators/jobs";
 import { ZoweExplorerApiRegister } from "../../../../src/extending/ZoweExplorerApiRegister";
@@ -145,6 +146,29 @@ describe("stat", () => {
             // The FTP API returns an empty job object when it cannot find the job
             jesApi.getJob.mockResolvedValue({ ...createIJobObject(), jobid: "" });
             await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when z/OSMF lists no job with that ID", async () => {
+            // The z/OSMF JES API delegates to the SDK's GetJobs.getJob, which throws when the job list is empty
+            vi.spyOn(zosjobs.GetJobs, "getJobsCommon").mockResolvedValue([]);
+            const session = { ISession: { protocol: "https", hostname: "example.invalid", port: 443, basePath: "", type: "basic" } };
+            jesApi.getJob.mockImplementation((jobid: string) => zosjobs.GetJobs.getJob(session as any, jobid));
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(zosjobs.GetJobs.getJobsCommon).toHaveBeenCalledWith(session, { jobid: "JOB1234", owner: "*" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when the host returns HTTP 404 for the job", async () => {
+            jesApi.getJob.mockRejectedValue(new imperative.ImperativeError({ msg: "Job not found", errorCode: "404" }));
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("propagates other host errors unchanged", async () => {
+            const error = new imperative.ImperativeError({ msg: "Server error", errorCode: "500" });
+            jesApi.getJob.mockRejectedValue(error);
+            await expect(statAsync(spoolUri)).rejects.toBe(error);
             expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
         });
 

@@ -28,6 +28,7 @@ import {
     FsAbstractUtils,
     ZoweExplorerApiType,
     AuthHandler,
+    imperative,
 } from "@zowe/zowe-explorer-api";
 import { IDownloadSpoolContentParms, IJob, IJobFile } from "@zowe/zos-jobs-for-zowe-sdk";
 import { Profiles } from "../../configuration/Profiles";
@@ -481,7 +482,15 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
             // so ask for the job itself and check that the host returned the requested job before caching anything.
             let job: IJob;
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                job = await jesApi.getJob(jobId);
+                try {
+                    job = await jesApi.getJob(jobId);
+                } catch (err) {
+                    // The z/OSMF SDK's GetJobs.getJob reports an empty job list as an ImperativeError with no HTTP status
+                    if (Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || err?.causeErrors === "Zero jobs were returned.") {
+                        throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+                    }
+                    throw err;
+                }
             });
             if (job?.jobid == null || job.jobid.toUpperCase() !== jobId.toUpperCase()) {
                 throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
