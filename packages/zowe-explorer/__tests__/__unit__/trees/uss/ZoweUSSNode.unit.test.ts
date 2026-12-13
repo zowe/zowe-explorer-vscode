@@ -1452,7 +1452,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
             expect(second.contextValue).toBe(Constants.USS_DIR_CONTEXT + Constants.SYMLINK_SUFFIX);
             expect(second.command).toBeUndefined();
             expect(second.iconPath).toBe(IconGenerator.getIconById(IconUtils.IconId.symlinkFolder).path);
-            // The old file entry is removed before the folder entry is created, and the folder entry is kept
+            // The old file entry is removed before the folder entry is created  and the folder entry is kept
             expect(calls).toEqual([`removeEntry ${childPath}`, `createLocalDirectory ${childPath}`]);
             expect(entries.get(childPath)).toBe("directory");
         });
