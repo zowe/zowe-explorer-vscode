@@ -40,6 +40,9 @@ jobs:
       - name: Package VSIX
         run: pnpm package
         working-directory: packages/zowe-explorer
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Archive VSIX artifact
         uses: actions/upload-artifact@v4
