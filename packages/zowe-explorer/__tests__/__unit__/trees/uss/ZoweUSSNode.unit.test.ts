@@ -1324,7 +1324,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
         expect(SharedContext.isSymlink(child)).toBe(true);
         expect(child.command).toBeUndefined();
         expect(child.iconPath).toBe(IconGenerator.getIconById(IconUtils.IconId.symlinkFolder).path);
-        expect(globalMocks.FileSystemProvider.createDirectory).toHaveBeenCalledWith(child.resourceUri);
+        expect(globalMocks.FileSystemProvider.createLocalDirectory).toHaveBeenCalledWith(child.resourceUri);
     });
 
     it("Tests that getChildren() treats a symlink to a file as an openable file", async () => {
@@ -1394,8 +1394,8 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
             const spies = [
                 vi.spyOn(UssFSProvider.instance, "exists").mockImplementation((uri) => entries.has(uri.path)),
                 vi.spyOn(UssFSProvider.instance, "createParentDirectories").mockImplementation((() => undefined) as any),
-                vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation(((uri: vscode.Uri) => {
-                    calls.push(`createDirectory ${uri.path}`);
+                vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(((uri: vscode.Uri) => {
+                    calls.push(`createLocalDirectory ${uri.path}`);
                     entries.set(uri.path, "directory");
                 }) as any),
                 vi.spyOn(UssFSProvider.instance, "createEntry").mockImplementation(((uri: vscode.Uri) => {
@@ -1453,7 +1453,7 @@ describe("ZoweUSSNode Unit Tests - Function node.getChildren()", () => {
             expect(second.command).toBeUndefined();
             expect(second.iconPath).toBe(IconGenerator.getIconById(IconUtils.IconId.symlinkFolder).path);
             // The old file entry is removed before the folder entry is created, and the folder entry is kept
-            expect(calls).toEqual([`removeEntry ${childPath}`, `createDirectory ${childPath}`]);
+            expect(calls).toEqual([`removeEntry ${childPath}`, `createLocalDirectory ${childPath}`]);
             expect(entries.get(childPath)).toBe("directory");
         });
 

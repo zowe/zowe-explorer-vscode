@@ -176,6 +176,7 @@ describe("AttributeView unit tests - symbolic links", () => {
 
     beforeEach(() => {
         vi.spyOn(UssFSProvider.instance, "createDirectory").mockImplementation((() => undefined) as any);
+        vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation((() => undefined) as any);
         vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValue({
             updateAttributes: vi.fn(),
             getTag: () => Promise.resolve("UTF-8"),
