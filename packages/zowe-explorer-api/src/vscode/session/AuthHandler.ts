@@ -16,6 +16,7 @@ import { IZoweTreeNode } from "../../tree";
 import { E_CANCELED, Mutex } from "async-mutex";
 import * as vscode from "vscode";
 import { ZoweVsCodeExtension } from "../ZoweVsCodeExtension";
+import { ProfilesCache } from "../../profiles/ProfilesCache";
 
 /**
  * @brief individual authentication methods (also supports a `ProfilesCache` class)
@@ -116,7 +117,8 @@ export class AuthHandler {
      * @throws {Error} If the profile type is not supported by the common APIs in the Zowe Explorer API register
      */
     public static getSessFromProfile(profile: imperative.IProfileLoaded): imperative.Session {
-        return ZoweVsCodeExtension.getZoweExplorerApi().getCommonApi(profile).getSession(profile);
+        const commonApi = ZoweVsCodeExtension.getZoweExplorerApi().getCommonApi(profile);
+        return commonApi.getSession(ProfilesCache.withTokenTypeForAuthOrder(profile, commonApi));
     }
 
     /**
@@ -142,7 +144,15 @@ export class AuthHandler {
      * @throws {Error} If the profile type is not supported by the common APIs in the Zowe Explorer API register
      */
     public static sessTypeFromProfile(profile: imperative.IProfileLoaded): imperative.SessConstants.AUTH_TYPE_CHOICES {
-        return AuthHandler.sessTypeFromSession(AuthHandler.getSessFromProfile(profile));
+        try {
+            const session = AuthHandler.getSessFromProfile(profile);
+            if (session?.ISession && !session.ISession.type) {
+                imperative.AuthOrder.addCredsToSession(session.ISession, ProfilesCache.getCommandArgs(profile));
+            }
+            return AuthHandler.sessTypeFromSession(session);
+        } catch {
+            return imperative.SessConstants.AUTH_TYPE_NONE;
+        }
     }
 
     /**
