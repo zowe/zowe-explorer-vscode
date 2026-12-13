@@ -6,12 +6,22 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 ### New features and enhancements
 
+- Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
+- Added the static `ProfilesCache.getCommandArgs` method, which builds command arguments from a loaded profile for use with Imperative's `AuthOrder` class. `AuthOrder` manages the order in which authentication methods (such as basic, token, bearer, and certificate) are attempted for a session, based on the profile's `authOrder` property. This allows Zowe Explorer to apply the configured authentication order without depending on the z/OSMF API classes. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
+
+### Bug fixes
+
+- Fixed an issue where `AuthHandler.sessTypeFromProfile`, which returns the authentication type (such as basic, token, bearer, or certificate) that a profile's session will use, returned no authentication type for sessions that had not yet resolved their credentials. The function now resolves the type from the profile's `authOrder` and returns `none` instead of throwing if the session information cannot be retrieved. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
+
+## `3.7.0`
+
+### New features and enhancements
+
 - Added the optional `onProfileValidated`, `onProfileInvalidated`, and `onProfileHidden` events to `IRegisterClient` so extenders can react when a profile is validated as active, validated as inactive, or hidden from the tree views. Each event provides the full `IProfileLoaded` object. [#4492](https://github.com/zowe/zowe-explorer-vscode/issues/4492)
 - Deprecated the `CertificateOptions` interface in the `PromptCredentials.ts` file, which was formerly only used by a private method in the `ZoweVsCodeExtension` class. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added the `promptCertificate` method to the `ProfilesCache` class, which opens a certificate wizard UI allowing the user to save certificate file paths used for authentication. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added the `supportsCertAuth` method to the `MainframeInteraction.ICommon` interface so that extenders can indicate if their API supports certificate authentication. [#4531](https://github.com/zowe/zowe-explorer-vscode/pull/4531)
 - Added support for the `tsoAccount` and `tsoProcedure` z/OSMF profile properties, which are now passed as the `X-IBM-Request-Acctnum` and `X-IBM-Request-Proc` z/OSMF headers on data set operations that support them. [#4485] (https://github.com/zowe/zowe-explorer-vscode/pull/4485)
-- Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added optional `ssoLogin` and `ssoLogout` functions to the `IApiExplorerExtender` interface to expose SSO login and logout capabilities to Zowe Explorer extenders. [#4137](https://github.com/zowe/zowe-explorer-vscode/issues/4137)
 - Added the `vscode-codicon-stylesheet` id to the codicons `<link>` in the webview HTML template so VS Code Elements components can render icons. [#4534](https://github.com/zowe/zowe-explorer-vscode/pull/4534)
 - Added the `changePassword` API which allows the user to update their password on the remote system, alongside its `IChangePasswordResponse` interface. [#4212](https://github.com/zowe/zowe-explorer-vscode/pull/4212)

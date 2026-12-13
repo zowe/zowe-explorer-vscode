@@ -125,7 +125,7 @@ export class ZoweUSSNode extends ZoweTreeNode implements IZoweUSSTreeNode {
                 path: path.posix.join("/", sessionLabel, this.fullPath),
             });
             if (isSession) {
-                UssFSProvider.instance.createDirectory(this.resourceUri);
+                UssFSProvider.instance.createLocalDirectory(this.resourceUri);
                 const toolTipList: string[] = [];
                 toolTipList.push(`${vscode.l10n.t("Profile: ")}${opts.label}`);
                 toolTipList.push(`${vscode.l10n.t("Profile Type: ")}${opts.profile.type}`);
@@ -239,7 +239,7 @@ export class ZoweUSSNode extends ZoweTreeNode implements IZoweUSSTreeNode {
         ZoweLogger.trace(`ZoweUSSNode.getChildren called for ${this.label as string}.`);
         if ((!this.fullPath && SharedContext.isSession(this)) || SharedContext.isDocument(this)) {
             const placeholder = new ZoweUSSNode({
-                label: vscode.l10n.t("Use the Search button to list USS files"),
+                label: vscode.l10n.t("Use the search button 🔎 to list USS files"),
                 collapsibleState: vscode.TreeItemCollapsibleState.None,
                 parentNode: this,
                 contextOverride: Constants.INFORMATION_CONTEXT,
@@ -283,7 +283,7 @@ export class ZoweUSSNode extends ZoweTreeNode implements IZoweUSSTreeNode {
                 }
                 this.children = [];
                 const placeholder = new ZoweUSSNode({
-                    label: vscode.l10n.t("Use the Search button to list USS files"),
+                    label: vscode.l10n.t("Use the search button 🔎 to list USS files"),
                     collapsibleState: vscode.TreeItemCollapsibleState.None,
                     parentNode: this,
                     contextOverride: Constants.INFORMATION_CONTEXT,
@@ -376,7 +376,7 @@ export class ZoweUSSNode extends ZoweTreeNode implements IZoweUSSTreeNode {
                 // Create an entry for the USS folder if it doesn't exist.
                 if (!UssFSProvider.instance.exists(ussNode.resourceUri)) {
                     UssFSProvider.instance.createParentDirectories(ussNode.resourceUri);
-                    UssFSProvider.instance.createDirectory(ussNode.resourceUri);
+                    UssFSProvider.instance.createLocalDirectory(ussNode.resourceUri);
                     createdUris.push(ussNode.resourceUri);
                 }
             } else {
