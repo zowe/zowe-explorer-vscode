@@ -1362,7 +1362,7 @@ describe("Shared Actions Unit Tests - Function setEditorReadOnly", () => {
         Object.defineProperty(otherPds, "children", { get: childrenSpy });
         dsTree.mSessionNodes = [fakeNode(dsUri("/sestest"), [otherPds]), undefined];
 
-        await SharedActions.toggleEditorReadOnly(dsUri("/sestest/USER.DATA.PDS/MEMBER1"), true);
+        await SharedActions.setEditorReadOnly(dsUri("/sestest/USER.DATA.PDS/MEMBER1"), true);
     });
 
     it("still sets the state when the file is not loaded in the tree", async () => {

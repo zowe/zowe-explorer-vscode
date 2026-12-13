@@ -17,6 +17,7 @@ import {
     CorrelatedError,
     IZoweTree,
     IZoweTreeNode,
+    IReadOnlyChangeEvent,
     TableViewProvider,
     Validation,
     ZosEncoding,
@@ -496,21 +497,7 @@ export class SharedInit {
             );
 
             ReadOnlyManagement.initialize(context);
-            context.subscriptions.push(
-                ReadOnlyManagement.onDidChange(() => {
-                    for (const [scheme, provider] of [
-                        [ZoweScheme.DS, DatasetFSProvider.instance],
-                        [ZoweScheme.USS, UssFSProvider.instance],
-                    ] as const) {
-                        const events = vscode.workspace.textDocuments
-                            .filter((doc) => (doc.uri.scheme as ZoweScheme) === scheme)
-                            .map((doc) => ({ type: vscode.FileChangeType.Changed, uri: doc.uri }));
-                        if (events.length > 0) {
-                            provider.fireSoon(...events);
-                        }
-                    }
-                })
-            );
+            context.subscriptions.push(ReadOnlyManagement.onDidChange((change) => SharedInit.refreshReadOnlyEditors(change)));
             context.subscriptions.push(
                 vscode.commands.registerCommand("zowe.readOnly.makeReadOnly", async (target: IZoweTreeNode | vscode.Uri) =>
                     SharedActions.setReadOnly(target, true)
@@ -709,6 +696,24 @@ export class SharedInit {
             treeView.onDidChangeVisibility(async () => {
                 await SharedInit.initZoweExplorerUI();
             });
+        }
+    }
+
+    /**
+     * Makes VS Code re check the read-only state of open data set and USS editors after a read-only change.
+     * Only editors the change can affect are rechecked
+     */
+    public static refreshReadOnlyEditors(change: IReadOnlyChangeEvent): void {
+        for (const [scheme, provider] of [
+            [ZoweScheme.DS, DatasetFSProvider.instance],
+            [ZoweScheme.USS, UssFSProvider.instance],
+        ] as const) {
+            const events = vscode.workspace.textDocuments
+                .filter((doc) => (doc.uri.scheme as ZoweScheme) === scheme && ReadOnlyManagement.isAffectedBy(doc.uri, change))
+                .map((doc) => ({ type: vscode.FileChangeType.Changed, uri: doc.uri }));
+            if (events.length > 0) {
+                provider.fireSoon(...events);
+            }
         }
     }
 

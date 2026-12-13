@@ -154,11 +154,33 @@ export class ReadOnlyManagement {
             return;
         }
         const key = ReadOnlyManagement.getKey(uri);
+        let removed = false;
         for (const existing of [...ReadOnlyManagement.overrides.keys()]) {
             if (existing === key || existing.startsWith(`${key}/`)) {
                 ReadOnlyManagement.overrides.delete(existing);
+                removed = true;
             }
         }
+        // The resource's state goes back to what the rules say, e.g. a deleted file that was made writable is read-only again if recreated
+        if (removed) {
+            ReadOnlyManagement.notifyChanged(uri);
+        }
+    }
+
+    /**
+     * Whether a read-only change event can affect a resource.
+     * The event is for the resource or something above it or for no resource (i.e. the rules changed)
+     */
+    public static isAffectedBy(uri: vscode.Uri, change: IReadOnlyChangeEvent): boolean {
+        if (change?.uri == null) {
+            return true;
+        }
+        if (uri?.scheme !== change.uri.scheme || !ReadOnlyManagement.isSupportedUri(uri)) {
+            return false;
+        }
+        const key = ReadOnlyManagement.getKey(uri);
+        const changedKey = ReadOnlyManagement.getKey(change.uri);
+        return key === changedKey || key.startsWith(`${changedKey}/`);
     }
 
     /**
