@@ -24,7 +24,6 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
   return (
     <div
       style={{
-        marginBottom: "12px",
         display: "flex",
         flexDirection: "row",
         gap: "8px",

@@ -4,6 +4,7 @@
     --ce-font-weight-emphasis: 500;
     --ce-transition: 120ms ease-out;
     --ce-font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    --ce-card-heading-inset: 8px;
     --ce-error-color: var(--vscode-errorForeground);
     --ce-error-border: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
     --ce-field-bg: var(--vscode-input-background);
@@ -205,7 +206,6 @@ body.vscode-high-contrast-light {
 /* Shared tree/list rhythm keeps the profile name, type and default aligned in either view. */
 .profile-list-item,
 .profile-tree-item {
-    --profile-row-margin: 2px;
     display: flex;
     align-items: center;
     box-sizing: border-box;
@@ -478,7 +478,7 @@ div:has(> .vscode-panel) {
     max-width: 960px;
     width: 100%;
     margin: 0;
-    padding: 16px;
+    padding: var(--ce-card-heading-inset) 16px 16px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -520,6 +520,9 @@ div:has(> .vscode-panel) {
 }
 
 .profiles-card {
+    --profile-list-gap: 8px;
+    --profile-row-margin: 2px;
+    --profile-scroll-edge-padding: 1px;
     padding: 8px 12px 12px;
     flex-shrink: 0;
 }
@@ -568,7 +571,7 @@ div:has(> .vscode-panel) {
 .section-card > .profile-heading-container,
 .section-card > .defaults-heading-container {
     margin: -8px -12px 8px;
-    padding: 8px 12px;
+    padding: var(--ce-card-heading-inset) 12px;
 }
 
 /* Only rule off the header when there is content below it to separate. */
@@ -576,6 +579,10 @@ div:has(> .vscode-panel) {
 .defaults-section.section-card:has(> .defaults-content) > .defaults-heading-container {
     margin-bottom: 8px;
     border-bottom: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
+}
+
+.profiles-card:has(> .profile-list-container) > .profile-heading-container {
+    margin-bottom: var(--profile-list-gap);
 }
 
 /* Negative margin cancels the header's padding so the hover highlight spans the whole row. */
@@ -607,6 +614,7 @@ div:has(> .vscode-panel) {
     border: none;
     color: var(--vscode-editor-foreground);
     cursor: pointer;
+    font-family: inherit;
     font-size: 14px;
     font-weight: var(--ce-font-weight-emphasis);
 }
@@ -630,6 +638,25 @@ div:has(> .vscode-panel) {
 /* The card header's bottom margin now provides this gap. */
 .config-section.profiles-section .profile-list-container {
     margin-top: 0;
+}
+
+.profile-list-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    flex-shrink: 0;
+    background-color: var(--ce-card-background, var(--vscode-editor-background));
+    /* The first row's margin and the scroll area's edge padding complete the gap. */
+    margin-bottom: calc(var(--profile-list-gap) - var(--profile-row-margin) - var(--profile-scroll-edge-padding));
+}
+
+.profile-list-scroll {
+    flex: 1;
+    overflow: hidden auto;
+    display: flex;
+    flex-direction: column;
+    /* Leave room for the reorder indicator at the scroll area's edges. */
+    padding-block: var(--profile-scroll-edge-padding);
 }
 
 .defaults-toggle-button:hover,
@@ -705,8 +732,7 @@ div:has(> .vscode-panel) {
 
 .profile-heading-container h2 {
     margin: 0;
-    font-size: 16px;
-    margin-bottom: 0;
+    line-height: 1.25;
     min-width: 0;
     white-space: nowrap;
 }
@@ -1696,7 +1722,7 @@ vscode-toolbar-button .codicon {
     .section-card > .profile-heading-container,
     .section-card > .defaults-heading-container {
         margin: -8px -16px 12px -16px;
-        padding: 8px 16px;
+        padding: var(--ce-card-heading-inset) 16px;
     }
 
     .section-card > .profile-heading-container > .profiles-toggle-button,
@@ -1716,7 +1742,6 @@ vscode-toolbar-button .codicon {
     .config-section.profile-details-section > div {
         max-width: none;
         width: 100%;
-        padding: 16px;
         box-sizing: border-box;
     }
 
@@ -1778,7 +1803,7 @@ vscode-toolbar-button .codicon {
     .section-card > .profile-heading-container,
     .section-card > .defaults-heading-container {
         margin: -8px -12px 8px;
-        padding: 8px 12px;
+        padding: var(--ce-card-heading-inset) 12px;
     }
 
     .section-card > .profile-heading-container > .profiles-toggle-button,
@@ -1792,7 +1817,8 @@ vscode-toolbar-button .codicon {
     }
 
     .config-section.profile-details-section > div {
-        padding: 12px;
+        padding-inline: 12px;
+        padding-bottom: 12px;
     }
 
     .config-item-container {
@@ -1859,7 +1885,7 @@ vscode-toolbar-button .codicon {
     .section-card > .profile-heading-container,
     .section-card > .defaults-heading-container {
         margin: -8px -8px 8px;
-        padding: 8px;
+        padding: var(--ce-card-heading-inset) 8px;
     }
 
     .section-card > .profile-heading-container > .profiles-toggle-button,
@@ -1873,7 +1899,8 @@ vscode-toolbar-button .codicon {
     }
 
     .config-section.profile-details-section > div {
-        padding: 8px;
+        padding-inline: 8px;
+        padding-bottom: 8px;
     }
 
     .config-item-container {

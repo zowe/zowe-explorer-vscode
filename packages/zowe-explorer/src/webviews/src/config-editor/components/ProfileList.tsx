@@ -238,16 +238,7 @@ export function ProfileList({
       data-profile-count={filteredProfileKeys.length}
       data-total-profiles={sortedProfileKeys.length}
     >
-      {/* Search and Filter Component - Sticky */}
-      <div
-        style={{
-          position: "sticky",
-          top: 0,
-          backgroundColor: "var(--ce-card-background, var(--vscode-editor-background))",
-          zIndex: 10,
-          flexShrink: 0,
-        }}
-      >
+      <div className="profile-list-toolbar">
         <ProfileSearchFilter
           availableTypes={availableTypes}
           profileSortOrder={profileSortOrder}
@@ -256,14 +247,7 @@ export function ProfileList({
       </div>
       <div
         ref={scrollContainerRef}
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          overflowX: "hidden",
-          display: "flex",
-          flexDirection: "column",
-          padding: "1px 4px",
-        }}
+        className="profile-list-scroll"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             onProfileSelect("");
