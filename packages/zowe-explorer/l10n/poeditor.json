@@ -2378,7 +2378,7 @@
   "Zowe Explorer: Start Polling": "",
   "Zowe Explorer: Stop Polling": "",
   "Zowe Remote SSH for Zowe Explorer": "",
-  "Zowe Remote SSH now verifies the server's SSH host key before sending credentials. If the host key is missing from both the SSH profile and known_hosts, Zowe Explorer shows the fingerprint and asks whether to trust the key. <a>#4668</a>": "",
+  "Zowe Remote SSH now verifies the server's SSH host key before sending credentials. <a>#4668</a>": "",
   "Zowe Remote SSH was previously available as a separate preview extension. Now that it is part of Zowe Explorer, its settings have been renamed to match, so update your settings.json if you previously set any of them:": "",
   "Zowe TSO Command": "",
   "Zowe Unix Command": "",
