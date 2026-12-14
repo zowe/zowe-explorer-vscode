@@ -229,9 +229,14 @@ body.vscode-high-contrast-light {
 
 .profile-list-item.selected,
 .profile-tree-item.selected {
-    background-color: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-activeSelectionBackground));
-    color: var(--vscode-list-inactiveSelectionForeground, var(--vscode-list-activeSelectionForeground));
+    background-color: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+    color: var(--vscode-list-inactiveSelectionForeground, var(--vscode-foreground));
     border-color: var(--vscode-contrastActiveBorder, transparent);
+}
+
+.profile-list-scroll:focus-within :is(.profile-list-item, .profile-tree-item).selected {
+    background-color: var(--vscode-list-activeSelectionBackground, var(--vscode-list-inactiveSelectionBackground));
+    color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
 }
 
 .app-container :is(button, [role="treeitem"], [role="option"], [role="button"], .tab):focus-visible {
@@ -570,15 +575,17 @@ div:has(> .vscode-panel) {
 /* Negative margins let the header span the full card width despite the card's padding. */
 .section-card > .profile-heading-container,
 .section-card > .defaults-heading-container {
+    min-height: 28px;
     margin: -8px -12px 8px;
     padding: var(--ce-card-heading-inset) 12px;
+    border-bottom: 1px solid transparent;
 }
 
 /* Only rule off the header when there is content below it to separate. */
 .profiles-card:has(> .profile-list-container) > .profile-heading-container,
 .defaults-section.section-card:has(> .defaults-content) > .defaults-heading-container {
     margin-bottom: 8px;
-    border-bottom: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
+    border-bottom-color: var(--vscode-editorWidget-border, var(--vscode-panel-border));
 }
 
 .profiles-card:has(> .profile-list-container) > .profile-heading-container {
@@ -626,11 +633,6 @@ div:has(> .vscode-panel) {
     min-width: 0;
 }
 
-.profiles-toggle-button h2,
-.defaults-toggle-button h2 {
-    margin: 0;
-}
-
 .profiles-content {
     margin-top: 16px;
 }
@@ -648,6 +650,10 @@ div:has(> .vscode-panel) {
     background-color: var(--ce-card-background, var(--vscode-editor-background));
     /* The first row's margin and the scroll area's edge padding complete the gap. */
     margin-bottom: calc(var(--profile-list-gap) - var(--profile-row-margin) - var(--profile-scroll-edge-padding));
+}
+
+.profile-list-toolbar .codicon-search {
+    margin-inline: 6px 4px;
 }
 
 .profile-list-scroll {
@@ -720,19 +726,22 @@ div:has(> .vscode-panel) {
     margin-bottom: 8px;
 }
 
+.profiles-toggle-button h2,
+.defaults-toggle-button h2 {
+    margin: 0;
+    line-height: 1.25;
+}
+
 .profile-heading-container {
     display: flex;
     align-items: center;
     justify-content: space-between;
     min-width: 16px;
-    min-height: 32px;
     gap: 8px;
     flex-shrink: 0;
 }
 
 .profile-heading-container h2 {
-    margin: 0;
-    line-height: 1.25;
     min-width: 0;
     white-space: nowrap;
 }
@@ -753,11 +762,6 @@ div:has(> .vscode-panel) {
     align-items: center;
     justify-content: space-between;
     width: 100%;
-}
-
-/* Re-zeroes the margin from `.config-section h2`, which would skew this flex-centered heading above its chevron. */
-.defaults-heading-container h2 {
-    margin: 0;
 }
 
 .config-item {
@@ -3201,6 +3205,7 @@ vscode-single-select.wizard-select {
 .profile-list-item:hover:not(.selected),
 .profile-tree-item:hover:not(.selected):not(.dragging):not(.drag-over) {
     background-color: var(--vscode-list-hoverBackground) !important;
+    color: var(--vscode-list-hoverForeground, var(--vscode-foreground));
 }
 
 /* Fix context menu background in light theme */
@@ -3220,13 +3225,11 @@ vscode-single-select.wizard-select {
 body.vscode-high-contrast .profile-list-item.selected,
 body.vscode-high-contrast .profile-tree-item.selected:not(.drag-over) {
     border: 2px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)) !important;
-    background-color: var(--vscode-list-activeSelectionBackground, rgba(255, 255, 255, 0.1)) !important;
 }
 
 body.vscode-high-contrast-light .profile-list-item.selected,
 body.vscode-high-contrast-light .profile-tree-item.selected:not(.drag-over) {
     border: 3px solid var(--vscode-contrastActiveBorder, #000000) !important;
-    background-color: var(--vscode-list-activeSelectionBackground, rgba(0, 0, 0, 0.05)) !important;
 }
 
 body.vscode-high-contrast .profile-list-item:not(.selected),
@@ -3246,10 +3249,8 @@ body.vscode-high-contrast-light .tab {
 
 body.vscode-high-contrast .section-card,
 body.vscode-high-contrast-light .section-card,
-body.vscode-high-contrast .section-card > .profile-heading-container,
-body.vscode-high-contrast .section-card > .defaults-heading-container,
-body.vscode-high-contrast-light .section-card > .profile-heading-container,
-body.vscode-high-contrast-light .section-card > .defaults-heading-container {
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .profiles-card:has(> .profile-list-container) > .profile-heading-container,
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .defaults-section.section-card:has(> .defaults-content) > .defaults-heading-container {
     border-color: var(--vscode-contrastBorder, var(--vscode-editorWidget-border));
 }
 
@@ -3313,11 +3314,7 @@ body.vscode-high-contrast-light .profile-action-button:focus-visible {
     outline-offset: 1px !important;
 }
 
-/* Prevent gray/custom background highlights from conflicting with native High Contrast borders on hover */
-body.vscode-high-contrast .profile-list-item:hover,
-body.vscode-high-contrast .profile-tree-item:hover,
-body.vscode-high-contrast-light .profile-list-item:hover,
-body.vscode-high-contrast-light .profile-tree-item:hover,
+/* Prevent gray/custom button highlights from conflicting with native High Contrast borders on hover. */
 body.vscode-high-contrast .ce-icon-button:hover,
 body.vscode-high-contrast .action-button:hover,
 body.vscode-high-contrast .profile-action-button:hover,

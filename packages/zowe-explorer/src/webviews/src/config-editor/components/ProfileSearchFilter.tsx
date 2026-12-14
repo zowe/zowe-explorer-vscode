@@ -32,6 +32,7 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
     >
       {/* Search Bar */}
       <VscodeTextfield
+        className="config-input"
         type="text"
         data-testid="profile-search-input"
         placeholder={l10n.t("Search profiles")}
@@ -56,11 +57,12 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
 
       {/* Filter Dropdown */}
       <VscodeSingleSelect
+        className="config-input"
         value={filterType || "all"}
         aria-label={l10n.t("Filter by profile type")}
         onChange={handleFilterChange}
         data-testid="profile-type-filter"
-        style={{ width: "auto", minWidth: "96px" }}
+        style={{ flex: "none", width: "auto", minWidth: "96px" }}
       >
         <VscodeOption value="all">{l10n.t("All types")}</VscodeOption>
         {availableTypes.map((type) => (
