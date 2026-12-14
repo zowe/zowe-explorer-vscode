@@ -31,6 +31,9 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Updated Zowe SDKs to `8.43.0` for technical currency. [#4556](https://github.com/zowe/zowe-explorer-vscode/pull/4556)
 - Fixed incorrect profile validation results for profiles that use certificates or set the `authOrder` property. [#4617](https://github.com/zowe/zowe-explorer-vscode/pull/4617)
 - Fixed job submission from favorited data set searches. Sequential data sets can be submitted, and the job ID link, Open Job, and polling now use the correct profile. [#4352](https://github.com/zowe/zowe-explorer-vscode/issues/4352)
+- Fixed configuration editor refreshes so external file changes appear when you return to the editor and unsaved edits stay available for conflict resolution. The editor also rejects property names that contain periods. [#4645](https://github.com/zowe/zowe-explorer-vscode/pull/4645)
+- Deferred configuration refreshes while Add Property, Profile Wizard, Rename Profile, or New Layer dialogs are open to preserve their target configuration. [#4645](https://github.com/zowe/zowe-explorer-vscode/pull/4645)
+- Fixed an issue where pressing Enter while adding a property in the Profile Wizard could create the profile and discard an unfinished property. [#4645](https://github.com/zowe/zowe-explorer-vscode/pull/4645)
 
 ## `3.6.1`
 

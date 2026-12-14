@@ -1526,6 +1526,7 @@
   "Fixed bug that displayed obsolete profiles in the Zowe Explorer tree views after the associated team configuration file was deleted. <a>#3124</a>": "",
   "Fixed bug where a JSON error occurs for job nodes when collapsing or expanding with a single click. <a>#2121</a>": "",
   "Fixed bug where the list of datasets from a filter search was not re-sorted after a new data set was created in Zowe Explorer. <a>#2473</a>": "",
+  "Fixed configuration editor refreshes so external file changes appear when you return to the editor and unsaved edits stay available for conflict resolution. The editor also rejects property names that contain periods. <a>#4645</a>": "",
   "Fixed conflict resolution being skipped if local and remote file have different contents but are the same size. <a>#2496</a>": "",
   "Fixed confusing wording in the \"Update Credentials\" prompts. The hint \"Leave blank to not store\" was shown even when updating existing credentials, where a blank user name is rejected outright. It is now omitted when updating, and reworded to \"Leave blank to cancel\" elsewhere, to clarify that a blank value cancels the operation rather than clearing any stored credentials. <a>#3744</a>": "",
   "Fixed copy/paste functionality of data sets for extender-type profiles by using SharedContext helper functions. <a>#3815</a>": "",
