@@ -1,0 +1,16 @@
+name: Zowe SDK Compatibility Trigger
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      # No paths filter: a push that reverts the SDK bump must still clear the comment.
+      - name: Signal the default-branch compatibility workflow
+        run: echo 'The compatibility workflow uses this run metadata to find the PR.'
