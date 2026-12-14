@@ -70,12 +70,7 @@ import { IChangePasswordResponse } from "./IChangePasswordResponse";
         }
 
         public static getCommandArgs(profile: imperative.IProfileLoaded): imperative.ICommandArguments {
-            const cmdArgs: imperative.ICommandArguments = {
-                $0: "zowe",
-                _: [""],
-                ...profile.profile,
-            };
-            return cmdArgs;
+            return ProfilesCache.getCommandArgs(profile);
         }
         private _getSession(serviceProfile: imperative.IProfileLoaded): imperative.Session {
             const cmdArgs = CommonApi.getCommandArgs(serviceProfile);
