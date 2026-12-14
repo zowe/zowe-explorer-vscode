@@ -233,7 +233,9 @@ export class SshClientCache extends vscode.Disposable {
                     }
 
                     if (serverShouldDeploy) {
-                        if (await ZSshUtils.lacksWriteAccess(sessionHandle, serverPath)) {
+                        const dirWritable = newClient?.serverInfo?.serverPathWritable;
+                        const lacksWriteAccess = dirWritable == null ? await ZSshUtils.lacksWriteAccess(sessionHandle, serverPath) : !dirWritable;
+                        if (lacksWriteAccess) {
                             if (serverNotFound) {
                                 // the user has no usable instance of the zo server so we should notify them
                                 const errMsg = vscode.l10n.t(SshClientCache.WRITE_ACCESS_TO_SERVER_PATH_ERR, serverPath);
