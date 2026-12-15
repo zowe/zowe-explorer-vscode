@@ -132,11 +132,11 @@ vi.mock("../src/SshErrorHandler", () => ({
 }));
 vi.mock("@zowe/zowex-for-zowe-sdk", () => ({
     SessionContext: class {
-        public constructor(public readonly session: unknown) { }
+        public constructor(public readonly session: unknown) {}
         public getSsh(): Promise<void> {
             return Promise.resolve();
         }
-        public [Symbol.dispose](): void { }
+        public [Symbol.dispose](): void {}
     },
     ZSshUtils: {
         buildSession: vi.fn().mockReturnValue({ ISshSession: {} }),
