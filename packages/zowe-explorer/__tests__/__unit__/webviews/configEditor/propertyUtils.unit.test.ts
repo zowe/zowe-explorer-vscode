@@ -304,6 +304,34 @@ describe("propertyUtils", () => {
             expect(result).toContain("customProp");
             expect(result).toContain("password");
         });
+
+        it("finds a renamed profile's saved properties via its original name", () => {
+            const configsWithParent = [
+                {
+                    configPath,
+                    properties: {
+                        profiles: {
+                            lpar2: {
+                                type: "base",
+                                properties: { host: "parent-host" },
+                                profiles: { zftp: { type: "zowe", properties: { host: "own-host" }, secure: ["user"] } },
+                            },
+                        },
+                    },
+                },
+            ] as any;
+            const result = fetchExistingPropertyKeys({
+                path: ["profiles", "lpar2", "profiles", "zftp_renamed", "properties"],
+                selectedTab: 0,
+                configurations: configsWithParent,
+                schemaValidations: schema,
+                pendingChanges: {},
+                renames: { [configPath]: { "lpar2.zftp": "lpar2.zftp_renamed" } },
+                deletions: {},
+            });
+            expect(result).toContain("host");
+            expect(result).toContain("user");
+        });
     });
 
     describe("fetchInheritedPropertyKeys", () => {

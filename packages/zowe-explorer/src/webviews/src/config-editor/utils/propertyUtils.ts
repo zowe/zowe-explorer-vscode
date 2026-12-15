@@ -12,6 +12,7 @@
 import { getRelevantPropertySchemas, collectSchemaPropertyKeys, collectSchemaPropertyDescriptions } from "./schemaProperties";
 import { extractProfileKeyFromPath, flattenProfiles } from "./configUtils";
 import { getProfileType } from "./profileUtils";
+import { getOriginalProfileKeyWithNested } from "./profileRenames";
 import { SchemaContext, FullConfigContext, RenamesMap, DeletionsMap, SchemaValidationsMap, MergedPropertiesMap } from "../types";
 
 interface PropertyTypeFromSchemaParams {
@@ -141,12 +142,14 @@ export function fetchExistingPropertyKeys(params: FullConfigContext & { path: st
 
     const { configPath } = configurations[selectedTab]!;
     const profileKey = extractProfileKeyFromPath(path);
+    // The saved config only knows a renamed profile by its original name.
+    const savedProfileKey = getOriginalProfileKeyWithNested(profileKey, configPath, renames);
 
     const existingProperties = new Set<string>();
 
     const config = configurations[selectedTab].properties;
     const flatProfiles = flattenProfiles(config.profiles);
-    const currentProfile = flatProfiles[profileKey];
+    const currentProfile = flatProfiles[savedProfileKey];
     if (currentProfile && currentProfile.properties) {
         Object.keys(currentProfile.properties).forEach((key) => existingProperties.add(key));
     }
@@ -156,7 +159,7 @@ export function fetchExistingPropertyKeys(params: FullConfigContext & { path: st
     }
 
     Object.entries(pendingChanges[configPath] ?? {}).forEach(([key, entry]) => {
-        if (entry.profile === profileKey) {
+        if (entry.profile === profileKey || entry.profile === savedProfileKey) {
             const keyParts = key.split(".");
             if (keyParts.includes("properties")) {
                 const propertyName = keyParts[keyParts.length - 1];

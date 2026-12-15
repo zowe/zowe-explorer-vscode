@@ -56,18 +56,28 @@ export function getWizardTypeOptions(params: GetWizardTypeOptionsParams): string
     return Array.from(allTypes).sort((a, b) => a.localeCompare(b));
 }
 
-interface GetWizardPropertyOptionsParams extends WizardSchemaContext {
+interface GetWizardSchemaPropertyKeysParams extends WizardSchemaContext {
     wizardSelectedType: string;
-    wizardProperties: { key: string; value: string | boolean | number | Object; secure?: boolean }[];
 }
 
-export function getWizardPropertyOptions(params: GetWizardPropertyOptionsParams): string[] {
-    const { selectedTab, configurations, schemaValidations, wizardSelectedType, wizardProperties } = params;
+/** Every property key the schema defines for the selected type, regardless of what the wizard already uses. */
+export function getWizardSchemaPropertyKeys(params: GetWizardSchemaPropertyKeysParams): string[] {
+    const { selectedTab, configurations, schemaValidations, wizardSelectedType } = params;
 
     if (selectedTab === null) return [];
 
     const propertySchema = schemaValidations[configurations[selectedTab].configPath]?.propertySchema || {};
-    const allPropertyOptions = collectSchemaPropertyKeys(getRelevantPropertySchemas(propertySchema, wizardSelectedType));
+    return collectSchemaPropertyKeys(getRelevantPropertySchemas(propertySchema, wizardSelectedType));
+}
+
+interface GetWizardPropertyOptionsParams extends GetWizardSchemaPropertyKeysParams {
+    wizardProperties: { key: string; value: string | boolean | number | Object; secure?: boolean }[];
+}
+
+export function getWizardPropertyOptions(params: GetWizardPropertyOptionsParams): string[] {
+    const { wizardProperties } = params;
+
+    const allPropertyOptions = getWizardSchemaPropertyKeys(params);
 
     const usedKeys = new Set(wizardProperties.map((prop) => prop.key));
     return allPropertyOptions.filter((option) => !usedKeys.has(option)).sort((a, b) => a.localeCompare(b));

@@ -1963,6 +1963,12 @@ vscode-single-select.wizard-select {
     position: relative;
 }
 
+.wizard-property-input-container .wizard-error,
+.wizard-property-input-container .wizard-warning {
+    margin-top: 6px;
+    padding: 0 2px 4px;
+}
+
 .wizard-property-value-row {
     display: flex;
     gap: 4px;

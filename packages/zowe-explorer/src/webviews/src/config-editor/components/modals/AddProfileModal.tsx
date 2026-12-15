@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AuthOrderControls } from "../AuthOrderControls";
 import { isAuthOrderProperty, isValidAuthOrder } from "../../utils/authOrder";
 import * as l10n from "@vscode/l10n";
@@ -5,6 +6,7 @@ import { VscodeButton, VscodeTextfield, VscodeSingleSelect, VscodeOption } from 
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { isFileProperty } from "../../utils/propertyUtils";
+import { getAddPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 
 interface AddProfileModalProps {
   isOpen: boolean;
@@ -55,23 +57,20 @@ export function AddProfileModal({
   onCancel,
   focusValueInput = false,
 }: AddProfileModalProps) {
+  // The modal remounts on open, so this is the key it was opened with (e.g. "authOrder" when editing).
+  const [initialKey] = useState(newProfileKey.trim());
+
   if (!isOpen) return null;
 
   const trimmedKey = newProfileKey.trim();
-  let keyValidationWarning: string | undefined;
-  if (trimmedKey) {
-    if (existingPropertyKeys.includes(trimmedKey)) {
-      if (!focusValueInput) {
-        keyValidationWarning = l10n.t("Property already exists in this profile");
-      }
-    } else if (inheritedPropertyKeys.includes(trimmedKey)) {
-      if (!focusValueInput) {
-        keyValidationWarning = l10n.t("Property is inherited from a parent profile");
-      }
-    } else if (allPropertyKeys.length > 0 && !allPropertyKeys.includes(trimmedKey)) {
-      keyValidationWarning = l10n.t("Property is not defined in the schema for this profile");
-    }
-  }
+  const keyValidationWarning = getAddPropertyKeyWarning({
+    key: newProfileKey,
+    initialKey,
+    isEditing: focusValueInput,
+    existingPropertyKeys,
+    inheritedPropertyKeys,
+    allPropertyKeys,
+  });
 
   const isAddDisabled = isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue);
 

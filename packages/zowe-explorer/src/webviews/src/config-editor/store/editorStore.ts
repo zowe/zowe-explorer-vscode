@@ -169,6 +169,7 @@ export function createEditorStore(vscodeApi: ConfigEditorWebviewApi = { postMess
                 [
                     "getWizardTypeOptions",
                     "getWizardPropertyOptions",
+                    "getWizardSchemaPropertyKeys",
                     "getWizardPropertyDescriptions",
                     "getPropertyType",
                     "handleWizardAddProperty",

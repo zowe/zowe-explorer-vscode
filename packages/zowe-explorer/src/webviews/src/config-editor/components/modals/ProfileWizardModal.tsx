@@ -6,6 +6,7 @@ import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { isFileProperty } from "../../utils/propertyUtils";
+import { getWizardPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 import { sanitizeProfileNameSegment } from "../../utils/profileNames";
 import { useEditorFields } from "../../context/EditorStoreContext";
 import { useUtilityHelpers } from "../../hooks/useUtilityHelpers";
@@ -41,6 +42,7 @@ export function ProfileWizardModal() {
     getAvailableProfiles,
     getWizardTypeOptions,
     getWizardPropertyOptions,
+    getWizardSchemaPropertyKeys,
     getWizardPropertyDescriptions,
     wizardProfileNameValidation,
     secureValuesAllowed,
@@ -74,6 +76,7 @@ export function ProfileWizardModal() {
     "getAvailableProfiles",
     "getWizardTypeOptions",
     "getWizardPropertyOptions",
+    "getWizardSchemaPropertyKeys",
     "getWizardPropertyDescriptions",
     "wizardProfileNameValidation",
     "secureValuesAllowed",
@@ -84,25 +87,19 @@ export function ProfileWizardModal() {
   const availableProfiles = getAvailableProfiles();
   const typeOptions = getWizardTypeOptions();
   const propertyOptions = getWizardPropertyOptions();
+  const schemaPropertyKeys = getWizardSchemaPropertyKeys();
   const propertyDescriptions = getWizardPropertyDescriptions();
   const isProfileNameTakenValue = !wizardProfileNameValidation.isValid;
 
   const trimmedWizardKey = wizardNewPropertyKey.trim();
-  const isKeyDuplicate = Boolean(trimmedWizardKey && wizardProperties.some((prop) => prop.key === trimmedWizardKey));
-  const isKeyUnrecognized = Boolean(
-    trimmedWizardKey && !isKeyDuplicate && propertyOptions && propertyOptions.length > 0 && !propertyOptions.includes(trimmedWizardKey)
-  );
+  // Validate against the full schema, not the dropdown options (which shrink as keys are added).
+  const wizardKeyWarning = getWizardPropertyKeyWarning({
+    key: wizardNewPropertyKey,
+    wizardPropertyKeys: wizardProperties.map((prop) => prop.key),
+    schemaPropertyKeys,
+  });
 
-  let wizardKeyError: string | undefined;
-  let wizardKeyWarning: string | undefined;
-  if (isKeyDuplicate) {
-    wizardKeyError = l10n.t("Property key already exists");
-  } else if (isKeyUnrecognized) {
-    wizardKeyWarning = l10n.t("Property is not defined in the schema for this profile");
-  }
-
-  const isAddPropertyDisabled =
-    !trimmedWizardKey || Boolean(wizardKeyError) || (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
+  const isAddPropertyDisabled = !trimmedWizardKey || (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
 
   const canPropertyBeSecureForWizard = useCallback(
     (displayKey: string, profileType: string): boolean => {
@@ -402,7 +399,7 @@ export function ProfileWizardModal() {
                         onCancel();
                       }
                     }}
-                    className={`modal-input wizard-input ${wizardKeyError ? "error" : wizardKeyWarning ? "warning" : ""}`}
+                    className={`modal-input wizard-input ${wizardKeyWarning ? "warning" : ""}`}
                     placeholder={l10n.t("Property key")}
                     style={{ paddingRight: "2rem" }}
                   />
@@ -423,11 +420,6 @@ export function ProfileWizardModal() {
                     </button>
                   )}
                 </div>
-                {wizardKeyError && (
-                  <div className="wizard-error" id="property-key-exists-error">
-                    {wizardKeyError}
-                  </div>
-                )}
                 {wizardKeyWarning && (
                   <div className="wizard-warning" id="property-key-schema-warning">
                     <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
