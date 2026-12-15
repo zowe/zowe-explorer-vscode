@@ -85,12 +85,12 @@ vi.mock("@zowe/zowe-explorer-api", () => {
 vi.mock("@zowe/zowex-for-zowe-sdk", () => {
     return {
         SessionContext: class {
-            public constructor(public readonly session: SshSession) {}
+            public constructor(public readonly session: SshSession) { }
             public get ISshSession() {
                 return this.session.ISshSession;
             }
             public getSsh = vi.fn();
-            public [Symbol.dispose](): void {}
+            public [Symbol.dispose](): void { }
         },
         ZSshClient: {
             create: vi.fn(),
@@ -120,8 +120,8 @@ vi.mock("vscode", () => ({
             return msg;
         }),
     },
-    Disposable: class {},
-    CancellationError: class extends Error {},
+    Disposable: class { },
+    CancellationError: class extends Error { },
     ConfigurationTarget: { Global: 1 },
     ProgressLocation: { Notification: 15 },
     window: {
@@ -374,7 +374,7 @@ describe("SshClientCache", () => {
             cache.detectServerOnPath = vi.fn().mockResolvedValue(undefined);
             await cache.connect(mockProfile);
 
-            expect(deployWithProgress).toHaveBeenCalledWith(expect.anything(), "/mock/server/path");
+            expect(deployWithProgress).toHaveBeenCalledWith(expect.anything(), "/mock/server/path", mockProfile.name);
             expect(ZSshClient.create).toHaveBeenCalledTimes(2);
         });
 
@@ -492,7 +492,7 @@ describe("SshClientCache", () => {
             const context = detectSpy.mock.calls[0][0];
             expect(context).toBeInstanceOf(SessionContext);
             expect(ZSshUtils.lacksWriteAccess).toHaveBeenCalledWith(context, "/mock/server/path");
-            expect(deployWithProgress).toHaveBeenCalledWith(context, "/mock/server/path");
+            expect(deployWithProgress).toHaveBeenCalledWith(context, "/mock/server/path", mockProfile.name);
             expect(disposeSpy).toHaveBeenCalledTimes(1);
         });
 
@@ -929,7 +929,7 @@ describe("SshClientCache", () => {
             const session = (cache as any).mClientSessionMap.get(clientId);
             session.startTime = Date.now() - 70000;
             // Leave the prompt unanswered so it stays on screen for the duration
-            vi.mocked(vscode.window.showErrorMessage).mockReturnValue(new Promise(() => {}) as any);
+            vi.mocked(vscode.window.showErrorMessage).mockReturnValue(new Promise(() => { }) as any);
 
             for (let i = 0; i < 3; i++) {
                 (cache as any).handleClientError(clientId, new Error("Request timed out"));
@@ -1104,7 +1104,7 @@ describe("SshClientCache", () => {
 
         it("should call ZSshClient.create with the correct options and callbacks", async () => {
             const endSpy = vi.spyOn(cache, "end");
-            const handleErrorSpy = vi.spyOn(cache as any, "handleClientError").mockImplementation(() => {});
+            const handleErrorSpy = vi.spyOn(cache as any, "handleClientError").mockImplementation(() => { });
             await (cache as any).buildClient(mockSession, clientId, mockOpts);
 
             expect(ZSshClient.create).toHaveBeenCalledWith(
@@ -1135,7 +1135,7 @@ describe("SshClientCache", () => {
 
         it(
             "should return a parentDir if the server is successfully located on the $PATH and is executable, " +
-                "and the parentDir should be stored in config",
+            "and the parentDir should be stored in config",
             async () => {
                 const binary = "/my/wonderful/dir/zowex";
                 const expectedHost = "expected-host";

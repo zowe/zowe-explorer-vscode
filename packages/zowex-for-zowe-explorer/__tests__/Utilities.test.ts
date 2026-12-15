@@ -132,11 +132,11 @@ vi.mock("../src/SshErrorHandler", () => ({
 }));
 vi.mock("@zowe/zowex-for-zowe-sdk", () => ({
     SessionContext: class {
-        public constructor(public readonly session: unknown) {}
+        public constructor(public readonly session: unknown) { }
         public getSsh(): Promise<void> {
             return Promise.resolve();
         }
-        public [Symbol.dispose](): void {}
+        public [Symbol.dispose](): void { }
     },
     ZSshUtils: {
         buildSession: vi.fn().mockReturnValue({ ISshSession: {} }),
@@ -263,7 +263,7 @@ describe("Utilities", () => {
             const context = deploySpy.mock.calls[0][0];
             expect(context).toBeInstanceOf(SessionContext);
             expect(ZSshUtils.lacksWriteAccess).toHaveBeenCalledWith(context, "/deploy/dir");
-            expect(deploySpy).toHaveBeenCalledWith(context, "/deploy/dir");
+            expect(deploySpy).toHaveBeenCalledWith(context, "/deploy/dir", "myProf");
             expect(disposeSpy).toHaveBeenCalledTimes(1);
             expect(showSessionSpy).toHaveBeenCalledWith("myProf", true, api);
             expect(showMessageSpy).toHaveBeenCalledTimes(1);
