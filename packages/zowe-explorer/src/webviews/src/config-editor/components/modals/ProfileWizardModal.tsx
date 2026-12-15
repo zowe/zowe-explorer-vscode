@@ -6,6 +6,7 @@ import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
+import { getWizardPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 import { sanitizeProfileNameSegment } from "../../utils/profileNames";
 import { useEditorFields } from "../../context/EditorStoreContext";
 import { useUtilityHelpers } from "../../hooks/useUtilityHelpers";
@@ -41,6 +42,7 @@ export function ProfileWizardModal() {
     getAvailableProfiles,
     getWizardTypeOptions,
     getWizardPropertyOptions,
+    getWizardSchemaPropertyKeys,
     getWizardPropertyDescriptions,
     wizardProfileNameValidation,
     secureValuesAllowed,
@@ -74,6 +76,7 @@ export function ProfileWizardModal() {
     "getAvailableProfiles",
     "getWizardTypeOptions",
     "getWizardPropertyOptions",
+    "getWizardSchemaPropertyKeys",
     "getWizardPropertyDescriptions",
     "wizardProfileNameValidation",
     "secureValuesAllowed",
@@ -84,30 +87,21 @@ export function ProfileWizardModal() {
   const availableProfiles = getAvailableProfiles();
   const typeOptions = getWizardTypeOptions();
   const propertyOptions = getWizardPropertyOptions();
+  const schemaPropertyKeys = getWizardSchemaPropertyKeys();
   const propertyDescriptions = getWizardPropertyDescriptions();
   const isProfileNameTakenValue = !wizardProfileNameValidation.isValid;
   const hasInvalidPropertyKey = wizardNewPropertyKey.includes(".");
 
   const trimmedWizardKey = wizardNewPropertyKey.trim();
-  const isKeyDuplicate = Boolean(trimmedWizardKey && wizardProperties.some((prop) => prop.key === trimmedWizardKey));
-  const isKeyUnrecognized = Boolean(
-    trimmedWizardKey && !isKeyDuplicate && propertyOptions && propertyOptions.length > 0 && !propertyOptions.includes(trimmedWizardKey)
-  );
-
-  let wizardKeyError: string | undefined;
-  let wizardKeyWarning: string | undefined;
-  if (hasInvalidPropertyKey) {
-    wizardKeyError = l10n.t("Property keys cannot contain a period (.).");
-  } else if (isKeyDuplicate) {
-    wizardKeyError = l10n.t("Property key already exists");
-  } else if (isKeyUnrecognized) {
-    wizardKeyWarning = l10n.t("Property is not defined in the schema for this profile");
-  }
+  // Validate against the full schema, not the dropdown options (which shrink as keys are added).
+  const wizardKeyWarning = getWizardPropertyKeyWarning({
+    key: wizardNewPropertyKey,
+    wizardPropertyKeys: wizardProperties.map((prop) => prop.key),
+    schemaPropertyKeys,
+  });
 
   const isAddPropertyDisabled =
-    !isValidPropertyKey(trimmedWizardKey) ||
-    Boolean(wizardKeyError) ||
-    (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
+    !isValidPropertyKey(trimmedWizardKey) || (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
 
   const canPropertyBeSecureForWizard = useCallback(
     (displayKey: string, profileType: string): boolean => {
@@ -414,9 +408,11 @@ export function ProfileWizardModal() {
                         onCancel();
                       }
                     }}
-                    className={`modal-input wizard-input ${wizardKeyError ? "error" : wizardKeyWarning ? "warning" : ""}`}
-                    aria-invalid={Boolean(wizardKeyError)}
-                    aria-describedby={wizardKeyError ? "wizard-property-key-error" : wizardKeyWarning ? "property-key-schema-warning" : undefined}
+                    className={`modal-input wizard-input ${hasInvalidPropertyKey ? "error" : wizardKeyWarning ? "warning" : ""}`}
+                    aria-invalid={hasInvalidPropertyKey}
+                    aria-describedby={
+                      hasInvalidPropertyKey ? "wizard-property-key-error" : wizardKeyWarning ? "property-key-schema-warning" : undefined
+                    }
                     placeholder={l10n.t("Property key")}
                     style={{ paddingRight: "2rem" }}
                   />
@@ -437,17 +433,16 @@ export function ProfileWizardModal() {
                     </button>
                   )}
                 </div>
-                {wizardKeyError && (
+                {hasInvalidPropertyKey ? (
                   <div className="wizard-error" id="wizard-property-key-error">
-                    {wizardKeyError}
+                    {l10n.t("Property keys cannot contain a period (.).")}
                   </div>
-                )}
-                {wizardKeyWarning && (
+                ) : wizardKeyWarning ? (
                   <div className="wizard-warning" id="property-key-schema-warning">
                     <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
                     <span>{wizardKeyWarning}</span>
                   </div>
-                )}
+                ) : null}
                 {wizardShowKeyDropdown && (
                   <ul className="dropdown-list" id="property-key-dropdown">
                     {propertyOptions

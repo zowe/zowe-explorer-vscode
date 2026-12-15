@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AuthOrderControls } from "../AuthOrderControls";
 import { isAuthOrderProperty, isValidAuthOrder } from "../../utils/authOrder";
 import * as l10n from "@vscode/l10n";
@@ -5,6 +6,7 @@ import { VscodeButton, VscodeTextfield, VscodeSingleSelect, VscodeOption } from 
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
+import { getAddPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 
 interface AddProfileModalProps {
   isOpen: boolean;
@@ -55,24 +57,21 @@ export function AddProfileModal({
   onCancel,
   focusValueInput = false,
 }: AddProfileModalProps) {
+  // The modal remounts on open, so this is the key it was opened with (e.g. "authOrder" when editing).
+  const [initialKey] = useState(newProfileKey.trim());
+
   if (!isOpen) return null;
 
   const hasInvalidPropertyKey = newProfileKey.includes(".");
   const trimmedKey = newProfileKey.trim();
-  let keyValidationWarning: string | undefined;
-  if (trimmedKey && !hasInvalidPropertyKey) {
-    if (existingPropertyKeys.includes(trimmedKey)) {
-      if (!focusValueInput) {
-        keyValidationWarning = l10n.t("Property already exists in this profile");
-      }
-    } else if (inheritedPropertyKeys.includes(trimmedKey)) {
-      if (!focusValueInput) {
-        keyValidationWarning = l10n.t("Property is inherited from a parent profile");
-      }
-    } else if (allPropertyKeys.length > 0 && !allPropertyKeys.includes(trimmedKey)) {
-      keyValidationWarning = l10n.t("Property is not defined in the schema for this profile");
-    }
-  }
+  const keyValidationWarning = getAddPropertyKeyWarning({
+    key: newProfileKey,
+    initialKey,
+    isEditing: focusValueInput,
+    existingPropertyKeys,
+    inheritedPropertyKeys,
+    allPropertyKeys,
+  });
 
   const isAddDisabled = !isValidPropertyKey(trimmedKey) || (isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue));
 
@@ -141,18 +140,16 @@ export function AddProfileModal({
         )}
       </div>
 
-      {hasInvalidPropertyKey && (
+      {hasInvalidPropertyKey ? (
         <div className="modal-error" id="add-property-key-error">
           {l10n.t("Property keys cannot contain a period (.).")}
         </div>
-      )}
-
-      {keyValidationWarning && (
+      ) : keyValidationWarning ? (
         <div className="modal-warning" id="property-key-warning" style={{ marginBottom: "8px" }}>
           <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
           <span>{keyValidationWarning}</span>
         </div>
-      )}
+      ) : null}
 
       {isAuthOrderProperty(newProfileKey.trim()) && <AuthOrderControls value={newProfileValue} onChange={onNewProfileValueChange} />}
 

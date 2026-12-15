@@ -576,15 +576,37 @@ describe("editorStore", () => {
         expect(store.getState().pendingChanges[team.configPath]["profiles.base.properties.customProp"].value).toBe("customValue");
     });
 
-    it("rejects duplicate property key in profile wizard", () => {
+    it("overwrites an existing property when the same key is re-added in profile wizard", () => {
         const store = createEditorStore();
         store.setState({
-            wizardProperties: [{ key: "host", value: "example.com", secure: false }],
+            wizardProperties: [
+                { key: "host", value: "example.com", secure: false },
+                { key: "port", value: 443, secure: false },
+            ],
             wizardNewPropertyKey: "host",
             wizardNewPropertyValue: "other.com",
+            wizardNewPropertySecure: true,
         });
         store.getState().handleWizardAddProperty();
-        expect(store.getState().wizardProperties).toHaveLength(1);
+        const properties = store.getState().wizardProperties;
+        expect(properties).toHaveLength(2);
+        expect(properties[0]).toMatchObject({ key: "host", value: "other.com", secure: true });
+        expect(properties[1]).toMatchObject({ key: "port", value: 443 });
+        expect(store.getState().wizardNewPropertyKey).toBe("");
+    });
+
+    it("trims the key when adding a property in profile wizard", () => {
+        const store = createEditorStore();
+        store.setState({ wizardProperties: [], wizardNewPropertyKey: "  host  ", wizardNewPropertyValue: "example.com" });
+        store.getState().handleWizardAddProperty();
+        expect(store.getState().wizardProperties).toMatchObject([{ key: "host", value: "example.com" }]);
+    });
+
+    it("ignores an empty key in profile wizard", () => {
+        const store = createEditorStore();
+        store.setState({ wizardProperties: [], wizardNewPropertyKey: "   ", wizardNewPropertyValue: "x" });
+        store.getState().handleWizardAddProperty();
+        expect(store.getState().wizardProperties).toHaveLength(0);
     });
 
     it("adds new property key in profile wizard", () => {
