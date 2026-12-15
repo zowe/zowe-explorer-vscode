@@ -460,7 +460,7 @@ importers:
         specifier: workspace:*
         version: link:../zowe-explorer-api
       '@zowe/zowex-for-zowe-sdk':
-        specifier: 1.2.1
+        specifier: ^1.2.1
         version: 1.2.1(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)
       ssh2:
         specifier: ^1.17.0
