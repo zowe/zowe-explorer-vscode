@@ -74,6 +74,10 @@ describe("SshCommonApi", () => {
     });
 
     describe("getSshSession", () => {
+        beforeEach(() => {
+            SshClientCache.initialize({} as Parameters<typeof SshClientCache.initialize>[0]);
+        });
+
         it("should call buildSession", () => {
             const mockSession: SshSession = { mISshSession: {}, ISshSession: {}, buildSession: vi.fn() };
             const mockProfile = { type: "ssh", message: "test", failNotFound: true, profile: { data: "fake" } };
@@ -86,7 +90,7 @@ describe("SshCommonApi", () => {
 
             expect(sess).toEqual(mockSession);
             expect(buildSessionSpy).toHaveBeenCalledTimes(1);
-            expect(buildSessionSpy).toHaveBeenCalledWith({ data: "fake" });
+            expect(buildSessionSpy).toHaveBeenCalledWith({ data: "fake" }, expect.objectContaining({ confirm: expect.any(Function) }));
         });
 
         it("should fall back to this.profile when no profile argument is provided", () => {
@@ -98,7 +102,7 @@ describe("SshCommonApi", () => {
             const sess = commonApi.getSshSession();
 
             expect(sess).toEqual(mockSession);
-            expect(buildSessionSpy).toHaveBeenCalledWith({ name: "profileInstance" });
+            expect(buildSessionSpy).toHaveBeenCalledWith({ name: "profileInstance" }, expect.objectContaining({ confirm: expect.any(Function) }));
         });
     });
 
