@@ -10,6 +10,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ### Bug fixes
 
+- Updated Zowex SDK to `1.2.2` to fix a false ETag mismatch error when uploading binary data sets over SSH. [#4659](https://github.com/zowe/zowe-explorer-vscode/issues/4659)
+
 ## `3.7.0`
 
 ### New features and enhancements
