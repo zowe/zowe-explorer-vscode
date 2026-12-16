@@ -465,8 +465,8 @@ importers:
         specifier: workspace:*
         version: link:../zowe-explorer-api
       '@zowe/zowex-for-zowe-sdk':
-        specifier: ^1.2.1
-        version: 1.2.1(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)
+        specifier: ^1.2.2
+        version: 1.2.2(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0
@@ -2344,8 +2344,8 @@ packages:
       '@zowe/core-for-zowe-sdk': ^8.0.0
       '@zowe/imperative': ^8.0.0
 
-  '@zowe/zowex-for-zowe-sdk@1.2.1':
-    resolution: {integrity: sha512-m23oNQ4wBOU3TUxfEHrHev7vFHE2XzrIe3zivVA4xsAE5jdDYIbrIZGut/4XNadJnOWPWcj32sw0zlcFApJleA==}
+  '@zowe/zowex-for-zowe-sdk@1.2.2':
+    resolution: {integrity: sha512-z0LSuEzItpu+IoAldakS5v7/gMDeBNcgekhZYLMdbmK2+zLmKmE5ZYj/gwW2nxVh49eQcAro9g7vixkCK4bduA==}
     peerDependencies:
       '@zowe/imperative': ^8.39.0
       '@zowe/zos-uss-for-zowe-sdk': ^8.44.0
@@ -9380,7 +9380,7 @@ snapshots:
       '@zowe/core-for-zowe-sdk': 8.43.0(@zowe/imperative@8.43.0(supports-color@8.1.1))
       '@zowe/imperative': 8.43.0(supports-color@8.1.1)
 
-  '@zowe/zowex-for-zowe-sdk@1.2.1(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)':
+  '@zowe/zowex-for-zowe-sdk@1.2.2(@zowe/imperative@8.43.0(supports-color@8.1.1))(@zowe/zos-uss-for-zowe-sdk@8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1)))(rxjs@7.8.2)':
     dependencies:
       '@zowe/imperative': 8.43.0(supports-color@8.1.1)
       '@zowe/zos-uss-for-zowe-sdk': 8.44.2(@zowe/imperative@8.43.0(supports-color@8.1.1))
