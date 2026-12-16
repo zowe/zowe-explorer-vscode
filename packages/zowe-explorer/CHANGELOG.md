@@ -4,8 +4,6 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ## TBD Release
 
-### New features and enhancements
-
 ### Bug fixes
 
 - Zowe Remote SSH now verifies the server's SSH host key before sending credentials. [#4668](https://github.com/zowe/zowe-explorer-vscode/pull/4668)
