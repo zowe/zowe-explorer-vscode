@@ -2057,7 +2057,7 @@ describe("USSTree Unit Tests - Function loadProfilesForFavorites", () => {
 
         vi.spyOn(UssFSProvider.instance, "exists").mockReturnValueOnce(false);
         const createParentDirsSpy = vi.spyOn(UssFSProvider.instance, "createParentDirectories").mockImplementation(() => {});
-        const createDirectorySpy = vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(() => ({} as any));
+        const createDirectorySpy = vi.spyOn(UssFSProvider.instance, "createLocalDirectory").mockImplementation(() => ({}) as any);
         await globalMocks.testTree.loadProfilesForFavorites(blockMocks.log, favProfileNode);
         expect(createParentDirsSpy).toHaveBeenCalledWith(favDirNode.resourceUri);
         expect(createDirectorySpy).toHaveBeenCalledWith(favDirNode.resourceUri);

@@ -116,7 +116,7 @@ export class SshCommonApi implements MainframeInteraction.ICommon {
     }
 
     public getSshSession(profile?: imperative.IProfileLoaded): SshSession {
-        return ZSshUtils.buildSession((profile ?? this.profile)?.profile!);
+        return SshClientCache.inst.createSession((profile ?? this.profile)!);
     }
 
     /**

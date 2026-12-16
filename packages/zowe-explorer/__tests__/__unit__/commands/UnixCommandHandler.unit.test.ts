@@ -13,7 +13,7 @@ import { Mock } from "vitest";
 
 import * as vscode from "vscode";
 import * as profileLoader from "../../../src/configuration/Profiles";
-import { SshSession, Shell } from "@zowe/zos-uss-for-zowe-sdk";
+import { SshSession, Shell, SshKnownHosts } from "@zowe/zos-uss-for-zowe-sdk";
 import { createInstanceOfProfile, createIProfile, createValidIProfile } from "../../__mocks__/mockCreators/shared";
 import { Gui, imperative, Validation, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { FilterDescriptor, FilterItem } from "../../../src/management/FilterManagement";
@@ -33,6 +33,8 @@ vi.mock("@zowe/zos-uss-for-zowe-sdk", async () => {
     return {
         ...actual,
         Shell: {
+            ...actual.Shell,
+            hostVerifier: actual.Shell.hostVerifier.bind(actual.Shell),
             isConnectionValid: vi.fn(),
         },
     };
@@ -697,31 +699,43 @@ describe("UnixCommand Actions Unit Testing", () => {
 
         const setup = (autoStore = true) => {
             const actions = getUnixActions();
-            const session = { ISshSession: { hostname: "host.com" } } as any;
+            const sshSession = { ISshSession: { hostname: "host.com" } } as any;
             const updateProperty = vi.fn().mockResolvedValue(undefined);
             actions.sshProfile = sshProfile as any;
             (actions.profileInstance as any).getProfileInfo = vi.fn().mockResolvedValue({
                 getTeamConfig: () => ({ properties: { autoStore } }),
                 updateProperty,
             });
-            (actions as any).attachHostKeyVerifier(session);
-            return { session, updateProperty };
+            (actions as any).attachHostKeyVerifier(sshSession);
+            return { sshSession, updateProperty };
         };
 
         beforeEach(() => {
             vi.spyOn(ZoweLogger, "warn").mockImplementation(() => undefined);
             vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
             vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+            vi.spyOn(SshKnownHosts, "verify").mockReturnValue({ status: "unknown" });
+        });
+
+        it("should reuse terminal SSH trust from known_hosts without prompting or writing to the profile", async () => {
+            const { sshSession, updateProperty } = setup();
+            const key = Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from("ssh-ed25519"), Buffer.from("server key")]).toString("base64");
+            vi.mocked(SshKnownHosts.verify).mockReturnValue({ status: "trusted" });
+            const quickPick = vi.spyOn(Gui, "showQuickPick");
+
+            expect(await new Promise<boolean>((resolve) => Shell.hostVerifier(sshSession)(Buffer.from(key, "base64"), resolve))).toBe(true);
+            expect(quickPick).not.toHaveBeenCalled();
+            expect(updateProperty).not.toHaveBeenCalled();
         });
 
         it("should trust an unknown key the user accepts and save it to the selected ssh profile", async () => {
-            const { session, updateProperty } = setup();
+            const { sshSession, updateProperty } = setup();
             vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue" as any);
 
-            const trusted = await session.hostKeyVerifier(keyInfo);
+            const trusted = await sshSession.hostKeyVerifier(keyInfo);
 
             expect(trusted).toBe(true);
-            expect(session.ISshSession.hostKey).toBe("presented-key-b64");
+            expect(sshSession.ISshSession.hostKey).toBe("presented-key-b64");
             expect(updateProperty).toHaveBeenCalledWith({
                 profileName: "ssh",
                 profileType: "ssh",
@@ -732,21 +746,21 @@ describe("UnixCommand Actions Unit Testing", () => {
         });
 
         it("should reject an unknown key the user declines and save nothing", async () => {
-            const { session, updateProperty } = setup();
+            const { sshSession, updateProperty } = setup();
             vi.spyOn(Gui, "showQuickPick").mockResolvedValue(undefined as any);
 
-            const trusted = await session.hostKeyVerifier(keyInfo);
+            const trusted = await sshSession.hostKeyVerifier(keyInfo);
 
             expect(trusted).toBe(false);
-            expect(session.ISshSession.hostKey).toBeUndefined();
+            expect(sshSession.ISshSession.hostKey).toBeUndefined();
             expect(updateProperty).not.toHaveBeenCalled();
         });
 
         it("should refuse a changed key without prompting or saving", async () => {
-            const { session, updateProperty } = setup();
+            const { sshSession, updateProperty } = setup();
             const quickPick = vi.spyOn(Gui, "showQuickPick");
 
-            const trusted = await session.hostKeyVerifier({ ...keyInfo, changed: true, pinnedFingerprint: "SHA256:saved" });
+            const trusted = await sshSession.hostKeyVerifier({ ...keyInfo, changed: true, pinnedFingerprint: "SHA256:saved" });
 
             expect(trusted).toBe(false);
             expect(quickPick).not.toHaveBeenCalled();
@@ -755,10 +769,10 @@ describe("UnixCommand Actions Unit Testing", () => {
         });
 
         it("should still trust the key for this connection but warn when autoStore is disabled", async () => {
-            const { session, updateProperty } = setup(false);
+            const { sshSession, updateProperty } = setup(false);
             vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue" as any);
 
-            const trusted = await session.hostKeyVerifier(keyInfo);
+            const trusted = await sshSession.hostKeyVerifier(keyInfo);
 
             expect(trusted).toBe(true);
             expect(updateProperty).not.toHaveBeenCalled();
@@ -766,24 +780,24 @@ describe("UnixCommand Actions Unit Testing", () => {
         });
 
         it("should still trust the key for this connection but warn when saving it fails", async () => {
-            const { session, updateProperty } = setup();
+            const { sshSession, updateProperty } = setup();
             updateProperty.mockRejectedValue(new Error("cannot write config"));
             vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue" as any);
 
-            const trusted = await session.hostKeyVerifier(keyInfo);
+            const trusted = await sshSession.hostKeyVerifier(keyInfo);
 
             expect(trusted).toBe(true);
             expect(Gui.warningMessage).toHaveBeenCalledWith(expect.stringContaining("Could not save the host key"));
         });
 
         it("should fail gracefully and log warnings if getProfileInfo throws inside saveHostKey", async () => {
-            const { session } = setup();
+            const { sshSession } = setup();
             const actions = getUnixActions();
             actions.sshProfile = sshProfile as any;
             (actions.profileInstance as any).getProfileInfo = vi.fn().mockRejectedValue(new Error("Database offline"));
             vi.spyOn(Gui, "showQuickPick").mockResolvedValue("Trust and continue" as any);
 
-            const trusted = await session.hostKeyVerifier(keyInfo);
+            const trusted = await sshSession.hostKeyVerifier(keyInfo);
 
             expect(trusted).toBe(true);
             expect(Gui.warningMessage).toHaveBeenCalledWith(expect.stringContaining("Could not save the host key"));
@@ -921,7 +935,7 @@ describe("UnixCommand Actions Unit Testing", () => {
             };
             const sampleSshProfile = { profile: { host: "host.com", user: "newUser" }, type: "ssh" };
 
-            actions.sshSession = sampleSshSession as any;
+            actions.sshSession = sampleSshSession;
             actions.sshProfile = sampleSshProfile as any;
 
             (Shell.isConnectionValid as Mock).mockResolvedValue(true);
