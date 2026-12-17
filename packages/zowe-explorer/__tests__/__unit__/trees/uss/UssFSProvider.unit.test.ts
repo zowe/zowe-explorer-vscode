@@ -1604,6 +1604,28 @@ describe("UssFSProvider", () => {
             );
             autoDetectEncodingMock.mockRestore();
         });
+
+        it("rethrows when a 401 authentication error is encountered", async () => {
+            const fileEntry = { ...testEntries.file };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const error401 = new imperative.ImperativeError({
+                msg: "Rest API failure with HTTP(S) status 401",
+                errorCode: `${imperative.RestConstants.HTTP_STATUS_401}`,
+            });
+            const loggerErrorSpy = vi.spyOn(ZoweLogger, "error");
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValueOnce({
+                getContents: vi.fn().mockRejectedValue(error401),
+            } as any);
+            const retryRequestSpy = vi.spyOn(AuthUtils, "retryRequest").mockImplementationOnce(async (_profile, fn) => fn());
+
+            await expect(UssFSProvider.instance.fetchFileAtUri(testUris.file)).rejects.toThrow(error401);
+            expect(loggerErrorSpy).toHaveBeenCalledWith(
+                "[UssFSProvider] fetchFileAtUri failed due to an error. Details: \nRest API failure with HTTP(S) status 401"
+            );
+            retryRequestSpy.mockRestore();
+            autoDetectEncodingMock.mockRestore();
+        });
     });
 
     describe("fetchEncodingForUri", () => {
@@ -3093,6 +3115,25 @@ describe("UssFSProvider", () => {
             root.entries.set("sestest", sesEntry);
 
             await expect(UssFSProvider.instance.createDirectory(testUris.folder)).rejects.toThrow();
+        });
+
+        it("throws FileExists error if directory was created while waiting for authentication", async () => {
+            const root = (UssFSProvider.instance as any).root;
+            const sesEntry = new DirEntry("sestest");
+            sesEntry.metadata = {
+                profile: testProfile,
+                path: "/",
+            };
+            root.entries.set("sestest", sesEntry);
+            const ensureAuthNotCancelledMock = vi.spyOn(AuthUtils, "ensureAuthNotCancelled").mockReturnValueOnce(undefined);
+            const waitForAuthFlowMock = vi.spyOn(AuthHandler, "waitForAuthFlow").mockImplementationOnce(async () => {
+                sesEntry.entries.set("aFolder", new DirEntry("aFolder"));
+            });
+
+            await expect(UssFSProvider.instance.createDirectory(testUris.folder)).rejects.toThrow();
+
+            ensureAuthNotCancelledMock.mockRestore();
+            waitForAuthFlowMock.mockRestore();
         });
 
         it("rolls back the local entry, handles the error, and rethrows if the remote request fails", async () => {
