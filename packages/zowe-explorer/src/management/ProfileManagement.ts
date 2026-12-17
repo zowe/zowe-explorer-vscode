@@ -60,6 +60,7 @@ export class ProfileManagement {
         edit: "edit-profile",
         enable: "enable-validation",
         hide: "hide-profile",
+        resetValidation: "reset-validation",
         switch: "switch-auth",
         login: "obtain-token",
         logout: "invalidate-token",
@@ -87,6 +88,12 @@ export class ProfileManagement {
         [ProfileManagement.AuthQpLabels.enable]: {
             label: `$(workspace-trusted) ${vscode.l10n.t("Enable Profile Validation")}`,
             description: vscode.l10n.t("Enable validation of server check for profile"),
+        },
+    };
+    public static readonly useGlobalValidationQpItem: Record<string, vscode.QuickPickItem> = {
+        [ProfileManagement.AuthQpLabels.resetValidation]: {
+            label: `$(globe) ${vscode.l10n.t("Use Global Profile Validation Setting")}`,
+            description: vscode.l10n.t("Follow the zowe.automaticProfileValidation setting for this profile"),
         },
     };
     public static readonly editProfileQpItems: Record<string, vscode.QuickPickItem> = {
@@ -191,6 +198,10 @@ export class ProfileManagement {
                 await this.handleDisableProfileValidation(node);
                 break;
             }
+            case this.useGlobalValidationQpItem[this.AuthQpLabels.resetValidation]: {
+                await this.handleUseGlobalProfileValidation(node);
+                break;
+            }
             default: {
                 Gui.infoMessage(vscode.l10n.t("Operation cancelled"));
                 break;
@@ -251,6 +262,10 @@ export class ProfileManagement {
         } else {
             quickPickOptions.push(this.disableProfileValildationQpItem[this.AuthQpLabels.disable]);
         }
+        const profileName = node.getProfile()?.name ?? node.getLabel().toString();
+        if (Profiles.getInstance().getExplicitValidationSetting(profileName) !== undefined) {
+            quickPickOptions.push(this.useGlobalValidationQpItem[this.AuthQpLabels.resetValidation]);
+        }
         return quickPickOptions;
     }
 
@@ -269,6 +284,10 @@ export class ProfileManagement {
 
     private static async handleDisableProfileValidation(node: IZoweTreeNode): Promise<void> {
         return vscode.commands.executeCommand("zowe.disableValidation", node);
+    }
+
+    private static async handleUseGlobalProfileValidation(node: IZoweTreeNode): Promise<void> {
+        return vscode.commands.executeCommand("zowe.resetValidation", node);
     }
 
     private static isProfileRegisteredWithTree(tree: Definitions.Trees, profile: imperative.IProfileLoaded): boolean {

@@ -444,6 +444,41 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
+     * Removes the explicit per-profile validation choice so that the profile follows the
+     * global `zowe.automaticProfileValidation` setting again.
+     * @param profileName The name of the profile whose explicit choice should be cleared
+     */
+    public clearExplicitValidationSetting(profileName: string): void {
+        ZoweLogger.trace("Profiles.clearExplicitValidationSetting called.");
+        this.explicitValidationSettings = this.explicitValidationSettings.filter((instance) => instance.name !== profileName);
+        this.profilesValidationSetting = this.profilesValidationSetting.filter((instance) => instance.name !== profileName);
+        this.persistExplicitValidationSettings();
+    }
+
+    /**
+     * Clears the explicit validation choice for the node's profile and reapplies the global
+     * `zowe.automaticProfileValidation` setting to the clicked node and all matching tree nodes.
+     * @param node The node that was interacted with
+     * @returns The updated node
+     */
+    public resetValidationSetting(node: Types.IZoweNodeType): Types.IZoweNodeType {
+        ZoweLogger.trace("Profiles.resetValidationSetting called.");
+        const profileName = this.getProfileNameForNode(node);
+        this.clearExplicitValidationSetting(profileName);
+        const globalSetting = Boolean(SettingsConfig.getDirectValue(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION));
+        const nodesToUpdate = new Set<Types.IZoweNodeType>([node, ...SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString())]);
+        nodesToUpdate.forEach((treeNode) => {
+            if (globalSetting) {
+                this.enableValidationContext(treeNode);
+            } else {
+                this.disableValidationContext(treeNode);
+            }
+            this.resetValidationDisplay(treeNode);
+        });
+        return node;
+    }
+
+    /**
      * Loads the explicit per-profile validation settings from local storage.
      * Called during extension activation, before any tree provider applies the global validation setting.
      */
@@ -1384,7 +1419,27 @@ export class Profiles extends ProfilesCache {
     }
 
     public async refresh(apiRegister?: IRegisterClient): Promise<void> {
-        return super.refresh(apiRegister ?? ZoweExplorerApiRegister.getInstance());
+        await super.refresh(apiRegister ?? ZoweExplorerApiRegister.getInstance());
+        this.pruneExplicitValidationSettings();
+    }
+
+    /**
+     * Removes persisted validation settings for profiles that no longer exist, such as after a
+     * profile is deleted or renamed.
+     */
+    private pruneExplicitValidationSettings(): void {
+        if (!Array.isArray(this.allProfiles)) {
+            return;
+        }
+        const knownProfiles = new Set(this.allProfiles.map((profile) => profile.name));
+        const nextExplicit = this.explicitValidationSettings.filter((instance) => knownProfiles.has(instance.name));
+        const nextEffective = this.profilesValidationSetting.filter((instance) => knownProfiles.has(instance.name));
+        const explicitChanged = nextExplicit.length !== this.explicitValidationSettings.length;
+        this.explicitValidationSettings = nextExplicit;
+        this.profilesValidationSetting = nextEffective;
+        if (explicitChanged) {
+            this.persistExplicitValidationSettings();
+        }
     }
 
     public static async handleChangeForAllTrees(nodeName: string, checkPresence: boolean): Promise<boolean> {

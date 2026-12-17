@@ -1281,6 +1281,7 @@
   "Focus": "Focus",
   "Follow Symlinks": "Follow Symlinks",
   "Follow symbolic links to their targets instead of returning them": "Follow symbolic links to their targets instead of returning them",
+  "Follow the zowe.automaticProfileValidation setting for this profile": "Follow the zowe.automaticProfileValidation setting for this profile",
   "Found PDS '{0}' but could not reveal member '{1}'/PDS nameMember name": {
     "message": "Found PDS '{0}' but could not reveal member '{1}'",
     "comment": [
@@ -2400,6 +2401,7 @@
   "Uploading to data set": "Uploading to data set",
   "Uploading to data set...": "Uploading to data set...",
   "Use Default": "Use Default",
+  "Use Global Profile Validation Setting": "Use Global Profile Validation Setting",
   "Use Uppercase Names": "Use Uppercase Names",
   "Use checkboxes to toggle read, write, and execute permissions for user, group, and all users": "Use checkboxes to toggle read, write, and execute permissions for user, group, and all users",
   "Use the \"Troubleshoot\" option for certain errors to obtain additional context, tips, and resources for how to resolve the errors. <a>#3243</a>": "Use the \"Troubleshoot\" option for certain errors to obtain additional context, tips, and resources for how to resolve the errors. <a>#3243</a>",
