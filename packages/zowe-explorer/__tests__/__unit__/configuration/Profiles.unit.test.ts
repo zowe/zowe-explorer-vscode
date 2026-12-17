@@ -1655,6 +1655,13 @@ describe("Profiles Unit Tests - function disableValidationContext", () => {
         Profiles.getInstance().disableValidationContext(testNode);
         expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
     });
+
+    it("should strip the unverified suffix from the context value", () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + Constants.UNVERIFIED_CONTEXT);
+        Profiles.getInstance().disableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+    });
 });
 
 describe("Profiles Unit Tests - function enableValidationContext", () => {
@@ -1676,6 +1683,13 @@ describe("Profiles Unit Tests - function enableValidationContext", () => {
         const prevContext = testNode.contextValue;
         await Profiles.getInstance().enableValidationContext(testNode);
         expect(prevContext).toBe(testNode.contextValue);
+    });
+
+    it("should strip the unverified suffix from the context value", () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + Constants.UNVERIFIED_CONTEXT);
+        Profiles.getInstance().enableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
     });
 });
 

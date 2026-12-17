@@ -248,7 +248,7 @@ export class SharedActions {
         if (effectiveSetting) {
             Profiles.getInstance().enableValidationContext(node);
             // Ensure validation status is also reset
-            node.contextValue = node.contextValue.replace(/(_Active)/g, "").replace(/(_Inactive)/g, "");
+            node.contextValue = node.contextValue.replace(/(?<=.*)(_Active|_Inactive|_Unverified)$/, "");
         } else {
             Profiles.getInstance().disableValidationContext(node);
         }

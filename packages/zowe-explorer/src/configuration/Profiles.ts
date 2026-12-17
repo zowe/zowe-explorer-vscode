@@ -375,7 +375,7 @@ export class Profiles extends ProfilesCache {
             this.validationArraySetup(theProfile, false);
         }
 
-        node.contextValue = node.contextValue.replace(/(_Active|_Inactive)/g, "");
+        node.contextValue = node.contextValue.replace(/(?<=.*)(_Active|_Inactive|_Unverified)$/, "");
         if (node.contextValue.includes(Constants.VALIDATE_SUFFIX)) {
             node.contextValue = node.contextValue.replace(Constants.VALIDATE_SUFFIX, Constants.NO_VALIDATE_SUFFIX);
         } else if (!node.contextValue.includes(Constants.NO_VALIDATE_SUFFIX)) {
@@ -401,7 +401,7 @@ export class Profiles extends ProfilesCache {
         if (theProfile) {
             this.validationArraySetup(theProfile, true);
         }
-        node.contextValue = node.contextValue.replace(/(_Active|_Inactive)/g, "");
+        node.contextValue = node.contextValue.replace(/(?<=.*)(_Active|_Inactive|_Unverified)$/, "");
         if (node.contextValue.includes(Constants.NO_VALIDATE_SUFFIX)) {
             node.contextValue = node.contextValue.replace(Constants.NO_VALIDATE_SUFFIX, Constants.VALIDATE_SUFFIX);
         } else if (!node.contextValue.includes(Constants.VALIDATE_SUFFIX)) {
