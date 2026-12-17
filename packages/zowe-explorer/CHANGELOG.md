@@ -6,6 +6,8 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ### New features and enhancements
 
+- Changed the insufficient space warning when deploying `zo` to a modal dialog for improved visibility, and added the profile name to the `zo` deployment message. [#4678](https://github.com/zowe/zowe-explorer-vscode/pull/4678)
+
 ### Bug fixes
 
 ## `3.7.1`

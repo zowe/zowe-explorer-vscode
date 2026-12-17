@@ -249,7 +249,7 @@ export class SshClientCache extends vscode.Disposable {
                                 );
                             }
                         } else {
-                            if (!(await this.confirmServerDeployment()) || !(await deployWithProgress(sessionHandle, serverPath))) {
+                            if (!(await this.confirmServerDeployment()) || !(await deployWithProgress(sessionHandle, serverPath, profile.name))) {
                                 newClient?.dispose();
                                 throw new vscode.CancellationError();
                             }
