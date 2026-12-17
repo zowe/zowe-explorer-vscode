@@ -134,6 +134,15 @@ describe("ReleaseNotes Webview", () => {
             expect(ReleaseNotes.instance).toBeUndefined();
         });
 
+        it("should not display release notes for SNAPSHOT versions stamped with build info", () => {
+            context.extension.packageJSON.version = "3.4.0-SNAPSHOT.pr-9999.g1a2b3c4";
+            vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(true);
+            vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue("3.3");
+
+            ReleaseNotes.display(context, false);
+            expect(ReleaseNotes.instance).toBeUndefined();
+        });
+
         it("should always display release notes if force=true", () => {
             vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(false);
 
@@ -179,6 +188,11 @@ describe("ReleaseNotes Webview", () => {
 
         it("should extract major.minor from SNAPSHOT version", () => {
             context.extension.packageJSON.version = "3.4.0-SNAPSHOT";
+            expect(ReleaseNotes.getExtensionVersion(context)).toBe("3.4");
+        });
+
+        it("should extract major.minor from SNAPSHOT version stamped with build info", () => {
+            context.extension.packageJSON.version = "3.4.0-SNAPSHOT.main.g0123456";
             expect(ReleaseNotes.getExtensionVersion(context)).toBe("3.4");
         });
     });

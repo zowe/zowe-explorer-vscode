@@ -69,6 +69,9 @@ jobs:
         if: matrix.node-version == 'lts/-1' && matrix.os == 'ubuntu-22.04'
         run: pnpm package
         working-directory: packages/zowe-explorer-ftp-extension
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Archive VSIX artifact
         if: matrix.node-version == 'lts/-1' && matrix.os == 'ubuntu-22.04'
