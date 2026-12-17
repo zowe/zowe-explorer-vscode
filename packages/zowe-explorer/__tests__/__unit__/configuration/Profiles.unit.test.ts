@@ -2868,6 +2868,9 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         profiles.loadPersistedValidationSettings();
         expect(profiles.explicitValidationSettings).toEqual([{ name: "test", setting: false }]);
         expect(profiles.profilesValidationSetting).toEqual([{ name: "test", setting: false }]);
+        expect(profiles.profilesValidationSetting[0]).not.toBe(profiles.explicitValidationSettings[0]);
+        profiles.profilesValidationSetting[0].setting = true;
+        expect(profiles.explicitValidationSettings[0].setting).toBe(false);
         expect(profiles.getExplicitValidationSetting("test")).toBe(false);
     });
 

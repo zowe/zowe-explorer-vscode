@@ -493,8 +493,8 @@ export class Profiles extends ProfilesCache {
         this.explicitValidationSettings = Array.isArray(storedSettings)
             ? storedSettings.filter((setting) => setting && typeof setting.name === "string" && typeof setting.setting === "boolean")
             : [];
-        // Seed the effective settings so that validation is skipped for those profiles from the very first check
-        this.profilesValidationSetting = [...this.explicitValidationSettings];
+        // Seed the effective settings so that validation is skipped for those profiles from the very first check.
+        this.profilesValidationSetting = this.explicitValidationSettings.map((setting) => ({ ...setting }));
     }
 
     private persistExplicitValidationSettings(): void {
