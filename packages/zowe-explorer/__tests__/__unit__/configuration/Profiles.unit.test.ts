@@ -53,7 +53,6 @@ import { JobFSProvider } from "../../../src/trees/job/JobFSProvider";
 import { DatasetFSProvider } from "../../../src/trees/dataset/DatasetFSProvider";
 import { Constants } from "../../../src/configuration/Constants";
 import { Definitions } from "../../../src/configuration/Definitions";
-import { ProfilesUtils } from "../../../src/utils/ProfilesUtils";
 import { AuthUtils } from "../../../src/utils/AuthUtils";
 import { FilterDescriptor } from "../../../src/management/FilterManagement";
 import { ZoweDatasetNode } from "../../../src/trees/dataset/ZoweDatasetNode";
@@ -181,14 +180,8 @@ function createGlobalMocks(): { [key: string]: any } {
         configurable: true,
     });
 
-    Object.defineProperty(ZoweLocalStorage, "globalState", {
-        value: {
-            get: vi.fn(() => ({ persistence: true })),
-            update: vi.fn(),
-            keys: vi.fn(),
-        },
-        configurable: true,
-    });
+    vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue({ persistence: true });
+    vi.spyOn(ZoweLocalStorage, "setValue").mockResolvedValue(undefined);
 
     newMocks.mockProfileInstance = new Profiles(newMocks.log);
     Object.defineProperty(Profiles, "getInstance", {
@@ -225,12 +218,6 @@ function createGlobalMocks(): { [key: string]: any } {
         configurable: true,
     });
 
-    Object.defineProperty(ProfilesUtils, "usingTeamConfig", {
-        value: vi.fn(() => {
-            return true;
-        }),
-        configurable: true,
-    });
     Object.defineProperty(ProfilesCache, "getProfileSessionWithVscProxy", {
         value: (args: any) => args ?? newMocks.testSession,
         configurable: true,
@@ -2782,7 +2769,7 @@ describe("Profiles Unit Tests - function disableValidation", () => {
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
         expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(false);
         expect(Profiles.getInstance().profilesValidationSetting).toContainEqual({ name: "test", setting: false });
-        expect(ZoweLocalStorage.globalState.update).toHaveBeenCalledWith(
+        expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
             Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
             expect.arrayContaining([{ name: "test", setting: false }])
         );
@@ -2826,7 +2813,7 @@ describe("Profiles Unit Tests - function enableValidation", () => {
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
         expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(true);
         expect(Profiles.getInstance().profilesValidationSetting).toContainEqual({ name: "test", setting: true });
-        expect(ZoweLocalStorage.globalState.update).toHaveBeenCalledWith(
+        expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
             Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
             expect.arrayContaining([{ name: "test", setting: true }])
         );
@@ -2865,7 +2852,7 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         expect(profiles.getExplicitValidationSetting("test")).toBe(false);
         expect(profiles.getExplicitValidationSetting("test2")).toBe(true);
         expect(profiles.getExplicitValidationSetting("unknown")).toBeUndefined();
-        expect(ZoweLocalStorage.globalState.update).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
             { name: "test", setting: false },
             { name: "test2", setting: true },
         ]);
