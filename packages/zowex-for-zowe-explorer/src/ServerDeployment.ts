@@ -33,12 +33,12 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                     } else {
                         message = vscode.l10n.t({
                             message:
-                                "The remote directory '{0}' appears to have only {1} MB available," +
+                                "Only {0} MB of available space detected in the '{1}' remote directory," +
                                 " less than the recommended {2} MB of free space. ",
                             args: [serverPath, remainingMB, recommendedMB],
                             comment: [
-                                "The user-specified or default server path",
                                 "The available space for the server path",
+                                "The user-specified or default server path",
                                 "The recommended available space in megabytes",
                             ],
                         });
@@ -46,7 +46,7 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                     message += vscode.l10n.t("\n\nWould you like to attempt deployment anyway?");
                     imperative.Logger.getAppLogger().info(
                         `Prompting the user to determine whether we should proceed` +
-                            ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
+                        ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
                     );
                     const selection = await Gui.showMessage(message, { items: [deployButton], vsCodeOpts: { modal: true } });
                     if (selection === deployButton) {
