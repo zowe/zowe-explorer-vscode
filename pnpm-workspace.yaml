@@ -6,6 +6,8 @@ shamefullyHoist: true
 publicHoistPattern:
   - "*"
 linkWorkspacePackages: true
+# Fail `pnpm install` on a Node.js version below `engines.node` in package.json, instead of only warning.
+engineStrict: true
 allowBuilds:
   "@vscode/vsce-sign": true
   "@zowe/secrets-for-zowe-sdk": true
@@ -17,6 +19,7 @@ allowBuilds:
   ssh2: true
 overrides:
   "@fastify/static": "^10.1.1"
+  "@fastify/static>glob": "^14.0.6"
   "@puppeteer/browsers": "^3.2.1"
   "@tootallnate/once": "^3.0.1"
   "@xhmikosr/decompress": "^10.2.2"
@@ -38,6 +41,7 @@ overrides:
   "ip-address": "^10.3.1"
   "katex": "^0.18.2"
   "serialize-javascript": "^7.0.3"
+  "terser": "^5.51.3"
   "tar-fs@3": "^3.1.1"
   "js-yaml": "^4.3.1"
   "markdown-it@14": "^14.3.1"
@@ -47,7 +51,13 @@ overrides:
   "vite": "^6.4.3"
   "minimatch@3": "^3.1.4"
   "minimatch@5": "^5.1.8"
-  "minimatch@9": "^9.0.7"
+  "minimatch@9": "^11.0.8"
+  "minimatch@10": "^11.0.8"
+  "minimatch@11": "^11.0.8"
+  "glob@10": "^14.0.6"
+  "glob@11": "^14.0.6"
+  "css-what": "^8.1.0"
+  "unzipper": "^0.12.5"
   "postcss@8": "^8.5.18"
   "rollup@4": "^4.59.0"
   "tinyclip": "^0.1.15"
@@ -55,7 +65,7 @@ overrides:
   "underscore": "^1.13.8"
   "undici@6": "^6.28.1"
   "uuid@<11": "^11.1.1"
-  "ws": "^8.21.0"
+  "ws": "^8.23.0"
   "sanitize-html": "^2.18.1"
   "browserslist": "^4.28.7"
   "qs": "^6.16.0"
@@ -63,7 +73,7 @@ overrides:
   "smol-toml": "^1.9.0"
   "source-map-js": "^1.2.2"
   "http-cache-semantics": "^4.3.0"
-
+  "cross-spawn@7": "^7.1.1"
   # "@zowe/core-for-zowe-sdk": "file:../zowe-cli/packages/core"
   # "@zowe/imperative": "file:../zowe-cli/packages/imperative"
   # "@zowe/zos-console-for-zowe-sdk": "file:../zowe-cli/packages/zosconsole"
@@ -73,9 +83,11 @@ overrides:
   # "@zowe/zos-uss-for-zowe-sdk": "file:../zowe-cli/packages/zosuss"
   # "@zowe/zosmf-for-zowe-sdk": "file:../zowe-cli/packages/zosmf"
 
-# Uncomment the above to use local versions of CLI SDK packages
-# replace ../zowe-cli if the path to your CLI repo is different.
-# Then do "pnpm fresh-clone && pnpm install".
+  # Uncomment the above to use local versions of CLI SDK packages
+  # replace ../zowe-cli if the path to your CLI repo is different.
+  # Then do "pnpm fresh-clone && pnpm install".
 
-# Previously set using `pnpm config set network-timeout`
+  # Previously set using `pnpm config set network-timeout`
 fetchTimeout: 60000
+minimumReleaseAgeExclude:
+  - '@zowe/zowex-for-zowe-sdk@1.2.2'
