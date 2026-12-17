@@ -8,7 +8,7 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
     return Gui.withProgress(
         {
             location: vscode.ProgressLocation.Notification,
-            title: vscode.l10n.t("Deploying zo server to {0}...", profileName || session.ISshSession.hostname || "host"),
+            title: vscode.l10n.t("Deploying zo server using {0}...", profileName || session.ISshSession.hostname || "host"),
         },
         async (progress) => {
             // Create error callback that uses error correlations
@@ -45,7 +45,7 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                     message += vscode.l10n.t("\n\nWould you like to attempt deployment anyway?");
                     imperative.Logger.getAppLogger().info(
                         `Prompting the user to determine whether we should proceed` +
-                            ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
+                        ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
                     );
                     const selection = await Gui.showMessage(message, { items: [deployButton], vsCodeOpts: { modal: true } });
                     if (selection === deployButton) {
