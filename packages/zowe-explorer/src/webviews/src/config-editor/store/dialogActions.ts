@@ -12,6 +12,9 @@ export function createDialogActions(state: EditorRuntime) {
     const postFileCommand = (command: string, filePath: string) => state.vscodeApi.postMessage({ command, filePath });
     return {
         openAddProfileModalAtPath: (path: string[], key = "", value = "") => {
+            const config = state.selectedTab === null ? undefined : state.configurations[state.selectedTab];
+            if (!config) return;
+            state.setNewProfileConfigPath(config.configPath);
             state.setPendingPropertyDeletion(null);
             state.setNewProfileKeyPath(path);
             state.setNewProfileKey(key);

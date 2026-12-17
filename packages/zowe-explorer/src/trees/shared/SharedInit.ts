@@ -909,7 +909,7 @@ export class SharedInit {
         capturedEditor?: vscode.TextEditor
     ): { profileName: string; profileType: string; propertyKey?: string } | undefined {
         // Find the active text editor regardless of path-separator style.
-        const normalize = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+        const normalize = (p: string): string => p.replace(/\\/g, "/").toLowerCase();
         // Prefer the pre-captured editor (passed synchronously at command-invocation time before
         // focus shifts away). Fall back to visibleTextEditors / activeTextEditor for other callers.
         const editor =

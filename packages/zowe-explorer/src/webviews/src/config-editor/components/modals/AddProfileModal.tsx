@@ -5,7 +5,7 @@ import * as l10n from "@vscode/l10n";
 import { VscodeButton, VscodeTextfield, VscodeSingleSelect, VscodeOption } from "@vscode-elements/react-elements";
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
-import { isFileProperty } from "../../utils/propertyUtils";
+import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
 import { getAddPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 
 interface AddProfileModalProps {
@@ -62,6 +62,7 @@ export function AddProfileModal({
 
   if (!isOpen) return null;
 
+  const hasInvalidPropertyKey = newProfileKey.includes(".");
   const trimmedKey = newProfileKey.trim();
   const keyValidationWarning = getAddPropertyKeyWarning({
     key: newProfileKey,
@@ -72,11 +73,10 @@ export function AddProfileModal({
     allPropertyKeys,
   });
 
-  const isAddDisabled = isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue);
+  const isAddDisabled = !isValidPropertyKey(trimmedKey) || (isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue));
 
   const handleKeyDown = (e: any) => {
-    if (e.key === "Enter") {
-      if (isAddDisabled) return;
+    if (e.key === "Enter" && !isAddDisabled) {
       onAdd();
     }
   };
@@ -102,7 +102,9 @@ export function AddProfileModal({
           onFocus={() => onShowDropdownChange(true)}
           onBlur={() => setTimeout(() => onShowDropdownChange(false), 100)}
           onKeyDown={handleKeyDown}
-          className={`modal-input ${keyValidationWarning ? "warning" : ""}`}
+          className={`modal-input ${hasInvalidPropertyKey ? "error" : keyValidationWarning ? "warning" : ""}`}
+          aria-invalid={hasInvalidPropertyKey}
+          aria-describedby={hasInvalidPropertyKey ? "add-property-key-error" : keyValidationWarning ? "property-key-warning" : undefined}
           placeholder={l10n.t("New Key")}
           style={{ paddingRight: "2rem" }}
         />
@@ -138,12 +140,16 @@ export function AddProfileModal({
         )}
       </div>
 
-      {keyValidationWarning && (
+      {hasInvalidPropertyKey ? (
+        <div className="modal-error" id="add-property-key-error">
+          {l10n.t("Property keys cannot contain a period (.).")}
+        </div>
+      ) : keyValidationWarning ? (
         <div className="modal-warning" id="property-key-warning" style={{ marginBottom: "8px" }}>
           <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
           <span>{keyValidationWarning}</span>
         </div>
-      )}
+      ) : null}
 
       {isAuthOrderProperty(newProfileKey.trim()) && <AuthOrderControls value={newProfileValue} onChange={onNewProfileValueChange} />}
 

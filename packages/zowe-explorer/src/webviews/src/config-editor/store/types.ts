@@ -40,6 +40,10 @@ export interface SelectionState {
 }
 
 export interface ConfigurationsState {
+    hasLoadedConfigurations: boolean;
+    configurationsRequestSeq: number;
+    pendingConfigurationsRequestId: number | null;
+    configurationRefreshDeferred: boolean;
     configurations: Configuration[];
     schemaValidations: SchemaValidationsMap;
     configParseErrors: ConfigParseError[];
@@ -104,6 +108,7 @@ export interface WizardState {
 }
 
 export interface DialogsState {
+    newProfileConfigPath: string | null;
     newProfileKeyPath: string[] | null;
     newProfileKey: string;
     newProfileValue: string;

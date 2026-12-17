@@ -145,7 +145,7 @@ describe("webviewMessageHandlers", () => {
             handleMessage({ data: { command: "SAVE_SUCCESS", saveRequestId: 1 } } as MessageEvent, store);
             expect(store.getState().hasPendingChanges()).toBe(false);
             expect(store.getState()).toMatchObject({ isSaving: false, saveModalOpen: false, pendingSaveSelection: null });
-            expect(store.getState().vscodeApi.postMessage).toHaveBeenLastCalledWith({ command: "GET_PROFILES" });
+            expect(store.getState().vscodeApi.postMessage).toHaveBeenLastCalledWith({ command: "GET_PROFILES", configurationRequestId: 1 });
         });
     });
     describe("configuration refresh and selection", () => {

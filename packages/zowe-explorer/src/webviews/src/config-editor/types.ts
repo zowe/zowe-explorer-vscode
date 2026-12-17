@@ -8,7 +8,7 @@
  * Copyright Contributors to the Zowe Project.
  */
 
-import type { schemaValidation as SchemaValidationType } from "../../../utils/ConfigSchemaHelpers";
+import type { SchemaValidation as SchemaValidationType } from "../../../utils/ConfigTypes";
 export type { SchemaValidationType as schemaValidation };
 
 export type Configuration = {

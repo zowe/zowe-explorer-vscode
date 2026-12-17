@@ -156,10 +156,17 @@ export const RenderDefaults = ({ defaults }: RenderDefaultsProps) => {
                         }}
                         title={hasInvalidValue ? l10n.t("Warning: Profile '{0}' is not a valid option", displayValue) : undefined}
                       >
-                        <VscodeOption value="">{l10n.t("Select a profile")}</VscodeOption>
-                        {hasInvalidValue ? <VscodeOption value={displayValue}>{displayValue}</VscodeOption> : null}
+                        {/* The select rebuilds its selection from the options when an invalid entry is added or removed. */}
+                        <VscodeOption value="" selected={!displayValue}>
+                          {l10n.t("Select a profile")}
+                        </VscodeOption>
+                        {hasInvalidValue ? (
+                          <VscodeOption value={displayValue} selected>
+                            {displayValue}
+                          </VscodeOption>
+                        ) : null}
                         {availableProfiles.map((profile) => (
-                          <VscodeOption key={profile} value={profile}>
+                          <VscodeOption key={profile} value={profile} selected={profile === displayValue}>
                             {profile === "root" ? "/" : profile}
                           </VscodeOption>
                         ))}

@@ -12,6 +12,15 @@ Feature: Profile Info Management - Comprehensive Testing
     And there are no pending changes in the Config Editor
     And the tso default should be "tso1"
 
+  @config-editor @profile-defaults @profile-default-refresh
+  Scenario: Repairing an invalid default in JSON updates the dropdown without reverting
+    When the user changes the saved tso default in JSON to "missing-default-profile" and returns to the Config Editor
+    Then the tso default dropdown should display "missing-default-profile"
+    And there are no pending changes in the Config Editor
+    When the user changes the saved tso default in JSON to "tso1" and returns to the Config Editor
+    Then the tso default dropdown should display "tso1"
+    And there are no pending changes in the Config Editor
+
   @config-editor @profile-defaults
   Scenario Outline: Set a new default and save
     When the user sets "<option>" as the default profile

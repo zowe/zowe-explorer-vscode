@@ -10,11 +10,10 @@
  */
 
 import * as vscode from "vscode";
-import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
 import { Definitions } from "../configuration/Definitions";
 import { ConfigEditorProfileOperations } from "./ConfigEditorProfileOperations";
-import { ConfigUtils } from "./ConfigUtils";
 import type {
     EnvVarsQueryMessage,
     InitialSelectionPayload,
@@ -29,7 +28,7 @@ import type {
 } from "./ConfigTypes";
 
 export class ConfigEditorMessageHandlers {
-    constructor(
+    public constructor(
         private getLocalConfigs: () => Promise<LocalConfigsResult>,
         private areSecureValuesAllowed: () => Promise<boolean>,
         private panel: { webview: WebviewPostMessageTarget },
@@ -44,16 +43,13 @@ export class ConfigEditorMessageHandlers {
         return LocalStorageAccess.getValue<boolean>(Definitions.LocalStorageKey.CONFIG_EDITOR_TUTORIAL_SEEN) ?? false;
     }
 
-    async handleGetProfiles(): Promise<void> {
-        try {
-            await ConfigUtils.createProfileInfoAndLoad();
-        } catch (err) {}
-
+    public async handleGetProfiles(configurationRequestId?: number): Promise<void> {
         const { configs, parseErrors } = await this.getLocalConfigs();
         const secureValuesAllowed = await this.areSecureValuesAllowed();
         const tutorialSeen = this.getTutorialSeen();
         await this.panel.webview.postMessage({
             command: "CONFIGURATIONS",
+            ...(configurationRequestId !== undefined ? { configurationRequestId } : {}),
             contents: configs,
             parseErrors,
             secureValuesAllowed,
@@ -61,7 +57,7 @@ export class ConfigEditorMessageHandlers {
         });
     }
 
-    async handleOpenConfigFile(message: OpenFilePathMessage): Promise<void> {
+    public async handleOpenConfigFile(message: OpenFilePathMessage): Promise<void> {
         try {
             const uri = vscode.Uri.file(message.filePath);
             const document = await vscode.workspace.openTextDocument(uri);
@@ -72,11 +68,11 @@ export class ConfigEditorMessageHandlers {
                 editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
             }
         } catch {
-            vscode.window.showErrorMessage(`Error opening file: ${message.filePath as string}:`);
+            Gui.errorMessage(`Error opening file: ${message.filePath}`);
         }
     }
 
-    async handleRevealInFinder(message: OpenFilePathMessage): Promise<void> {
+    public async handleRevealInFinder(message: OpenFilePathMessage): Promise<void> {
         try {
             const fileUri = vscode.Uri.file(message.filePath);
             await vscode.commands.executeCommand("revealFileInOS", fileUri);
@@ -85,15 +81,15 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleOpenSchemaFile(message: OpenFilePathMessage): Promise<void> {
+    public async handleOpenSchemaFile(message: OpenFilePathMessage): Promise<void> {
         try {
-            vscode.window.showTextDocument(vscode.Uri.file(message.filePath));
+            await vscode.window.showTextDocument(vscode.Uri.file(message.filePath));
         } catch {
-            vscode.window.showErrorMessage(`Error opening schema file: ${message.filePath as string}:`);
+            Gui.errorMessage(`Error opening schema file: ${message.filePath}`);
         }
     }
 
-    async handleGetEnvInformation(): Promise<void> {
+    public async handleGetEnvInformation(): Promise<void> {
         const hasWorkspace = ZoweVsCodeExtension.workspaceRoot != null;
         await this.panel.webview.postMessage({
             command: "ENV_INFORMATION",
@@ -101,7 +97,10 @@ export class ConfigEditorMessageHandlers {
         });
     }
 
-    handleInitialSelection(message: InitialSelectionPayload, setInitialSelection: (selection: InitialSelectionPayload | undefined) => void): void {
+    public handleInitialSelection(
+        message: InitialSelectionPayload,
+        setInitialSelection: (selection: InitialSelectionPayload | undefined) => void
+    ): void {
         setInitialSelection({
             profileName: message.profileName,
             configPath: message.configPath,
@@ -110,7 +109,7 @@ export class ConfigEditorMessageHandlers {
         });
     }
 
-    async handleConfigurationsReady(
+    public async handleConfigurationsReady(
         initialSelection: InitialSelectionPayload | undefined,
         setInitialSelection: (selection: InitialSelectionPayload | undefined) => void
     ): Promise<void> {
@@ -126,7 +125,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleSelectFile(message: SelectFileMessage): Promise<void> {
+    public async handleSelectFile(message: SelectFileMessage): Promise<void> {
         const options: vscode.OpenDialogOptions = {
             canSelectMany: false,
             openLabel: "Select File",
@@ -150,7 +149,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleGetLocalStorageValue(message: LocalStorageKeyMessage): Promise<void> {
+    public async handleGetLocalStorageValue(message: LocalStorageKeyMessage): Promise<void> {
         try {
             const { key } = message;
             const enumKey = key as Definitions.LocalStorageKey;
@@ -170,7 +169,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleOpenVscodeSettings(message: OpenVscodeSettingsMessage): Promise<void> {
+    public async handleOpenVscodeSettings(message: OpenVscodeSettingsMessage): Promise<void> {
         try {
             const searchText = message.searchText || "";
             await vscode.commands.executeCommand("workbench.action.openSettings", searchText);
@@ -180,7 +179,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleSetLocalStorageValue(message: LocalStorageSetMessage): Promise<void> {
+    public async handleSetLocalStorageValue(message: LocalStorageSetMessage): Promise<void> {
         try {
             const { key, value } = message;
             // Map string keys to enum keys for LocalStorageAccess
@@ -201,7 +200,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleGetEnvVars(message: EnvVarsQueryMessage): Promise<void> {
+    public async handleGetEnvVars(message: EnvVarsQueryMessage): Promise<void> {
         try {
             const query = message.query || "";
             const envVarNames: string[] = [];
@@ -227,7 +226,7 @@ export class ConfigEditorMessageHandlers {
         }
     }
 
-    async handleValidateProfileName(message: ValidateProfileNameMessage): Promise<void> {
+    public async handleValidateProfileName(message: ValidateProfileNameMessage): Promise<void> {
         try {
             const { profileName, rootProfile, configPath, profiles, pendingChanges, renames, requestSeq } = message;
 

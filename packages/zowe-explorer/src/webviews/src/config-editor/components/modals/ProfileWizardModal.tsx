@@ -5,7 +5,7 @@ import { VscodeButton, VscodeSingleSelect, VscodeOption } from "@vscode-elements
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { isFileProperty } from "../../utils/propertyUtils";
+import { isFileProperty, isValidPropertyKey } from "../../utils/propertyUtils";
 import { getWizardPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 import { sanitizeProfileNameSegment } from "../../utils/profileNames";
 import { useEditorFields } from "../../context/EditorStoreContext";
@@ -90,6 +90,7 @@ export function ProfileWizardModal() {
   const schemaPropertyKeys = getWizardSchemaPropertyKeys();
   const propertyDescriptions = getWizardPropertyDescriptions();
   const isProfileNameTakenValue = !wizardProfileNameValidation.isValid;
+  const hasInvalidPropertyKey = wizardNewPropertyKey.includes(".");
 
   const trimmedWizardKey = wizardNewPropertyKey.trim();
   // Validate against the full schema, not the dropdown options (which shrink as keys are added).
@@ -99,7 +100,8 @@ export function ProfileWizardModal() {
     schemaPropertyKeys,
   });
 
-  const isAddPropertyDisabled = !trimmedWizardKey || (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
+  const isAddPropertyDisabled =
+    !isValidPropertyKey(trimmedWizardKey) || (isAuthOrderProperty(trimmedWizardKey) && !isValidAuthOrder(wizardNewPropertyValue));
 
   const canPropertyBeSecureForWizard = useCallback(
     (displayKey: string, profileType: string): boolean => {
@@ -377,7 +379,14 @@ export function ProfileWizardModal() {
             <label className="wizard-label" id="add-property-label">
               {l10n.t("Add Property")} {wizardSelectedType ? `(${wizardSelectedType})` : ""}
             </label>
-            <div className="wizard-property-form">
+            <div
+              className="wizard-property-form"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.stopPropagation();
+                }
+              }}
+            >
               <div className="wizard-property-input-container">
                 <div style={{ position: "relative" }}>
                   <input
@@ -399,7 +408,11 @@ export function ProfileWizardModal() {
                         onCancel();
                       }
                     }}
-                    className={`modal-input wizard-input ${wizardKeyWarning ? "warning" : ""}`}
+                    className={`modal-input wizard-input ${hasInvalidPropertyKey ? "error" : wizardKeyWarning ? "warning" : ""}`}
+                    aria-invalid={hasInvalidPropertyKey}
+                    aria-describedby={
+                      hasInvalidPropertyKey ? "wizard-property-key-error" : wizardKeyWarning ? "property-key-schema-warning" : undefined
+                    }
                     placeholder={l10n.t("Property key")}
                     style={{ paddingRight: "2rem" }}
                   />
@@ -420,12 +433,16 @@ export function ProfileWizardModal() {
                     </button>
                   )}
                 </div>
-                {wizardKeyWarning && (
+                {hasInvalidPropertyKey ? (
+                  <div className="wizard-error" id="wizard-property-key-error">
+                    {l10n.t("Property keys cannot contain a period (.).")}
+                  </div>
+                ) : wizardKeyWarning ? (
                   <div className="wizard-warning" id="property-key-schema-warning">
                     <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
                     <span>{wizardKeyWarning}</span>
                   </div>
-                )}
+                ) : null}
                 {wizardShowKeyDropdown && (
                   <ul className="dropdown-list" id="property-key-dropdown">
                     {propertyOptions

@@ -16,7 +16,7 @@ export class ConfigEditorPathUtils {
     /**
      * Constructs a nested profile path from a profile key
      */
-    static constructNestedProfilePath(profileKey: string): string {
+    public static constructNestedProfilePath(profileKey: string): string {
         if (!profileKey || typeof profileKey !== "string") {
             throw new Error("Profile key must be a non-empty string");
         }
@@ -35,7 +35,7 @@ export class ConfigEditorPathUtils {
     /**
      * Gets the new profile path after applying renames
      */
-    static getNewProfilePath(
+    public static getNewProfilePath(
         profilePath: string,
         configPath: string,
         renameMap: Map<string, { oldKey: string; newKey: string; configPath: string }>,
@@ -62,7 +62,7 @@ export class ConfigEditorPathUtils {
     /**
      * Updates a change object's key field to reflect profile renames
      */
-    static updateChangeKey(
+    public static updateChangeKey(
         change: PathAwareChange,
         configPath: string,
         renameMap: Map<string, { oldKey: string; newKey: string; configPath: string }>
@@ -73,7 +73,7 @@ export class ConfigEditorPathUtils {
         };
     }
 
-    static updateChangePath(
+    public static updateChangePath(
         change: PathAwareChange,
         configPath: string,
         renameMap: Map<string, { oldKey: string; newKey: string; configPath: string }>

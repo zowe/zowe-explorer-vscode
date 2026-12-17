@@ -6,7 +6,7 @@
  * Copyright Contributors to the Zowe Project.
  */
 
-import { flattenKeys } from "../utils";
+import { flattenKeys } from "../utils/configUtils";
 import type { EditorData } from "./types";
 import type { FlattenedConfig } from "../types";
 import { doesSavedProfileExist } from "../utils/profileKeyListing";
@@ -16,6 +16,13 @@ import { getOriginalProfileKeyWithNested, getRenamedProfileKeyWithNested, isProf
 const flattenedProfiles = new WeakMap<object, FlattenedConfig>();
 const flattenedDefaults = new WeakMap<object, FlattenedConfig>();
 const emptyFlattened: FlattenedConfig = {};
+
+/** These dialogs retain paths into the current configuration snapshot. */
+export function selectHasConfigurationDialog(
+    state: Pick<EditorData, "newProfileModalOpen" | "wizardModalOpen" | "renameProfileModalOpen" | "newLayerModalOpen">
+): boolean {
+    return state.newProfileModalOpen || state.wizardModalOpen || state.renameProfileModalOpen || state.newLayerModalOpen;
+}
 
 /** Highlight only a profile whose displayed path already exists in the saved file. */
 export function selectCanOpenProfileInFile(
