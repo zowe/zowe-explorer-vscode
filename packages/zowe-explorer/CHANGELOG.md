@@ -11,6 +11,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Added support for opening data sets and USS files in read-only mode by adding the `readonly=true` query parameter to their resource URI. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - The "Override File Extension" download option no longer shows the last used extension in its description. [#4259](https://github.com/zowe/zowe-explorer-vscode/issues/4259)
 - Add a magnifying glass emoji 🔎 to the "Use the search button..." signpost under an unfiltered profile tree to make it clearer which button is the search button. [#4601](https://github.com/zowe/zowe-explorer-vscode/issues/4601)
+- Replaced "Choose Encoding" with "Override Encoding" option in the data set and USS download menus. The default encoding is pulled from the profile or uses EBCDIC if no encoding is set on the profile. Selecting the "Override Encoding" now opens the encoding menu to select the encoding of choice. [#4533](https://github.com/zowe/zowe-explorer-vscode/issues/4533)
 
 ### Bug fixes
 
@@ -48,6 +49,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Fixed an accessibility issue where screen readers did not automatically announce the success or failure message after running the command palette option to "Export Redacted Configuration Files". The result is now shown in a modal dialog that receives focus so that it is announced automatically, and the message is condensed to a single line, with the export location written to the Zowe Explorer log. [#4602](https://github.com/zowe/zowe-explorer-vscode/issues/4602)
 - Updated Zowe SDKs to `8.43.0` for technical currency. [#4556](https://github.com/zowe/zowe-explorer-vscode/pull/4556)
 - Fixed job submission from favorited data set searches. Sequential data sets can be submitted, and the job ID link, Open Job, and polling now use the correct profile. [#4352](https://github.com/zowe/zowe-explorer-vscode/issues/4352)
+- Fixed profile encoding not being respected when `Choose Encoding` download option is selected (which is now renamed to `Override Encoding`). [#4533](https://github.com/zowe/zowe-explorer-vscode/issues/4533)
 
 ## `3.6.1`
 
