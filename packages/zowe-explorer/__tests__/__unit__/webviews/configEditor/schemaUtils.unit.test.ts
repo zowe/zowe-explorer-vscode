@@ -11,6 +11,7 @@
 
 import {
     getWizardTypeOptions,
+    getWizardSchemaPropertyKeys,
     getWizardPropertyOptions,
     getWizardPropertyDescriptions,
     getPropertyType,
@@ -40,6 +41,34 @@ describe("schemaUtils", () => {
             const pending = { "/c": { "profiles.x.type": { value: "pendingType", path: [], profile: "x" } } };
             const result = getWizardTypeOptions({ selectedTab: 0, configurations: configs, schemaValidations: schema, pendingChanges: pending });
             expect(result).toContain("pendingType");
+        });
+    });
+
+    describe("getWizardSchemaPropertyKeys", () => {
+        it("returns [] when selectedTab is null", () => {
+            expect(
+                getWizardSchemaPropertyKeys({ selectedTab: null, configurations: [baseConfig], schemaValidations: {}, wizardSelectedType: "zowe" })
+            ).toEqual([]);
+        });
+        it("keeps returning every schema key after all of them are used in the wizard", () => {
+            const configs = [{ ...baseConfig }];
+            const schema = { [baseConfig.configPath]: { propertySchema: { zowe: { host: {}, port: {} } } } };
+            const allUsed = [
+                { key: "host", value: "x" },
+                { key: "port", value: 1 },
+            ];
+            expect(
+                getWizardPropertyOptions({
+                    selectedTab: 0,
+                    configurations: configs,
+                    schemaValidations: schema,
+                    wizardSelectedType: "zowe",
+                    wizardProperties: allUsed,
+                })
+            ).toEqual([]);
+            expect(
+                getWizardSchemaPropertyKeys({ selectedTab: 0, configurations: configs, schemaValidations: schema, wizardSelectedType: "zowe" })
+            ).toEqual(["host", "port"]);
         });
     });
 

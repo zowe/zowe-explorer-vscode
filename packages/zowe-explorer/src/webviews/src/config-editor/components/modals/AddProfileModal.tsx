@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AuthOrderControls } from "../AuthOrderControls";
 import { isAuthOrderProperty, isValidAuthOrder } from "../../utils/authOrder";
 import * as l10n from "@vscode/l10n";
@@ -5,6 +6,7 @@ import { VscodeButton, VscodeTextfield, VscodeSingleSelect, VscodeOption } from 
 import { ModalShell } from "../ModalShell";
 import { EnvVarAutocomplete } from "../EnvVarAutocomplete";
 import { isFileProperty } from "../../utils/propertyUtils";
+import { getAddPropertyKeyWarning } from "../../utils/propertyKeyWarnings";
 
 interface AddProfileModalProps {
   isOpen: boolean;
@@ -12,6 +14,9 @@ interface AddProfileModalProps {
   newProfileValue: string;
   showDropdown: boolean;
   typeOptions: string[];
+  allPropertyKeys?: string[];
+  existingPropertyKeys?: string[];
+  inheritedPropertyKeys?: string[];
   propertyDescriptions: { [key: string]: string };
   isSecure: boolean;
   secureValuesAllowed: boolean;
@@ -34,6 +39,9 @@ export function AddProfileModal({
   newProfileValue,
   showDropdown,
   typeOptions,
+  allPropertyKeys = [],
+  existingPropertyKeys = [],
+  inheritedPropertyKeys = [],
   propertyDescriptions,
   isSecure,
   secureValuesAllowed,
@@ -49,10 +57,26 @@ export function AddProfileModal({
   onCancel,
   focusValueInput = false,
 }: AddProfileModalProps) {
+  // The modal remounts on open, so this is the key it was opened with (e.g. "authOrder" when editing).
+  const [initialKey] = useState(newProfileKey.trim());
+
   if (!isOpen) return null;
+
+  const trimmedKey = newProfileKey.trim();
+  const keyValidationWarning = getAddPropertyKeyWarning({
+    key: newProfileKey,
+    initialKey,
+    isEditing: focusValueInput,
+    existingPropertyKeys,
+    inheritedPropertyKeys,
+    allPropertyKeys,
+  });
+
+  const isAddDisabled = isAuthOrderProperty(trimmedKey) && !isValidAuthOrder(newProfileValue);
 
   const handleKeyDown = (e: any) => {
     if (e.key === "Enter") {
+      if (isAddDisabled) return;
       onAdd();
     }
   };
@@ -78,7 +102,7 @@ export function AddProfileModal({
           onFocus={() => onShowDropdownChange(true)}
           onBlur={() => setTimeout(() => onShowDropdownChange(false), 100)}
           onKeyDown={handleKeyDown}
-          className="modal-input"
+          className={`modal-input ${keyValidationWarning ? "warning" : ""}`}
           placeholder={l10n.t("New Key")}
           style={{ paddingRight: "2rem" }}
         />
@@ -113,6 +137,13 @@ export function AddProfileModal({
           </ul>
         )}
       </div>
+
+      {keyValidationWarning && (
+        <div className="modal-warning" id="property-key-warning" style={{ marginBottom: "8px" }}>
+          <span className="codicon codicon-warning" style={{ flexShrink: 0 }} />
+          <span>{keyValidationWarning}</span>
+        </div>
+      )}
 
       {isAuthOrderProperty(newProfileKey.trim()) && <AuthOrderControls value={newProfileValue} onChange={onNewProfileValueChange} />}
 
@@ -238,11 +269,7 @@ export function AddProfileModal({
           <VscodeButton secondary onClick={onCancel} data-testid="add-property-cancel">
             {l10n.t("Cancel")}
           </VscodeButton>
-          <VscodeButton
-            onClick={onAdd}
-            disabled={isAuthOrderProperty(newProfileKey.trim()) && !isValidAuthOrder(newProfileValue)}
-            data-testid="add-property-confirm"
-          >
+          <VscodeButton onClick={onAdd} disabled={isAddDisabled} data-testid="add-property-confirm">
             {l10n.t("Add")}
           </VscodeButton>
         </div>
