@@ -6,7 +6,12 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 ### New features and enhancements
 
+- Added the static `ProfilesCache.getCommandArgs` method, which builds command arguments from a loaded profile for use with Imperative's `AuthOrder` class. `AuthOrder` manages the order in which authentication methods (such as basic, token, bearer, and certificate) are attempted for a session, based on the profile's `authOrder` property. This allows Zowe Explorer to apply the configured authentication order without depending on the z/OSMF API classes. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
+
 ### Bug fixes
+
+- Updated the z/OS UNIX SDK dependency to `^8.44.0` to support SSH host key verification for Zowe Remote SSH. [#4668](https://github.com/zowe/zowe-explorer-vscode/pull/4668)
+- Fixed an issue where `AuthHandler.sessTypeFromProfile`, which returns the authentication type (such as basic, token, bearer, or certificate) that a profile's session will use, returned no authentication type for sessions that had not yet resolved their credentials. The function now resolves the type from the profile's `authOrder` and returns `none` instead of throwing if the session information cannot be retrieved. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 
 ## `3.7.0`
 

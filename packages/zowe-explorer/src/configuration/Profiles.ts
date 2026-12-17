@@ -27,7 +27,6 @@ import {
     IRegisterClient,
     Types,
     AuthHandler,
-    ZoweExplorerZosmf,
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
@@ -105,8 +104,9 @@ export class Profiles extends ProfilesCache {
      * @returns True if the profile, a parent on the profile, or the default base profile has a secure token, false otherwise.
      */
     public async profileHasSecureToken(theProfile: imperative.IProfileLoaded): Promise<boolean> {
-        const sessTypeFromProf = AuthHandler.sessTypeFromProfile(theProfile);
+        const sessTypeFromProf = typeof theProfile === "object" && theProfile != null ? AuthHandler.sessTypeFromProfile(theProfile) : undefined;
         if (
+            sessTypeFromProf &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_TOKEN &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_BEARER &&
             sessTypeFromProf !== imperative.SessConstants.AUTH_TYPE_NONE
@@ -118,6 +118,28 @@ export class Profiles extends ProfilesCache {
         }
 
         const teamConfig = (await this.getProfileInfo()).getTeamConfig();
+        const targetProfileName = typeof theProfile === "string" ? theProfile : theProfile?.name;
+        if (teamConfig?.api?.secure?.securePropsForProfile && targetProfileName) {
+            const profSecureProps = teamConfig.api.secure.securePropsForProfile(targetProfileName);
+            if (
+                profSecureProps &&
+                profSecureProps.includes("user") &&
+                profSecureProps.includes("password") &&
+                !profSecureProps.includes("tokenValue")
+            ) {
+                return false;
+            }
+        }
+        const profileSecure = (theProfile as any)?.secure || theProfile?.profile?.secure;
+        if (
+            Array.isArray(profileSecure) &&
+            profileSecure.includes("user") &&
+            profileSecure.includes("password") &&
+            !profileSecure.includes("tokenValue")
+        ) {
+            return false;
+        }
+
         const profName = teamConfig.api.profiles.getProfilePathFromName(theProfile.name);
 
         const getCumulativePaths = (pName: string): string[] => {
@@ -183,7 +205,7 @@ export class Profiles extends ProfilesCache {
                     "The extension providing the session must be updated to implement isUsingApiml() on the session object",
             });
         }
-        imperative.AuthOrder.addCredsToSession(iSessFromProf, ZoweExplorerZosmf.CommonApi.getCommandArgs(theProfile));
+        imperative.AuthOrder.addCredsToSession(iSessFromProf, Profiles.getCommandArgs(theProfile));
         switch (iSessFromProf.type) {
             case imperative.SessConstants.AUTH_TYPE_BASIC:
                 usingBasicAuth = true;
@@ -211,13 +233,20 @@ export class Profiles extends ProfilesCache {
             // Ignore error
         }
 
-        if (tokenType && profileSession.isUsingApiml()) {
+        if (
+            allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_BASIC ||
+            allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_APIML_CERT_PEM
+        ) {
             usingTokenAuth = true;
-        }
-        if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_CERT_PEM) {
+            usingBasicAuth = false;
+            usingCertAuth = false;
+        } else if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_CERT_PEM) {
             usingCertAuth = true;
             usingTokenAuth = false;
             usingBasicAuth = false;
+        } else if (allowedLoginMethod === imperative.SessConstants.ALLOWED_LOGIN_METHOD_DIRECT_BASIC) {
+            usingTokenAuth = false;
+            usingCertAuth = false;
         }
 
         ZoweLogger.debug(
@@ -913,7 +942,10 @@ export class Profiles extends ProfilesCache {
         if (filteredProfile === undefined) {
             try {
                 if (getSessStatus.getStatus) {
-                    profileStatus = await this.profileValidationHelper(theProfile, getSessStatus.getStatus.bind(getSessStatus));
+                    profileStatus = await this.profileValidationHelper(
+                        ProfilesCache.withTokenTypeForAuthOrder(theProfile, getSessStatus),
+                        getSessStatus.getStatus.bind(getSessStatus)
+                    );
                 } else {
                     profileStatus = "unverified";
                 }

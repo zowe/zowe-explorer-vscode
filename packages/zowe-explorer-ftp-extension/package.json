@@ -56,8 +56,8 @@
     "@zowe/zowe-explorer-api": "workspace:*"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.0.2",
-    "vitest": "^5.0.2"
+    "@vitest/coverage-v8": "^5.1.2",
+    "vitest": "^5.1.2"
   },
   "madge": {
     "detectiveOptions": {
