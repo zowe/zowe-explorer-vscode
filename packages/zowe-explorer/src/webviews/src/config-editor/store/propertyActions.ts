@@ -237,6 +237,7 @@ export function createPropertyActions(state: EditorRuntime) {
             );
             if (!profiles.some((key) => key === targetProfile || key.startsWith(targetProfile + "."))) return;
         }
+
         const path = [...newProfileKeyPath, newProfileKey.trim()];
         const fullKey = isSecure ? path.join(".").replace("secure", "properties") : path.join(".");
         const profileKey = extractProfileKeyFromPath(path);

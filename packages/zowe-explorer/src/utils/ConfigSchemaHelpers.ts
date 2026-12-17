@@ -10,12 +10,10 @@
  */
 
 import * as fs from "fs";
-import type { JsonSchemaFragment, SchemaProfilePropertyMeta } from "./ConfigTypes";
+import { ZoweLogger } from "../tools/ZoweLogger";
+import type { JsonSchemaFragment, SchemaProfilePropertyMeta, SchemaValidation } from "./ConfigTypes";
 
-export type schemaValidation = {
-    propertySchema: Record<string, Record<string, SchemaProfilePropertyMeta>>;
-    validDefaults: string[];
-};
+export type { SchemaValidation as schemaValidation };
 
 export class ConfigSchemaHelpers {
     /**
@@ -23,8 +21,8 @@ export class ConfigSchemaHelpers {
      * @param schema - The JSON schema object
      * @returns Schema validation object with property schemas and valid defaults
      */
-    public static generateSchemaValidation(schema: any): schemaValidation {
-        const propertySchema: Record<string, Record<string, SchemaProfilePropertyMeta>> = {};
+    public static generateSchemaValidation(schema: any): SchemaValidation {
+        const propertySchema: SchemaValidation["propertySchema"] = {};
         const allOf = schema.properties.profiles.patternProperties["^\\S*$"].allOf;
 
         for (const rule of allOf) {
@@ -81,8 +79,8 @@ export class ConfigSchemaHelpers {
             }
 
             return result;
-        } catch (error) {
-            console.error(`Error reading schema file: ${error}`);
+        } catch {
+            ZoweLogger.error("Could not read or parse the configuration schema.");
             return new Map();
         }
     }

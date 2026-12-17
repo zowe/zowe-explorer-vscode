@@ -9,6 +9,7 @@
  *
  */
 
+import { ZoweLogger } from "../../../../src/tools/ZoweLogger";
 import { ConfigEditorProfileOperations } from "../../../../src/utils/ConfigEditorProfileOperations";
 import type { ConfigMoveAPI } from "../../../../src/webviews/src/config-editor/types";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from "vitest";
@@ -42,7 +43,7 @@ describe("ConfigEditorProfileOperations", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.clearAllMocks();
-        warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        warn = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
         vi.spyOn(ConfigEditorPathUtils, "constructNestedProfilePath");
         vi.spyOn(ConfigEditorPathUtils, "getNewProfilePath");
         vi.spyOn(ConfigEditorPathUtils, "updateChangeKey");

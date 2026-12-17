@@ -7,6 +7,8 @@
     --ce-card-heading-inset: 8px;
     --ce-error-color: var(--vscode-errorForeground);
     --ce-error-border: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+    --ce-warning-color: var(--vscode-inputValidation-warningForeground, var(--vscode-editorWarning-foreground, #cca700));
+    --ce-warning-border: var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-foreground, #cca700));
     --ce-field-bg: var(--vscode-input-background);
     --ce-field-border: var(--vscode-input-border);
     --ce-field-fg: var(--vscode-input-foreground);
@@ -1548,6 +1550,15 @@ body.vscode-light .profile-default-badge {
     margin-top: 4px;
 }
 
+.modal-warning {
+    color: var(--ce-warning-color);
+    font-size: 12px;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
 .modal-hint {
     color: var(--vscode-descriptionForeground);
     font-size: 12px;
@@ -1557,6 +1568,10 @@ body.vscode-light .profile-default-badge {
 
 .modal-input.error {
     border-color: var(--vscode-inputValidation-errorBorder);
+}
+
+.modal-input.warning {
+    border-color: var(--ce-warning-border);
 }
 
 .codicon {
@@ -2087,10 +2102,23 @@ vscode-single-select.wizard-select {
     border-color: var(--ce-error-border);
 }
 
+.wizard-input.warning {
+    border-color: var(--ce-warning-border);
+}
+
 .wizard-error {
     font-size: 0.8em;
     color: var(--ce-error-color);
     margin-top: 2px;
+}
+
+.wizard-warning {
+    font-size: 0.8em;
+    color: var(--ce-warning-color);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
 }
 
 .wizard-hint {
@@ -2116,6 +2144,12 @@ vscode-single-select.wizard-select {
 
 .wizard-property-input-container {
     position: relative;
+}
+
+.wizard-property-input-container .wizard-error,
+.wizard-property-input-container .wizard-warning {
+    margin-top: 6px;
+    padding: 0 2px 4px;
 }
 
 .wizard-property-value-row {

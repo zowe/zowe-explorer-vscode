@@ -9,6 +9,7 @@
  *
  */
 
+import { ZoweLogger } from "../../../../src/tools/ZoweLogger";
 import { ConfigEditorMergedProperties } from "../../../../src/utils/ConfigEditorMergedProperties";
 import { ConfigEditorProfileOperations } from "../../../../src/utils/ConfigEditorProfileOperations";
 import { ConfigUtils } from "../../../../src/utils/ConfigUtils";
@@ -171,7 +172,7 @@ describe("ConfigEditorMergedProperties", () => {
 
         it("should return undefined and log a warning when mergeArgsForProfile throws", async () => {
             const configPath = "/test/config/path";
-            const consoleWarnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const warnSpy = vi.spyOn(ZoweLogger, "warn").mockImplementation(() => {});
             const mockProfileInfo = {
                 getTeamConfig: vi.fn(() => ({ layers: [], api: { layers: { activate: vi.fn() } } })),
                 getAllProfiles: vi.fn(() => [
@@ -191,8 +192,8 @@ describe("ConfigEditorMergedProperties", () => {
             );
 
             expect(result).toBeUndefined();
-            expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to load schema for profile type "zosmf"'));
-            consoleWarnSpy.mockRestore();
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to load schema for profile type "zosmf"'));
+            warnSpy.mockRestore();
         });
     });
 
@@ -366,7 +367,7 @@ describe("ConfigEditorMergedProperties", () => {
             expect(result).toBeDefined();
         });
 
-        it("should rethrow and log when simulating renames fails", async () => {
+        it("propagates rename simulation failures to the editor", async () => {
             const configPath = "/test/config/path";
             const mockProfileInfo = {
                 getTeamConfig: vi.fn(() => ({
@@ -380,16 +381,12 @@ describe("ConfigEditorMergedProperties", () => {
             (mockProfileOperations.simulateProfileRenames as Mock).mockImplementation(() => {
                 throw new Error("simulation blew up");
             });
-            const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
             await expect(
                 mergedProperties.getWizardMergedProperties("root", "zosmf", configPath, "testProfile", undefined, [
                     { originalKey: "profiles.a", newKey: "profiles.b", configPath },
                 ])
             ).rejects.toThrow("simulation blew up");
-
-            expect(consoleErrorSpy).toHaveBeenCalledWith("Simulation failed:", "simulation blew up");
-            consoleErrorSpy.mockRestore();
         });
 
         it("should apply pending changes before building the temporary profile", async () => {

@@ -20,17 +20,17 @@ jobs:
     name: Move project item
     runs-on: ubuntu-slim
     steps:
-    - uses: zowe-actions/shared-actions/project-move-item@77d7d9b50e60fedc8132b5e5eb6d611c4e483416 # main
+    - uses: zowe-actions/shared-actions/project-move-item@a4765a33088e2b4e6739d58e512148baccb8ea4a # main
       if: ${{ github.event.issue && fromJSON(env.ISSUE_STATUSES)[github.event.label.name] }}
       with:
         item-status: ${{ fromJSON(env.ISSUE_STATUSES)[github.event.label.name] }}
         project-number: ${{ env.PROJECT_NUMBER }}
-        project-token: ${{ secrets.ZOWE_ROBOT_TOKEN }}
+        project-token: ${{ secrets.ZOWE_ROBOT_PROJECTS_TOKEN }}
 
-    - uses: zowe-actions/shared-actions/project-move-item@77d7d9b50e60fedc8132b5e5eb6d611c4e483416 # main
+    - uses: zowe-actions/shared-actions/project-move-item@a4765a33088e2b4e6739d58e512148baccb8ea4a # main
       if: ${{ github.event.pull_request }}
       with:
         assign-author: true
         item-status: ${{ github.event.pull_request.draft && env.PR_STATUS_DRAFT || env.PR_STATUS_READY }}
         project-number: ${{ env.PROJECT_NUMBER }}
-        project-token: ${{ secrets.ZOWE_ROBOT_TOKEN }}
+        project-token: ${{ secrets.ZOWE_ROBOT_PROJECTS_TOKEN }}

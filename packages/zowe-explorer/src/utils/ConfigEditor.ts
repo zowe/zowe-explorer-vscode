@@ -14,7 +14,7 @@ import * as vscode from "vscode";
 import type { ProfileInfo } from "@zowe/imperative";
 import * as path from "path";
 import * as fs from "fs";
-import { ConfigSchemaHelpers, schemaValidation } from "./ConfigSchemaHelpers";
+import { ConfigSchemaHelpers } from "./ConfigSchemaHelpers";
 import { ConfigEditorSaveOperations } from "./ConfigEditorSaveOperations";
 import { ZoweLogger } from "../tools/ZoweLogger";
 import { ConfigUtils } from "./ConfigUtils";
@@ -29,6 +29,7 @@ import type {
     LayerModifications,
     LocalConfigsResult,
     ProfileRenameEntry,
+    SchemaValidation,
     WebviewCommandMessage,
     SaveChangesMessage,
     CreateNewConfigMessage,
@@ -176,7 +177,7 @@ export class ConfigEditor extends WebView {
                         });
                     } else {
                         // Try to find schema in the same directory even if not explicitly referenced
-                        let schemaValidation: schemaValidation | undefined;
+                        let schemaValidation: SchemaValidation | undefined;
                         try {
                             const possibleSchemaPath = path.join(path.dirname(configPath), "zowe.schema.json");
                             if (fs.existsSync(possibleSchemaPath)) {
@@ -329,8 +330,8 @@ export class ConfigEditor extends WebView {
                     });
                 } catch (error) {
                     const errorMessage = error instanceof Error ? error.message : String(error);
-                    console.error("Failed to get merged properties:", errorMessage);
-                    vscode.window.showErrorMessage(`Cannot show merged properties: ${errorMessage}`);
+                    ZoweLogger.error("Failed to get merged properties.");
+                    Gui.errorMessage(`Cannot show merged properties: ${errorMessage}`);
                     await this.panel.webview.postMessage({
                         command: "MERGED_PROPERTIES",
                         error: errorMessage,
@@ -356,8 +357,8 @@ export class ConfigEditor extends WebView {
                     });
                 } catch (error) {
                     const errorMessage = error instanceof Error ? error.message : String(error);
-                    console.error("Failed to get wizard merged properties:", errorMessage);
-                    vscode.window.showErrorMessage(`Cannot show merged properties: ${errorMessage}`);
+                    ZoweLogger.error("Failed to get wizard merged properties.");
+                    Gui.errorMessage(`Cannot show merged properties: ${errorMessage}`);
                 }
                 break;
             }

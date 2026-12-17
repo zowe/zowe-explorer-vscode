@@ -15,6 +15,7 @@ import { parseValueByType, flattenProfiles } from "../utils";
 import {
     getWizardTypeOptions as getTypeOptions,
     getWizardPropertyOptions as getPropertyOptions,
+    getWizardSchemaPropertyKeys as getSchemaPropertyKeys,
     getWizardPropertyDescriptions as getPropertyDescriptions,
     getPropertyType as getSchemaPropertyType,
 } from "../utils/schemaUtils";
@@ -62,6 +63,7 @@ export function createWizardActions(state: EditorRuntime) {
     const getWizardTypeOptions = () => getTypeOptions({ selectedTab, configurations, schemaValidations, pendingChanges });
     const getWizardPropertyOptions = () =>
         getPropertyOptions({ selectedTab, configurations, schemaValidations, wizardSelectedType, wizardProperties });
+    const getWizardSchemaPropertyKeys = () => getSchemaPropertyKeys({ selectedTab, configurations, schemaValidations, wizardSelectedType });
     const getWizardPropertyDescriptions = () => getPropertyDescriptions({ selectedTab, configurations, schemaValidations, wizardSelectedType });
     const getPropertyType = (propertyKey: string) =>
         getSchemaPropertyType({ propertyKey, selectedTab, configurations, schemaValidations, wizardSelectedType });
@@ -90,24 +92,17 @@ export function createWizardActions(state: EditorRuntime) {
     };
 
     const handleWizardAddProperty = () => {
-        if (!isValidPropertyKey(wizardNewPropertyKey)) return;
+        const trimmedKey = wizardNewPropertyKey.trim();
+        if (!isValidPropertyKey(trimmedKey)) return;
 
-        const keyExists = wizardProperties.some((prop) => prop.key === wizardNewPropertyKey.trim());
-        if (keyExists) {
-            return;
-        }
-
-        const propertyType = getPropertyType(wizardNewPropertyKey.trim());
+        const propertyType = getPropertyType(trimmedKey);
         const parsedValue = parseValueByType(wizardNewPropertyValue, propertyType);
+        const newProperty = { key: trimmedKey, value: parsedValue, secure: wizardNewPropertySecure };
 
-        setWizardProperties((prev) => [
-            ...prev,
-            {
-                key: wizardNewPropertyKey,
-                value: parsedValue,
-                secure: wizardNewPropertySecure,
-            },
-        ]);
+        // Re-adding an existing key overwrites it, matching the Add Property modal.
+        setWizardProperties((prev) =>
+            prev.some((prop) => prop.key === trimmedKey) ? prev.map((prop) => (prop.key === trimmedKey ? newProperty : prop)) : [...prev, newProperty]
+        );
         setWizardNewPropertyKey("");
         setWizardNewPropertyValue("");
         setWizardNewPropertySecure(false);
@@ -295,6 +290,7 @@ export function createWizardActions(state: EditorRuntime) {
         validateProfileNameWithServer,
         getWizardTypeOptions,
         getWizardPropertyOptions,
+        getWizardSchemaPropertyKeys,
         getWizardPropertyDescriptions,
         getPropertyType,
         handleWizardAddProperty,
