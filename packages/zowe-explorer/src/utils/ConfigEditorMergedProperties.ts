@@ -11,6 +11,7 @@
 
 import type { Config, IConfigLayer } from "@zowe/imperative";
 import * as path from "path";
+import { ZoweLogger } from "../tools/ZoweLogger";
 import { applyRenameChainToProfileName, profileKeyToPath } from "../webviews/src/config-editor/utils/profilePaths";
 import { ConfigChangeHandlers } from "./ConfigChangeHandlers";
 import { ConfigUtils } from "./ConfigUtils";
@@ -60,8 +61,8 @@ export class ConfigEditorMergedProperties {
         let mergedArgs;
         try {
             mergedArgs = profInfo.mergeArgsForProfile(profile, { getSecureVals: true });
-        } catch (error) {
-            console.warn(`Failed to load schema for profile type "${profile.profType}": ${error.message}`);
+        } catch {
+            ZoweLogger.warn(`Failed to load schema for profile type "${profile.profType}".`);
             return;
         }
 
@@ -88,14 +89,8 @@ export class ConfigEditorMergedProperties {
 
         const teamConfig = profInfo.getTeamConfig();
 
-        try {
-            if (renames && Array.isArray(renames)) {
-                this.profileOperations.simulateProfileRenames(renames, teamConfig);
-            }
-        } catch (simulationError) {
-            const errorMessage = simulationError instanceof Error ? simulationError.message : String(simulationError);
-            console.error("Simulation failed:", errorMessage);
-            throw simulationError;
+        if (Array.isArray(renames)) {
+            this.profileOperations.simulateProfileRenames(renames, teamConfig);
         }
 
         if (changes) {

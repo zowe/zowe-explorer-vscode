@@ -18,12 +18,12 @@ import { ProfileConstants } from "@zowe/core-for-zowe-sdk";
 import type { CreateNewConfigMessage, LocalConfigsResult } from "./ConfigTypes";
 
 export class ConfigEditorFileOperations {
-    constructor(private getLocalConfigs: () => Promise<LocalConfigsResult>) {}
+    public constructor(private getLocalConfigs: () => Promise<LocalConfigsResult>) {}
 
     /**
      * Creates a new configuration file
      */
-    async createNewConfig(message: CreateNewConfigMessage): Promise<LocalConfigsResult | undefined> {
+    public async createNewConfig(message: CreateNewConfigMessage): Promise<LocalConfigsResult | undefined> {
         try {
             const configType = message.configType;
             let global = false;

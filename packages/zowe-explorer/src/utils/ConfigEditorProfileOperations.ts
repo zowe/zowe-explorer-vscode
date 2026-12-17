@@ -10,6 +10,7 @@
  */
 
 import type { Config, IConfigLayer as ImperativeConfigLayer, ProfileInfo } from "@zowe/imperative";
+import { ZoweLogger } from "../tools/ZoweLogger";
 import type { ConfigMoveAPI } from "../webviews/src/config-editor/types";
 import { updateDefaultsAfterRename } from "../webviews/src/config-editor/utils/moveUtils";
 import { getEffectiveProfileKeys, resolveProfileDestination, resolveProfileKey } from "../webviews/src/config-editor/utils/profileConflicts";
@@ -41,7 +42,7 @@ export class ConfigEditorProfileOperations {
     /**
      * Validates if a profile name is available for creation
      */
-    validateProfileName(options: ValidateProfileNameOptions): { isValid: boolean; message?: string } {
+    public validateProfileName(options: ValidateProfileNameOptions): { isValid: boolean; message?: string } {
         const { profileName, rootProfile, configPath, profiles, pendingChanges, renames } = options;
         if (!profileName.trim()) {
             return { isValid: true };
@@ -76,7 +77,7 @@ export class ConfigEditorProfileOperations {
     /**
      * Checks if a profile rename would create a circular reference
      */
-    wouldCreateCircularReference(originalKey: string, newKey: string): boolean {
+    public wouldCreateCircularReference(originalKey: string, newKey: string): boolean {
         if (!newKey.startsWith(originalKey + ".")) {
             return false;
         }
@@ -98,7 +99,7 @@ export class ConfigEditorProfileOperations {
     /**
      * Checks if a rename operation is creating a nested profile structure
      */
-    isNestedProfileCreation(originalKey: string, newKey: string): boolean {
+    public isNestedProfileCreation(originalKey: string, newKey: string): boolean {
         // 1. The new key starts with the original key + "."
         // 2. The original key is a single-level profile (no dots)
         return newKey.startsWith(originalKey + ".") && !originalKey.includes(".");
@@ -107,7 +108,7 @@ export class ConfigEditorProfileOperations {
     /**
      * Creates a nested profile structure when renaming a profile to create a parent-child relationship
      */
-    createNestedProfileStructure(configMoveAPI: ConfigMoveAPI, originalPath: string, newPath: string): void {
+    public createNestedProfileStructure(configMoveAPI: ConfigMoveAPI, originalPath: string, newPath: string): void {
         const originalProfile = configMoveAPI.get(originalPath);
         if (!originalProfile) {
             throw new Error(`Source profile not found at path: ${originalPath}`);
@@ -122,14 +123,14 @@ export class ConfigEditorProfileOperations {
     /**
      * Redacts secure values from profile data
      */
-    redactSecureValues(knownArgs: unknown): unknown {
+    public redactSecureValues(knownArgs: unknown): unknown {
         if (!knownArgs || typeof knownArgs !== "object") {
             return knownArgs;
         }
 
         // Handle array case
         if (Array.isArray(knownArgs)) {
-            return knownArgs.map((item) => {
+            return knownArgs.map((item: unknown) => {
                 if (item && typeof item === "object" && "secure" in item && item.secure === true) {
                     const redactedItem = { ...item };
 
@@ -168,7 +169,7 @@ export class ConfigEditorProfileOperations {
     }
 
     /** Validate independent identities and order moves before reusing their vacated paths. */
-    prepareRenamesForProcessing(renames: ProfileRenameEntry[]): ProfileRenameEntry[] {
+    public prepareRenamesForProcessing(renames: ProfileRenameEntry[]): ProfileRenameEntry[] {
         const unique = new Map<string, ProfileRenameEntry>();
         const targets = new Map<string, ProfileRenameEntry>();
         for (const rename of renames) {
@@ -396,13 +397,13 @@ export class ConfigEditorProfileOperations {
      * Simulates a batch of profile renames against an in-memory team config (no disk writes),
      * used to compute merged/effective properties as if the renames had already been applied.
      */
-    simulateProfileRenames(renames: ProfileRenameEntry[], teamConfig: Config): void {
+    public simulateProfileRenames(renames: ProfileRenameEntry[], teamConfig: Config): void {
         if (!renames || renames.length === 0) {
             return;
         }
 
         if (!teamConfig) {
-            console.warn("Cannot simulate profile renames: teamConfig is null or undefined");
+            ZoweLogger.warn("Cannot simulate profile renames: teamConfig is null or undefined");
             return;
         }
 

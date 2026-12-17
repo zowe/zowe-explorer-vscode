@@ -784,16 +784,6 @@ export class ZoweVsCodeExtension {
         return [options.session.user, options.session.password];
     }
 
-    private static async promptCertificate(options: PromptCredentialsOptions.CertificateOptions): Promise<void> {
-        const response: { cert: string; certKey: string } = await vscode.commands.executeCommand("zowe.certificateWizard", {
-            cert: options.profile.profile.certFile,
-            certKey: options.profile.profile.certKeyFile,
-            dialogOpts: { ...(options.openDialogOptions ?? {}), canSelectFiles: true, canSelectFolders: false, canSelectMany: false },
-        });
-        options.session.cert = response.cert;
-        options.session.certKey = response.certKey;
-    }
-
     private static async checkExistingConfig(filePath: string, openInEditor: boolean = false): Promise<string | false> {
         const existingLayers = await this.getConfigLayers();
         const foundLayer = existingLayers.find((layer) => layer.path.includes(filePath));

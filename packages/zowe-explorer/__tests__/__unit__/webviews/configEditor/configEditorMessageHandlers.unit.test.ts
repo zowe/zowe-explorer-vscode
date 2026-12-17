@@ -43,6 +43,7 @@ vi.mock("@zowe/imperative", () => ({
 }));
 
 vi.mock("@zowe/zowe-explorer-api", () => ({
+    Gui: { errorMessage: vi.fn() },
     ProfilesCache: {
         requireKeyring: vi.fn(),
     },
@@ -79,7 +80,7 @@ vi.mock("../../../../src/configuration/Definitions", () => ({
 
 import * as vscode from "vscode";
 import { ProfileInfo, ProfileCredentials } from "@zowe/imperative";
-import { ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
+import { Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
 import { LocalStorageAccess } from "../../../../src/tools/ZoweLocalStorage";
 import { Profiles } from "../../../../src/configuration/Profiles";
 
@@ -208,14 +209,14 @@ describe("ConfigEditorMessageHandlers", () => {
         });
 
         it("should handle file open error", async () => {
-            vscode.window.showTextDocument.mockImplementation(() => {
+            vi.mocked(vscode.window.showTextDocument).mockImplementationOnce(() => {
                 throw new Error("File not found");
             });
             const message = { filePath: "/path/to/nonexistent.json" };
 
             await messageHandlers.handleOpenConfigFile(message);
 
-            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith("Error opening file: /path/to/nonexistent.json:");
+            expect(Gui.errorMessage).toHaveBeenCalledWith("Error opening file: /path/to/nonexistent.json");
         });
     });
 
@@ -243,6 +244,14 @@ describe("ConfigEditorMessageHandlers", () => {
     });
 
     describe("handleOpenSchemaFile", () => {
+        it("reports a rejected schema open request", async () => {
+            vi.mocked(vscode.window.showTextDocument).mockRejectedValueOnce(new Error("File not found"));
+
+            await messageHandlers.handleOpenSchemaFile({ filePath: "schema.json" });
+
+            expect(Gui.errorMessage).toHaveBeenCalledWith("Error opening schema file: schema.json");
+        });
+
         it("should open schema file", async () => {
             await messageHandlers.handleOpenSchemaFile({ filePath: "testPath" });
 

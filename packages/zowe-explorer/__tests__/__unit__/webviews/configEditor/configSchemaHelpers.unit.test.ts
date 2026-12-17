@@ -9,6 +9,7 @@
  *
  */
 
+import { ZoweLogger } from "../../../../src/tools/ZoweLogger";
 import { createEditorSchema } from "../../../__mocks__/mockCreators/configEditor";
 import { ConfigSchemaHelpers } from "../../../../src/utils/ConfigSchemaHelpers";
 import * as fs from "fs";
@@ -176,7 +177,7 @@ describe("ConfigSchemaHelpers", () => {
         });
 
         it("should handle file read errors", () => {
-            const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const errorSpy = vi.spyOn(ZoweLogger, "error").mockImplementation(() => {});
             MockedFs.readFileSync.mockImplementation(() => {
                 throw new Error("File not found");
             });
@@ -184,21 +185,21 @@ describe("ConfigSchemaHelpers", () => {
             const result = ConfigSchemaHelpers.getProfileProperties("/invalid/path.json");
 
             expect(result).toEqual(new Map());
-            expect(consoleErrorSpy).toHaveBeenCalledWith("Error reading schema file: Error: File not found");
+            expect(errorSpy).toHaveBeenCalledWith("Could not read or parse the configuration schema.");
 
-            consoleErrorSpy.mockRestore();
+            errorSpy.mockRestore();
         });
 
         it("should handle invalid JSON", () => {
-            const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const errorSpy = vi.spyOn(ZoweLogger, "error").mockImplementation(() => {});
             MockedFs.readFileSync.mockReturnValue("invalid json");
 
             const result = ConfigSchemaHelpers.getProfileProperties("/path/to/schema.json");
 
             expect(result).toEqual(new Map());
-            expect(consoleErrorSpy).toHaveBeenCalled();
+            expect(errorSpy).toHaveBeenCalled();
 
-            consoleErrorSpy.mockRestore();
+            errorSpy.mockRestore();
         });
 
         it("should handle schema without profiles", () => {

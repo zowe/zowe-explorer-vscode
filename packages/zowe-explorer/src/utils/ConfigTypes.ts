@@ -101,6 +101,11 @@ export interface SchemaProfilePropertyMeta {
 
 export type ProfileTypePropertySchemaMap = Record<string, SchemaProfilePropertyMeta>;
 
+export type SchemaValidation = {
+    propertySchema: Record<string, ProfileTypePropertySchemaMap>;
+    validDefaults: string[];
+};
+
 /** Webview → extension: generic message with command discriminator. */
 export interface WebviewCommandMessage {
     command: string;
