@@ -21,7 +21,6 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                 onError: errorCallback,
                 onInsufficientSpaceWarning: async (remainingMB: number, recommendedMB: number) => {
                     const deployButton = vscode.l10n.t("Deploy");
-                    const cancelButton = vscode.l10n.t("Cancel");
                     let message = "";
 
                     if (remainingMB == -1) {
@@ -46,7 +45,7 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                     message += vscode.l10n.t("\n\nWould you like to attempt deployment anyway?");
                     imperative.Logger.getAppLogger().info(
                         `Prompting the user to determine whether we should proceed` +
-                        ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
+                            ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
                     );
                     const selection = await Gui.showMessage(message, { items: [deployButton], vsCodeOpts: { modal: true } });
                     if (selection === deployButton) {

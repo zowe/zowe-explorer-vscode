@@ -96,7 +96,7 @@ describe("ServerDeployment", () => {
             });
             vi.spyOn(Gui, "showMessage").mockResolvedValue("Cancel");
             expect(await deployWithProgress(fakeSession, "/server/path")).toEqual(false);
-            expect(Gui.showMessage).toHaveBeenCalled();
+            expect(Gui.showMessage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ vsCodeOpts: { modal: true } }));
         });
         it("should cancel the deployment if the user receives an insufficient space warning and the user closes the warning", async () => {
             vi.mocked(ZSshUtils.installServer).mockImplementation(async (_session, _serverPath, opts) => {
@@ -120,7 +120,7 @@ describe("ServerDeployment", () => {
             const mockServerPath = "/server/path";
             expect(await deployWithProgress(fakeSession, mockServerPath)).toEqual(true);
             expect(Gui.showMessage).toHaveBeenCalled();
-            expect(guiMessage).toContain('Only 1 MB of available space');
+            expect(guiMessage).toContain("Only 1 MB of available space");
             expect(guiMessage).toContain(`in the '${mockServerPath}' remote directory`);
         });
 
