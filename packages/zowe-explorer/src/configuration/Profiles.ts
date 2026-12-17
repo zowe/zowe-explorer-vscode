@@ -34,7 +34,7 @@ import { Constants } from "./Constants";
 import { Definitions } from "./Definitions";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
-import { LocalStorageAccess } from "../tools/ZoweLocalStorage";
+import { LocalStorageAccess, ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
 import { SharedContext } from "../trees/shared/SharedContext";
 import { ZoweExplorerExtender } from "../extending/ZoweExplorerExtender";
@@ -463,10 +463,10 @@ export class Profiles extends ProfilesCache {
     }
 
     private persistExplicitValidationSettings(): void {
-        void LocalStorageAccess.setValue<Validation.IValidationSetting[]>(
+        ZoweLocalStorage.setValue<Validation.IValidationSetting[]>(
             Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
             this.explicitValidationSettings
-        );
+        ).then(undefined, (err) => ZoweLogger.warn(err));
     }
 
     private static upsertValidationSetting(settings: Validation.IValidationSetting[], profileName: string, setting: boolean): void {
