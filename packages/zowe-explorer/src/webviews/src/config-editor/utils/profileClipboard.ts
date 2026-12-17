@@ -29,9 +29,13 @@ import type {
     ProfileSchemaMap,
 } from "../types";
 
+import { sortProfilesAtLevel } from "./sortingUtils";
+import type { ProfileOrder } from "./profileOrder";
+
 interface CollectClipboardProfilesParams extends ConfigStateContext {
     profileKey: string;
     profileKeys?: string[];
+    profileOrders?: ProfileOrder[];
     pendingProfiles: Record<string, unknown>;
     getProfileType: (profileKey: string) => string | null;
     deletions?: DeletionsMap;
@@ -60,7 +64,11 @@ export function collectClipboardProfiles(params: CollectClipboardProfilesParams)
             .concat(Object.keys(pendingProfiles))
     );
     const profiles: ProfileClipboard["profiles"] = {};
-    for (const key of allKeys) {
+    for (const key of sortProfilesAtLevel(
+        [...allKeys],
+        "natural",
+        params.profileOrders?.filter((order) => order.configPath === config.configPath)
+    )) {
         if (key !== profileKey && !key.startsWith(profileKey + ".")) continue;
         const profilePath = profileKeyToPath(key);
         const originalKey = getOriginalProfileKeyWithNested(key, config.configPath, renames);

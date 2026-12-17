@@ -155,6 +155,7 @@ export function createEditorStore(vscodeApi: ConfigEditorWebviewApi = { postMess
                 "handleAddNewProfileKey",
             ]),
             ...bind(createProfileActions, [
+                "reorderProfile",
                 "openRenameProfile",
                 "handleRenameProfile",
                 "confirmDeleteProfile",

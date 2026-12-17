@@ -74,7 +74,14 @@ export function selectFlattenedDefaults(state: Pick<EditorData, "configurations"
 export function selectHasPendingChanges(
     state: Pick<
         EditorData,
-        "pendingChanges" | "deletions" | "pendingDefaults" | "defaultsDeletions" | "autostoreChanges" | "renames" | "dragDroppedProfiles"
+        | "pendingChanges"
+        | "deletions"
+        | "pendingDefaults"
+        | "defaultsDeletions"
+        | "autostoreChanges"
+        | "renames"
+        | "dragDroppedProfiles"
+        | "profileOrders"
     >
 ): boolean {
     return (
@@ -82,6 +89,7 @@ export function selectHasPendingChanges(
         Object.values(state.deletions).some((keys) => keys.length > 0) ||
         Object.keys(state.pendingDefaults).length > 0 ||
         Object.values(state.defaultsDeletions).some((keys) => keys.length > 0) ||
+        state.profileOrders.length > 0 ||
         Object.keys(state.autostoreChanges).length > 0 ||
         Object.values(state.renames).some((renames) => Object.keys(renames).length > 0) ||
         Object.values(state.dragDroppedProfiles).some((profiles) => profiles.size > 0)

@@ -27,6 +27,7 @@ export function createProfileUtils(
         | "deletions"
         | "pendingDefaults"
         | "defaultsDeletions"
+        | "profileOrders"
         | "autostoreChanges"
         | "renames"
         | "dragDroppedProfiles"
@@ -54,6 +55,7 @@ export function createProfileUtils(
                 renames,
                 deletions,
                 sortOrder: profileSortOrder,
+                profileOrders: state.profileOrders,
             }),
         ];
     };

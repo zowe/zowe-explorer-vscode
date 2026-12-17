@@ -40,7 +40,9 @@ function getSteps(): TutorialStep[] {
     },
     {
       title: l10n.t("Profiles Panel"),
-      description: l10n.t("The left panel lists all profiles in your config. Click any profile to view and edit its properties on the right."),
+      description: l10n.t(
+        "Select a profile to edit its properties. In File Order, drag to the top or bottom edge of a sibling to reorder it. Drop on the center of a tree row to nest it."
+      ),
       targetSelectors: ['.panel.active [data-tutorial-id="profiles-heading"]', '.panel.active [data-tutorial-id="profiles-list"]'],
       expandProfiles: true,
     },

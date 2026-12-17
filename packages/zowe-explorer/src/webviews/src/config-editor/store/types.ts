@@ -19,6 +19,7 @@ import type {
     MergedPropertiesMap,
     PendingChange,
 } from "../types";
+import type { ProfileOrder } from "../utils/profileOrder";
 import type { HistoryEntry } from "../utils/undoHistory";
 import type { ConfigEditorWebviewApi } from "../handlers/messageHandlers";
 
@@ -58,6 +59,7 @@ export interface DraftsState {
     defaultsDeletions: DeletionsMap;
     renames: RenamesMap;
     dragDroppedProfiles: Record<string, Set<string>>;
+    profileOrders: ProfileOrder[];
     autostoreChanges: Record<string, boolean>;
     hiddenItems: Record<string, Record<string, { path: string }>>;
 }

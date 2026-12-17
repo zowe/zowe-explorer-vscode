@@ -24,7 +24,6 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
   return (
     <div
       style={{
-        marginBottom: "12px",
         display: "flex",
         flexDirection: "row",
         gap: "8px",
@@ -33,12 +32,14 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
     >
       {/* Search Bar */}
       <VscodeTextfield
+        className="config-input"
         type="text"
         data-testid="profile-search-input"
-        placeholder={l10n.t("Search...")}
+        placeholder={l10n.t("Search profiles")}
+        aria-label={l10n.t("Search profiles")}
         value={searchTerm}
         onInput={(e: any) => onSearchChange(e.target!.value as string)}
-        style={{ flex: 1, width: "100%", fontStyle: "italic" }}
+        style={{ flex: 1, minWidth: 0 }}
       >
         <span slot="content-before" className="codicon codicon-search"></span>
         {searchTerm && (
@@ -56,12 +57,14 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
 
       {/* Filter Dropdown */}
       <VscodeSingleSelect
+        className="config-input"
         value={filterType || "all"}
+        aria-label={l10n.t("Filter by profile type")}
         onChange={handleFilterChange}
         data-testid="profile-type-filter"
-        style={{ width: "auto", minWidth: "120px" }}
+        style={{ flex: "none", width: "auto", minWidth: "96px" }}
       >
-        <VscodeOption value="all">{l10n.t("All Types")}</VscodeOption>
+        <VscodeOption value="all">{l10n.t("All types")}</VscodeOption>
         {availableTypes.map((type) => (
           <VscodeOption key={type} value={type}>
             {type}

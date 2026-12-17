@@ -10,6 +10,7 @@ export function useProfileUtils() {
         "deletions",
         "pendingDefaults",
         "defaultsDeletions",
+        "profileOrders",
         "autostoreChanges",
         "renames",
         "dragDroppedProfiles",

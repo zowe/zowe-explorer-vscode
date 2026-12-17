@@ -11,9 +11,11 @@
 
 import { ProfileSortOrder } from "../types";
 
-export function sortProfilesAtLevel(profileKeys: string[], profileSortOrder: ProfileSortOrder | null): string[] {
+import { orderedProfileNames, profileLeaf, type ProfileOrder } from "./profileOrder";
+
+export function sortProfilesAtLevel(profileKeys: string[], profileSortOrder: ProfileSortOrder | null, orders: ProfileOrder[] = []): string[] {
     const currentProfileSortOrder = profileSortOrder || "natural";
-    if (currentProfileSortOrder === "natural") {
+    if (currentProfileSortOrder === "natural" && !orders.length) {
         return profileKeys;
     }
 
@@ -24,6 +26,17 @@ export function sortProfilesAtLevel(profileKeys: string[], profileSortOrder: Pro
         const children = childrenByParent.get(parent) ?? [];
         children.push(key);
         childrenByParent.set(parent, children);
+    }
+    if (currentProfileSortOrder === "natural") {
+        for (const { parentKey, names } of orders) {
+            const children = childrenByParent.get(parentKey);
+            if (children) {
+                childrenByParent.set(
+                    parentKey,
+                    orderedProfileNames(children.map(profileLeaf), names).map((name) => (parentKey ? parentKey + "." + name : name))
+                );
+            }
+        }
     }
     const direction = currentProfileSortOrder === "reverse-alphabetical" ? -1 : 1;
     if (currentProfileSortOrder === "alphabetical" || currentProfileSortOrder === "reverse-alphabetical") {

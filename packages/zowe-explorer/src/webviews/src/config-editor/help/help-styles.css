@@ -89,8 +89,8 @@
     color: var(--vscode-textLink-foreground);
     font-weight: var(--ce-font-weight-emphasis);
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: none;
+    letter-spacing: normal;
 }
 
 .help-section p {
