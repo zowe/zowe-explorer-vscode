@@ -355,6 +355,12 @@ export class SharedInit {
                 })
             );
             context.subscriptions.push(
+                vscode.commands.registerCommand("zowe.resetValidation", (node) => {
+                    Profiles.getInstance().resetValidationSetting(node);
+                    SharedTreeProviders.getProviderForNode(node).refreshElement(node);
+                })
+            );
+            context.subscriptions.push(
                 vscode.commands.registerCommand("zowe.ssoLogin", (node: IZoweTreeNode) => SharedTreeProviders.getProviderForNode(node).ssoLogin(node))
             );
             context.subscriptions.push(

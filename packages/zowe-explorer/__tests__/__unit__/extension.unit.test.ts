@@ -298,6 +298,7 @@ async function createGlobalMocks() {
             "zowe.searchInAllLoadedItems",
             "zowe.disableValidation",
             "zowe.enableValidation",
+            "zowe.resetValidation",
             "zowe.ssoLogin",
             "zowe.ssoLogout",
             "zowe.deleteProfile",

@@ -62,7 +62,13 @@ describe("Test src/shared/extension", () => {
             },
             _: { _: "_" },
         };
-        const profileMocks = { deleteProfile: vi.fn(), disableValidation: vi.fn(), enableValidation: vi.fn(), refresh: vi.fn() };
+        const profileMocks = {
+            deleteProfile: vi.fn(),
+            disableValidation: vi.fn(),
+            enableValidation: vi.fn(),
+            refresh: vi.fn(),
+            resetValidationSetting: vi.fn(),
+        };
         const cmdProviders = { mvs: { issueMvsCommand: vi.fn() }, tso: { issueTsoCommand: vi.fn() }, uss: { issueUnixCommand: vi.fn() } };
         const treeProvider = {
             addFavorite: vi.fn(),
@@ -258,6 +264,15 @@ describe("Test src/shared/extension", () => {
                 mock: [
                     { spy: vi.spyOn(Profiles, "getInstance"), arg: [], ret: profileMocks },
                     { spy: vi.spyOn(profileMocks, "enableValidation"), arg: [test.value] },
+                    { spy: vi.spyOn(SharedTreeProviders, "getProviderForNode"), arg: [test.value], ret: treeProvider },
+                    { spy: vi.spyOn(treeProvider, "refreshElement"), arg: [test.value] },
+                ],
+            },
+            {
+                name: "zowe.resetValidation",
+                mock: [
+                    { spy: vi.spyOn(Profiles, "getInstance"), arg: [], ret: profileMocks },
+                    { spy: vi.spyOn(profileMocks, "resetValidationSetting"), arg: [test.value] },
                     { spy: vi.spyOn(SharedTreeProviders, "getProviderForNode"), arg: [test.value], ret: treeProvider },
                     { spy: vi.spyOn(treeProvider, "refreshElement"), arg: [test.value] },
                 ],

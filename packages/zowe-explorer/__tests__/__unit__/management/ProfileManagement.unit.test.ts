@@ -56,6 +56,7 @@ describe("ProfileManagement unit tests", () => {
             mockHideProfChosen: ProfileManagement.hideProfileQpItems[ProfileManagement.AuthQpLabels.hide],
             mockEnableValidationChosen: ProfileManagement.enableProfileValildationQpItem[ProfileManagement.AuthQpLabels.enable],
             mockDisableValidationChosen: ProfileManagement.disableProfileValildationQpItem[ProfileManagement.AuthQpLabels.disable],
+            mockUseGlobalValidationChosen: ProfileManagement.useGlobalValidationQpItem[ProfileManagement.AuthQpLabels.resetValidation],
             mockProfileInfo: { getTeamConfig: () => ({ exists: true }) },
             mockProfileInstance: null as any,
             mockTreeProviders: sharedMock.createTreeProviders(),
@@ -198,6 +199,20 @@ describe("ProfileManagement unit tests", () => {
             await ProfileManagement.manageProfile(mocks.mockDsSessionNode);
             expect(mocks.debugLogSpy).toHaveBeenCalledWith(mocks.logMsg);
             expect(mocks.commandSpy).toHaveBeenLastCalledWith("zowe.removeSession", mocks.mockDsSessionNode, null, false);
+        });
+        it("profile using basic authentication should see use global validation option and reset command when an explicit setting exists", async () => {
+            const mocks = createBlockMocks(createGlobalMocks());
+            mocks.mockProfileInstance.getExplicitValidationSetting.mockReturnValue(false);
+            mocks.mockResolveQp.mockResolvedValueOnce(mocks.mockUseGlobalValidationChosen);
+            await ProfileManagement.manageProfile(mocks.mockDsSessionNode);
+            expect(mocks.mockResolveQp.mock.calls[0][0].items).toContain(mocks.mockUseGlobalValidationChosen);
+            expect(mocks.commandSpy).toHaveBeenLastCalledWith("zowe.resetValidation", mocks.mockDsSessionNode);
+        });
+        it("profile using basic authentication should not see use global validation option when no explicit setting exists", async () => {
+            const mocks = createBlockMocks(createGlobalMocks());
+            mocks.mockResolveQp.mockResolvedValueOnce(undefined);
+            await ProfileManagement.manageProfile(mocks.mockDsSessionNode);
+            expect(mocks.mockResolveQp.mock.calls[0][0].items).not.toContain(mocks.mockUseGlobalValidationChosen);
         });
     });
     describe("unit tests around unknown auth selections", () => {
