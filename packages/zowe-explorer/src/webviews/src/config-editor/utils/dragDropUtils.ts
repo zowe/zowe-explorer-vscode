@@ -42,6 +42,16 @@ export function profileDropTarget(
     return { target, position };
 }
 
+/** In flat view the insertion line follows the entire visible subtree, while the drop still targets its parent. */
+export function flatDropMarkerKey(visibleKeys: string[], target: string, position: DropPosition): string {
+    if (position !== "after") return target;
+    const prefix = target + ".";
+    for (let i = visibleKeys.length - 1; i >= 0 && visibleKeys[i] !== target; i--) {
+        if (visibleKeys[i].startsWith(prefix)) return visibleKeys[i];
+    }
+    return target;
+}
+
 export function profileDropPosition(
     source: string,
     target: string,

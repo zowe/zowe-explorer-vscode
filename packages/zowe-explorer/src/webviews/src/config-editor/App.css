@@ -482,6 +482,7 @@ div:has(> .vscode-panel) {
 }
 
 .config-section.profile-details-section > div {
+    container: profile-details / inline-size;
     max-width: 960px;
     width: 100%;
     margin: 0;
@@ -846,6 +847,23 @@ vscode-single-select.config-input-inherited[disabled] {
     gap: 8px;
     align-items: center;
     max-width: 100%;
+}
+
+/* The divider can narrow the details pane independently of the webview. */
+@container profile-details (max-width: 420px) {
+    .profile-details-section .config-item-container {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 4px;
+    }
+
+    .config-item-container > .config-label,
+    .config-item-container > .config-label + :last-child {
+        grid-column: 1 / -1;
+    }
+
+    .config-item-container .config-input {
+        min-width: 0;
+    }
 }
 
 /* A bare check reads as "save", so the confirm is outlined in the error color to signal a deletion. */

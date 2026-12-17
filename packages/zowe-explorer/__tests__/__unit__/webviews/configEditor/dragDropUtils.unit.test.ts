@@ -11,6 +11,7 @@
 
 import { vi } from "vitest";
 import {
+    flatDropMarkerKey,
     nextVisibleSiblings,
     profileDropTarget,
     profileDropPosition,
@@ -77,6 +78,22 @@ describe("profileDropPosition", () => {
         expect(profileDropPosition("a.dev", "b.qa", 0.9, true, "tree", true)).toBeNull();
         expect(profileDropPosition("a.dev", "b.qa", 0.5, true, "tree", true)).toBe("inside");
         expect(profileDropPosition("dev", "dev", 0.1, true, "flat")).toBeNull();
+    });
+});
+
+describe("flatDropMarkerKey", () => {
+    it("marks the end of the last sibling's visible subtree without changing the drop target", () => {
+        const keys = ["dev", "qa", "qa.child", "qa.child.leaf"];
+        const drop = profileDropTarget("dev", "qa", "after", nextVisibleSiblings(keys, keys))!;
+        expect(flatDropMarkerKey(keys, drop.target, drop.position)).toBe("qa.child.leaf");
+        expect(drop).toEqual({ target: "qa", position: "after" });
+    });
+
+    it("uses only visible descendants and respects segment boundaries", () => {
+        const visible = ["dev", "qa", "qa.child", "qa2.child"];
+        expect(flatDropMarkerKey(visible, "qa", "after")).toBe("qa.child");
+        expect(flatDropMarkerKey(visible, "qa", "before")).toBe("qa");
+        expect(flatDropMarkerKey(visible, "dev", "after")).toBe("dev");
     });
 });
 

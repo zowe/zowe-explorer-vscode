@@ -1,5 +1,5 @@
 import { useProfileDrag } from "../hooks/useProfileDrag";
-import { nextVisibleSiblings, profileDropPosition } from "../utils/dragDropUtils";
+import { flatDropMarkerKey, nextVisibleSiblings, profileDropPosition } from "../utils/dragDropUtils";
 import { useProfileClipboardShortcuts } from "../hooks/useProfileClipboardShortcuts";
 import { ProfileContextMenu } from "./ProfileContextMenu";
 import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
@@ -78,6 +78,7 @@ export function ProfileList({
       if (position !== "inside") reorderProfile(source, target, position);
     }
   );
+  const markerKey = hover && flatDropMarkerKey(filteredProfileKeys, hover.target, hover.position);
   const searchTerm = useEditorStore((state) => state.profileSearchTerm);
   const filterType = useEditorStore((state) => state.profileFilterType);
   const onFilterChange = useEditorStore((state) => state.setProfileFilterType);
@@ -337,7 +338,7 @@ export function ProfileList({
                   title={profileKey}
                   onMouseDown={naturalOrder ? (event) => handleRowMouseDown(event, profileKey) : undefined}
                   data-profile-drop-key={profileKey}
-                  data-drop-position={hover?.target === profileKey ? hover.position : undefined}
+                  data-drop-position={markerKey === profileKey ? hover?.position : undefined}
                   data-testid="profile-list-item"
                   data-profile-key={profileKey}
                   data-profile-name={profileKey}
