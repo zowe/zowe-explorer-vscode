@@ -35,7 +35,7 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                             message:
                                 "Only {0} MB of available space detected in the '{1}' remote directory," +
                                 " less than the recommended {2} MB of free space. ",
-                            args: [serverPath, remainingMB, recommendedMB],
+                            args: [remainingMB, serverPath, recommendedMB],
                             comment: [
                                 "The available space for the server path",
                                 "The user-specified or default server path",
