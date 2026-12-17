@@ -742,4 +742,44 @@ export class ProfilesCache {
         }
         return response;
     }
+
+    /**
+     * When authOrder puts token/bearer first but the token was removed (e.g. by a logout), the profile has no
+     * tokenType, and extenders cannot build a token session ("You must provide a token type to use cookie authentication").
+     * Supply the extender's token type on a copy of the profile so a session can still be created.
+     */
+    public static withTokenTypeForAuthOrder(
+        profile: imperative.IProfileLoaded,
+        commonApi: { getTokenTypeName?: () => string }
+    ): imperative.IProfileLoaded {
+        const props = profile?.profile;
+        if (!props || props.tokenType || typeof props.authOrder !== "string") {
+            return profile;
+        }
+        const firstAuth = props.authOrder.split(",")[0].trim();
+        if (firstAuth !== imperative.SessConstants.AUTH_TYPE_TOKEN && firstAuth !== imperative.SessConstants.AUTH_TYPE_BEARER) {
+            return profile;
+        }
+        let tokenType: string | undefined;
+        try {
+            tokenType = commonApi.getTokenTypeName?.();
+        } catch {
+            // extender does not support tokens
+        }
+        return tokenType ? { ...profile, profile: { ...props, tokenType } } : profile;
+    }
+
+    /**
+     * Constructs command arguments for a loaded profile to be used with Imperative AuthOrder / ConnectionProps.
+     * @param profile The loaded profile
+     * @returns {imperative.ICommandArguments} Command arguments containing profile properties
+     */
+    public static getCommandArgs(profile: imperative.IProfileLoaded): imperative.ICommandArguments {
+        const cmdArgs: imperative.ICommandArguments = {
+            $0: "zowe",
+            _: [""],
+            ...profile?.profile,
+        };
+        return cmdArgs;
+    }
 }

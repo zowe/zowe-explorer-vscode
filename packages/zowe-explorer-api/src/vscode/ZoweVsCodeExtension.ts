@@ -22,7 +22,6 @@ import { Types } from "../Types";
 import type { BaseProfileAuthOptions } from "./doc/BaseProfileAuth";
 import { FileManagement } from "../utils";
 import { VscSettings } from "./doc/VscSettings";
-import { ZoweExplorerZosmf } from "../profiles/ZoweExplorerZosmfApi";
 
 /**
  * Collection of utility functions for writing Zowe Explorer VS Code extensions.
@@ -147,7 +146,7 @@ export class ZoweVsCodeExtension {
                 await profInfo.updateProperty({ ...upd, property: "password", value: creds[1], setSecure });
             }
             cache.updateCachedProfile(loadProfile, undefined, apiRegister);
-            imperative.AuthOrder.addCredsToSession(loadSession, ZoweExplorerZosmf.CommonApi.getCommandArgs(loadProfile));
+            imperative.AuthOrder.addCredsToSession(loadSession, ProfilesCache.getCommandArgs(loadProfile));
             ZoweVsCodeExtension.onProfileUpdatedEmitter.fire(loadProfile);
 
             return loadProfile;
@@ -211,11 +210,12 @@ export class ZoweVsCodeExtension {
             secondaryProfile?.profile?.tokenType ??
             opts.defaultTokenType ??
             imperative.SessConstants.TOKEN_TYPE_APIML;
+        const nodeSession = opts.profileNode?.getSession();
         const updSession = new imperative.Session({
             hostname: serviceProfile.profile.host,
             port: serviceProfile.profile.port,
-            user: opts.profileNode?.getSession().ISession.user ?? "Username",
-            password: opts.profileNode?.getSession().ISession.password ?? "Password",
+            user: nodeSession?.ISession?.user ?? "Username",
+            password: nodeSession?.ISession?.password ?? "Password",
             rejectUnauthorized: serviceProfile.profile.rejectUnauthorized,
             tokenType,
         });
@@ -314,12 +314,13 @@ export class ZoweVsCodeExtension {
         serviceProfile.profile = { ...serviceProfile.profile, ...updBaseProfile };
         cache.updateCachedProfile(serviceProfile, opts.profileNode);
 
-        if (opts.profileNode) {
-            imperative.AuthOrder.putNewAuthsFirstInSess(opts.profileNode.getSession().ISession, [
+        const nodeSessionAfter = opts.profileNode?.getSession();
+        if (nodeSessionAfter?.ISession) {
+            imperative.AuthOrder.putNewAuthsFirstInSess(nodeSessionAfter.ISession, [
                 imperative.SessConstants.AUTH_TYPE_TOKEN,
                 imperative.SessConstants.AUTH_TYPE_BEARER,
             ]);
-            serviceProfile.profile.authOrder = opts.profileNode.getSession().ISession.authTypeOrder.join(", ");
+            serviceProfile.profile.authOrder = nodeSessionAfter.ISession.authTypeOrder?.join(", ");
         }
 
         await imperative.AuthOrder.putNewAuthsFirstOnDisk(
@@ -348,17 +349,20 @@ export class ZoweVsCodeExtension {
     ): Promise<boolean> {
         const zeCommon = zeRegister.getCommonApi(serviceProfile);
         let session: imperative.Session;
-        if (node) {
+        if (node?.getSession()) {
             session = node.getSession();
         } else {
-            session = zeCommon?.getSession();
+            session = zeCommon?.getSession(ProfilesCache.withTokenTypeForAuthOrder(serviceProfile, zeCommon));
         }
-        const creds = await this.promptUserPass({ session: session.ISession, rePrompt: true });
+        const creds = await this.promptUserPass({ session: session?.ISession, rePrompt: true });
         if (!creds) {
             return false;
         }
-        session.ISession.user = creds[0];
-        session.ISession.password = creds[1];
+        if (session?.ISession) {
+            session.ISession.user = creds[0];
+            session.ISession.password = creds[1];
+            session.ISession.base64EncodedAuth = imperative.AbstractSession.getBase64Auth(creds[0], creds[1]);
+        }
         await zeCommon?.login(session);
         this.profilesCache.updateCachedProfile(serviceProfile, node);
         return true;
