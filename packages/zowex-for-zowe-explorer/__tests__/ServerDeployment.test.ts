@@ -120,7 +120,8 @@ describe("ServerDeployment", () => {
             const mockServerPath = "/server/path";
             expect(await deployWithProgress(fakeSession, mockServerPath)).toEqual(true);
             expect(Gui.showMessage).toHaveBeenCalled();
-            expect(guiMessage).toContain(`The remote directory '${mockServerPath}' appears to have only 1 MB available`);
+            expect(guiMessage).toContain('Only 1 MB of available space');
+            expect(guiMessage).toContain(`in the '${mockServerPath}' remote directory`);
         });
 
         it("should adapt the warning message if the SSH SDK could not determine the available space", async () => {
