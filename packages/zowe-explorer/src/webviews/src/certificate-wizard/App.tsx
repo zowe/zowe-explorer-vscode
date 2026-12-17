@@ -1,5 +1,4 @@
 import { useEffect, useState } from "preact/hooks";
-import { VSCodeButton, VSCodeDataGrid, VSCodeDataGridCell, VSCodeDataGridRow, VSCodeDivider } from "@vscode/webview-ui-toolkit/react";
 import * as l10n from "@vscode/l10n";
 import { isSecureOrigin } from "../utils";
 
@@ -8,6 +7,11 @@ const vscodeApi = acquireVsCodeApi();
 export function App() {
   const [certPath, setCertPath] = useState("");
   const [certKeyPath, setCertKeyPath] = useState("");
+  const [title, setTitle] = useState(l10n.t("Log in to Authentication Service"));
+  const [showLoginButton, setShowLoginButton] = useState(false);
+  const [saveButtonText, setSaveButtonText] = useState(l10n.t("Save"));
+  const [profileName, setProfileName] = useState("");
+
   const [localizationState, setLocalizationState] = useState(null);
 
   useEffect(() => {
@@ -27,8 +31,22 @@ export function App() {
         return;
       }
 
+      if (event.data.opts.title) {
+        setTitle(event.data.opts.title);
+      }
+      if (event.data.opts.profileName) {
+        setProfileName(l10n.t(`Profile: {0}`, event.data.opts.profileName));
+      }
       if (event.data.opts.cert) {
         setCertPath(event.data.opts.cert);
+      }
+
+      if (event.data.opts.showLoginButton != null) {
+        setShowLoginButton(event.data.opts.showLoginButton);
+      }
+
+      if (event.data.opts.saveButtonText) {
+        setSaveButtonText(event.data.opts.saveButtonText);
       }
 
       if (event.data.opts.certKey) {
@@ -43,66 +61,77 @@ export function App() {
   return (
     <div style={{ minWidth: "25em" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>{l10n.t("Log in to Authentication Service")}</h1>
+        <h1>{title}</h1>
       </div>
-      <VSCodeDivider />
+      <vscode-divider />
       <div style={{ marginTop: "1em" }}>
-        <VSCodeDataGrid style={{ marginTop: "1em" }} gridTemplateColumns="9em 1fr auto">
-          <h3>{l10n.t("Select a certificate and certificate key in PEM format:")}</h3>
-          <VSCodeDataGridRow rowType="header">
-            <VSCodeDataGridCell cellType="columnheader" gridColumn="1"></VSCodeDataGridCell>
-            <VSCodeDataGridCell cellType="columnheader" gridColumn="2">
-              {l10n.t("Value")}
-            </VSCodeDataGridCell>
-            <VSCodeDataGridCell cellType="columnheader" gridColumn="3">
-              {l10n.t("Actions")}
-            </VSCodeDataGridCell>
-          </VSCodeDataGridRow>
-          <VSCodeDataGridRow>
-            <VSCodeDataGridCell gridColumn="1">
-              <strong>{l10n.t("Certificate File")}</strong>
-            </VSCodeDataGridCell>
-            <VSCodeDataGridCell gridColumn="2">
-              <i>{certPath}</i>
-            </VSCodeDataGridCell>
-            <VSCodeDataGridCell gridColumn="3">
-              <VSCodeButton appearance="secondary" onClick={() => vscodeApi.postMessage({ command: "promptCert" })}>
-                {l10n.t("Browse")}
-              </VSCodeButton>
-            </VSCodeDataGridCell>
-          </VSCodeDataGridRow>
-          <VSCodeDataGridRow>
-            <VSCodeDataGridCell gridColumn="1">
-              <strong>{l10n.t("Certificate Key File")}</strong>
-            </VSCodeDataGridCell>
-            <VSCodeDataGridCell gridColumn="2">
-              <i>{certKeyPath}</i>
-            </VSCodeDataGridCell>
-            <VSCodeDataGridCell gridColumn="3">
-              <VSCodeButton appearance="secondary" onClick={() => vscodeApi.postMessage({ command: "promptCertKey" })}>
-                {l10n.t("Browse")}
-              </VSCodeButton>
-            </VSCodeDataGridCell>
-          </VSCodeDataGridRow>
-        </VSCodeDataGrid>
+        <h4>{profileName}</h4>
+        <h3>{l10n.t("Select a certificate and certificate key in PEM format:")}</h3>
+        <vscode-table style={{ marginTop: "1em" }} columns={["160px", "auto", "110px"]}>
+          <vscode-table-header slot="header">
+            <vscode-table-header-cell></vscode-table-header-cell>
+            <vscode-table-header-cell>{l10n.t("Value")}</vscode-table-header-cell>
+            <vscode-table-header-cell>{l10n.t("Actions")}</vscode-table-header-cell>
+          </vscode-table-header>
+          <vscode-table-body slot="body">
+            <vscode-table-row>
+              <vscode-table-cell>
+                <strong>{l10n.t("Certificate File")}</strong>
+              </vscode-table-cell>
+              <vscode-table-cell>
+                <i>{certPath}</i>
+              </vscode-table-cell>
+              <vscode-table-cell style={{ padding: "1em" }}>
+                <vscode-button secondary onClick={() => vscodeApi.postMessage({ command: "promptCert" })}>
+                  {l10n.t("Browse")}
+                </vscode-button>
+              </vscode-table-cell>
+            </vscode-table-row>
+            <vscode-table-row>
+              <vscode-table-cell>
+                <strong>{l10n.t("Certificate Key File")}</strong>
+              </vscode-table-cell>
+              <vscode-table-cell>
+                <i>{certKeyPath}</i>
+              </vscode-table-cell>
+              <vscode-table-cell style={{ padding: "1em" }}>
+                <vscode-button secondary onClick={() => vscodeApi.postMessage({ command: "promptCertKey" })}>
+                  {l10n.t("Browse")}
+                </vscode-button>
+              </vscode-table-cell>
+            </vscode-table-row>
+          </vscode-table-body>
+        </vscode-table>
         <div style={{ display: "flex" }}>
-          <VSCodeButton
+          <vscode-button
             style={{ marginTop: "1em" }}
             onClick={() => {
-              vscodeApi.postMessage({ command: "submitted" });
+              vscodeApi.postMessage({ command: "save" });
             }}
           >
-            {l10n.t("Submit")}
-          </VSCodeButton>
-          <VSCodeButton
-            appearance="secondary"
+            {saveButtonText}
+          </vscode-button>
+          {showLoginButton ? (
+            <vscode-button
+              secondary
+              style={{ marginLeft: "1em", marginTop: "1em" }}
+              onClick={() => {
+                vscodeApi.postMessage({ command: "login" });
+              }}
+            >
+              {l10n.t("Log in")}
+            </vscode-button>
+          ) : null}
+          <vscode-button
+            id="cancelButton"
+            secondary
             style={{ marginTop: "1em", marginLeft: "1em" }}
             onClick={() => {
               vscodeApi.postMessage({ command: "close" });
             }}
           >
             {l10n.t("Cancel")}
-          </VSCodeButton>
+          </vscode-button>
         </div>
       </div>
     </div>

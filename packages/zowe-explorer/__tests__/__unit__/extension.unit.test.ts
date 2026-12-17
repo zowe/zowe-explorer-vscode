@@ -286,6 +286,7 @@ async function createGlobalMocks() {
             "zowe.promptCredentials",
             "zowe.profileManagement",
             "zowe.all.config.exportRedacted",
+            "zowe.changePassword",
             "zowe.updateSchema",
             "zowe.diff.useLocalContent",
             "zowe.diff.useRemoteContent",
@@ -319,6 +320,8 @@ async function createGlobalMocks() {
             "zowe.troubleshootError",
             "zowe.placeholderCommand",
             "zowe.setupRemoteWorkspaceFolders",
+            "zowe.readOnly.makeReadOnly",
+            "zowe.readOnly.makeReadWrite",
         ],
     };
 
@@ -454,7 +457,7 @@ async function createGlobalMocks() {
                 },
             }) as unknown as vscode.ExtensionContext
     );
-    globalMocks.mockExtension = new mockExtensionCreator();
+    globalMocks.mockExtension = mockExtensionCreator();
 
     Object.defineProperty(ZoweLocalStorage, "initializeZoweLocalStorage", {
         value: vi.fn(),

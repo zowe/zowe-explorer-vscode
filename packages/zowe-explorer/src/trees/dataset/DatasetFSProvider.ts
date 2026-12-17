@@ -41,6 +41,7 @@ import { IZosFilesResponse, IZosmfListResponse } from "@zowe/zos-files-for-zowe-
 import { Profiles } from "../../configuration/Profiles";
 import { ZoweExplorerApiRegister } from "../../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../../tools/ZoweLogger";
+import { ReadOnlyManagement } from "../../management/ReadOnlyManagement";
 import dayjs from "dayjs";
 import { DatasetUtils } from "./DatasetUtils";
 import { AuthUtils } from "../../utils/AuthUtils";
@@ -255,17 +256,18 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
                     if (queryParams.has("conflict")) {
                         return { ...memberStat, permissions: vscode.FilePermission.Readonly };
                     }
-                    return memberStat;
+                    return ReadOnlyManagement.applyPermission(uri, memberStat);
                 }
             }
             throw vscode.FileSystemError.FileNotFound(uri);
         }
 
-        return this.executeWithReuse<vscode.FileStat>(uri, {
+        const stat = await this.executeWithReuse<vscode.FileStat>(uri, {
             keyGenerator: (u) => "list" + this.getQueryKey(u) + "_" + u.toString().split("/").slice(0, 3).join("/"),
             checkLocal: () => !isVisibleEditor && !!this.lookup(uri, true),
             execute: () => this.statImplementation(uri),
         });
+        return ReadOnlyManagement.applyPermission(uri, stat);
     }
 
     private async fetchEntriesForProfile(uri: vscode.Uri, uriInfo: UriFsInfo, pattern: string): Promise<FilterEntry> {
@@ -940,6 +942,7 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
      * - `overwrite` - Overwrites the content if the data set exists
      */
     public async writeFile(uri: vscode.Uri, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean }): Promise<void> {
+        FsAbstractUtils.throwIfReadOnly(uri);
         const basename = path.posix.basename(uri.path);
         // TODO: Improve behavior of creating PDS members with lowercase names, to avoid data loss, just reject from the virtual workspace context if uri path contains lowercase.
         if (options.create && /[a-z]/.test(path.posix.basename(basename, path.posix.extname(basename)))) {
@@ -964,6 +967,8 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
         // Track whether this entry is new (not previously in the local member list).
         // This determines whether to fire a Created or Changed notification.
         const isNew = !entry;
+        // Creating a member or data set adds an entry to its PDS or profile, so that must not be read-only either
+        ReadOnlyManagement.throwIfReadOnly(uri, { checkParent: isNew });
 
         if (isNew) {
             const uriInfo = FsAbstractUtils.getInfoForUri(uri, Profiles.getInstance());
@@ -1059,9 +1064,10 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
                 const rangeStrings = groupedLines.map((g) => (g.start === g.end ? `${g.start}` : `${g.start}-${g.end}`));
                 const maxRanges = 5;
                 const linesToReview = rangeStrings.length > maxRanges ? rangeStrings.slice(0, maxRanges).join(", ") + "..." : rangeStrings.join(", ");
-                const dataLossMsg = vscode.l10n.t("This upload operation may result in data loss.");
+                const lreclMsg = vscode.l10n.t("Line(s) in this file exceed the logical record length of this data set.");
                 const shortMsg = vscode.l10n.t("Please review the following lines:");
-                const newErr = new Error(`${dataLossMsg} ${shortMsg} ${linesToReview}`);
+                const troubleshootMsg = vscode.l10n.t('Click "Troubleshoot", then "Full error summary" for more detailed information.');
+                const newErr = new Error(`${lreclMsg} ${shortMsg} ${linesToReview}. ${troubleshootMsg}`);
                 newErr.stack = shortMsg + "\n";
                 for (const group of groupedLines) {
                     const lineLabel = group.start === group.end ? `Line: ${group.start}` : `Lines: ${group.start}-${group.end}`;
@@ -1112,6 +1118,7 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
     }
 
     public async delete(uri: vscode.Uri, _options: { readonly recursive: boolean }): Promise<void> {
+        ReadOnlyManagement.throwIfReadOnly(uri);
         const entry = this.lookup(uri, false) as DsEntry | PdsEntry;
         const parent = this.lookupParentDirectory(uri);
         let fullName: string = "";
@@ -1152,11 +1159,13 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
 
         parent.entries.delete(entry.name);
         parent.size -= 1;
+        ReadOnlyManagement.removeOverrides(uri);
 
         this.fireSoon({ type: vscode.FileChangeType.Deleted, uri });
     }
 
     public async rename(oldUri: vscode.Uri, newUri: vscode.Uri, options: { readonly overwrite: boolean }): Promise<void> {
+        ReadOnlyManagement.throwIfCannotRename(oldUri, newUri);
         const newUriEntry = this.lookup(newUri, true);
         if (!options.overwrite && newUriEntry) {
             throw vscode.FileSystemError.FileExists(`Rename failed: ${path.posix.basename(newUri.path)} already exists`);
@@ -1205,6 +1214,7 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
 
         parentDir.entries.delete(entry.name);
         entry.name = newName;
+        ReadOnlyManagement.moveOverrides(oldUri, newUri);
 
         // Build the new path using the previous path and new file/folder name.
         const newPath = path.posix.join(entry.metadata.path, "..", newName);

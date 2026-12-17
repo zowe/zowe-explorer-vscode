@@ -215,7 +215,7 @@ export class SshMvsApi extends SshCommonApi implements MainframeInteraction.IMvs
             stream: options.file ? (): Stream.Writable => writeStream : undefined,
         });
         if (options.stream != null) {
-            options.stream.write(B64String.decode(response.data));
+            options.stream.write(B64String.decodeBytes(response.data));
             options.stream.end();
         }
         return this.buildZosFilesResponse({ etag: response.etag });
@@ -331,6 +331,7 @@ export class SshMvsApi extends SshCommonApi implements MainframeInteraction.IMvs
             dsname: dataSetName,
             primary: 1,
             lrecl: 80,
+            vol: options?.volser,
             ...(options || {}),
         };
 
@@ -639,10 +640,11 @@ export class SshMvsApi extends SshCommonApi implements MainframeInteraction.IMvs
         return this.buildZosFilesResponse(response);
     }
 
-    public async deleteDataSet(dataSetName: string, _options?: zosfiles.IDeleteDatasetOptions): Promise<zosfiles.IZosFilesResponse> {
+    public async deleteDataSet(dataSetName: string, options?: zosfiles.IDeleteDatasetOptions): Promise<zosfiles.IZosFilesResponse> {
+        const deleteType = options?.volume === "*VSAM*" ? "deleteVsam" : "deleteDataset";
         const response = await (
             await this.client
-        ).ds.deleteDataset({
+        ).ds[deleteType]({
             dsname: dataSetName,
         });
         return this.buildZosFilesResponse(response);
