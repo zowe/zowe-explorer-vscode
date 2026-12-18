@@ -21,6 +21,7 @@ import {
     FsAbstractUtils,
     imperative,
     MainframeInteraction,
+    ProfilesCache,
 } from "@zowe/zowe-explorer-api";
 import * as zosjobs from "@zowe/zos-jobs-for-zowe-sdk";
 import { createIProfile } from "../../../__mocks__/mockCreators/shared";
@@ -170,6 +171,26 @@ describe("stat", () => {
             jesApi.getJob.mockRejectedValue(error);
             await expect(statAsync(spoolUri)).rejects.toBe(error);
             expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it("rejects with FileNotFound when the host returns HTTP 404 for the spool files", async () => {
+            // The job can be deleted after getJob finds it and before its spool files are listed
+            jesApi.getSpoolFiles.mockRejectedValue(new imperative.ImperativeError({ msg: "Job not found", errorCode: "404" }));
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+        });
+
+        it("propagates other spool listing errors unchanged", async () => {
+            const error = new imperative.ImperativeError({ msg: "Server error", errorCode: "500" });
+            jesApi.getSpoolFiles.mockRejectedValue(error);
+            await expect(statAsync(spoolUri)).rejects.toBe(error);
+        });
+
+        it("rejects with FileNotFound when the URI names a profile that does not exist", async () => {
+            // A profiles cache without the profile throws "Could not find profile named" from loadNamedProfile
+            getInfoFromUriMock.mockRestore();
+            vi.spyOn(Profiles, "getInstance").mockReturnValue(new ProfilesCache(imperative.Logger.getAppLogger()) as any);
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getJob).not.toHaveBeenCalled();
         });
 
         it("rejects with FileNotFound and caches no job entry when the host returns a different job", async () => {

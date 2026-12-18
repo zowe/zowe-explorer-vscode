@@ -211,12 +211,16 @@ export class ZoweJobNode extends ZoweTreeNode implements IZoweJobTreeNode {
                         job: this.job,
                         spool,
                     });
-                    JobFSProvider.instance.writeFile(spoolNode.resourceUri, new Uint8Array(), {
-                        create: true,
-                        overwrite: true,
-                        name: spoolNode.uniqueName,
-                        spool,
-                    });
+                    // A spool file opened from its URI before the job was expanded already has an entry with its contents,
+                    // so only create the entry here when the provider does not have one yet
+                    if (!JobFSProvider.instance.exists(spoolNode.resourceUri)) {
+                        JobFSProvider.instance.writeFile(spoolNode.resourceUri, new Uint8Array(), {
+                            create: true,
+                            overwrite: false,
+                            name: spoolNode.uniqueName,
+                            spool,
+                        });
+                    }
                     elementChildren[newLabel] = spoolNode;
                 }
             });

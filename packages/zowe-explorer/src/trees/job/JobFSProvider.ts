@@ -443,18 +443,35 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
     }
 
     /**
+     * Whether a JES API error means that the job does not exist on the host: an HTTP 404, or the empty job list
+     * that the z/OSMF SDK's GetJobs.getJob reports as an ImperativeError with no HTTP status.
+     * @param err The error thrown by a JES API request
+     */
+    private static _isJobNotFoundError(err: { errorCode?: unknown; causeErrors?: unknown } | undefined): boolean {
+        return Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || err?.causeErrors === "Zero jobs were returned.";
+    }
+
+    /**
      * Creates the necessary directory and file entries in the FileSystem from a URI.
      * This is used when a URI is opened programmatically without going through the tree.
      * @param uri The URI to create entries for (format: zowe-jobs:/profileName/jobId/spoolName)
      */
     private async _createEntriesFromUri(uri: vscode.Uri): Promise<void> {
-        const metadata = this._getInfoFromUri(uri);
-        const pathParts = metadata.path.split("/").filter(Boolean);
-
-        // URI format: /jobId/spoolName
-        if (pathParts.length < 2) {
+        // URI format: /profileName/jobId/spoolName. Check it before resolving the profile.
+        const [, , spoolSegment] = uri.path.split("/").filter(Boolean);
+        if (spoolSegment == null) {
             throw vscode.FileSystemError.FileNotFound(uri);
         }
+
+        // An unknown profile name makes the profiles cache throw a generic error. Callers of `stat` and `readFile`
+        // get FileNotFound for it, as they did before this fallback existed.
+        let metadata: EntryMetadata;
+        try {
+            metadata = this._getInfoFromUri(uri);
+        } catch {
+            throw vscode.FileSystemError.FileNotFound(uri);
+        }
+        const pathParts = metadata.path.split("/").filter(Boolean);
 
         const jobId = pathParts[0];
         const spoolName = pathParts[1];
@@ -485,8 +502,7 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
                 try {
                     job = await jesApi.getJob(jobId);
                 } catch (err) {
-                    // The z/OSMF SDK's GetJobs.getJob reports an empty job list as an ImperativeError with no HTTP status
-                    if (Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || err?.causeErrors === "Zero jobs were returned.") {
+                    if (JobFSProvider._isJobNotFoundError(err)) {
                         throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
                     }
                     throw err;
@@ -510,7 +526,16 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
             });
 
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const spoolFiles = await jesApi.getSpoolFiles(jobEntry.job.jobname, jobEntry.job.jobid);
+                let spoolFiles: IJobFile[];
+                try {
+                    spoolFiles = await jesApi.getSpoolFiles(jobEntry.job.jobname, jobEntry.job.jobid);
+                } catch (err) {
+                    // The job can be deleted after it was found and before its spool files are listed
+                    if (JobFSProvider._isJobNotFoundError(err)) {
+                        throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+                    }
+                    throw err;
+                }
                 for (const spool of spoolFiles) {
                     const uniqueSpoolName = FsJobsUtils.buildUniqueSpoolName(spool);
                     if (!jobEntry.entries.has(uniqueSpoolName)) {

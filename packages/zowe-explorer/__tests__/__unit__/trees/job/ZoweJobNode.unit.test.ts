@@ -394,6 +394,30 @@ describe("ZoweJobNode unit tests - Function getChildren", () => {
         expect(spoolFilesAfter[0].owner).toEqual("fake");
     });
 
+    it("Tests that getChildren keeps a spool entry that was opened from its URI before the job was expanded", async () => {
+        const globalMocks = await createGlobalMocks();
+        // The provider already holds the fetched spool contents (#4610), so expanding the job must not write an empty file over them
+        const existsMock = vi.spyOn(JobFSProvider.instance, "exists").mockReturnValueOnce(true);
+
+        const spoolFiles = await globalMocks.testJobNode.getChildren();
+        expect(spoolFiles.length).toBe(1);
+        expect(existsMock).toHaveBeenCalledWith(spoolFiles[0].resourceUri);
+        expect(globalMocks.FileSystemProvider.writeFile).not.toHaveBeenCalled();
+    });
+
+    it("Tests that getChildren creates a spool entry without overwriting when the provider does not have one", async () => {
+        const globalMocks = await createGlobalMocks();
+        const existsMock = vi.spyOn(JobFSProvider.instance, "exists").mockReturnValueOnce(false);
+
+        const spoolFiles = await globalMocks.testJobNode.getChildren();
+        expect(globalMocks.FileSystemProvider.writeFile).toHaveBeenCalledWith(
+            spoolFiles[0].resourceUri,
+            new Uint8Array(),
+            expect.objectContaining({ create: true, overwrite: false })
+        );
+        expect(existsMock).toHaveBeenCalledWith(spoolFiles[0].resourceUri);
+    });
+
     it("Tests that getChildren returns a placeholder node if no spool files are available", async () => {
         const globalMocks = await createGlobalMocks();
 
