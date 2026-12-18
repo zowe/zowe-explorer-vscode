@@ -643,6 +643,50 @@ describe("DatasetFSProvider", () => {
             expect(fakePo.conflictData?.size).toBe(contents.length);
         });
 
+        it("downloads again if the entry was invalidated while the download was in flight", async () => {
+            const fakePo = { ...testEntries.ps, invalidationCount: 0 };
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("old");
+                    fakePo.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("new");
+                    return { apiResponse: { etag: "new-etag" } };
+                });
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockReturnValue(fakePo);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps);
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fakePo.data?.toString()).toBe("new");
+            expect(fakePo.etag).toBe("new-etag");
+        });
+        it("does not cache the first download if the repeated download fails", async () => {
+            const fakePo = { ...testEntries.ps, invalidationCount: 0 };
+            const originalData = fakePo.data;
+            const originalEtag = fakePo.etag;
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("old");
+                    fakePo.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockRejectedValueOnce(new Error("unknown API error"));
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockReturnValue(fakePo);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await expect(DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps)).resolves.toBeNull();
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fakePo.data).toBe(originalData);
+            expect(fakePo.etag).toBe(originalEtag);
+        });
+
         it("returns null if API call fails", async () => {
             const mockMvsApi = {
                 getContents: vi.fn().mockRejectedValue(new Error("unknown API error")),
@@ -1878,6 +1922,26 @@ describe("DatasetFSProvider", () => {
             const uriWithFetchQuery = testUris.ps.with({ query: "fetch=true" });
             await DatasetFSProvider.instance.stat(uriWithFetchQuery);
             expect(remoteLookupForResourceMock).toHaveBeenCalledWith(uriWithFetchQuery);
+        });
+        it("keeps the bumped mtime while the data set contents are invalidated and not yet read again", async () => {
+            const bumpedMtime = Date.now() + 100000;
+            const fakePs = Object.assign(Object.create(Object.getPrototypeOf(testEntries.ps)), testEntries.ps);
+            fakePs.mtime = bumpedMtime;
+            fakePs.data = null;
+            fakePs.wasAccessed = false;
+            vi.spyOn(DatasetFSProvider.instance as any, "lookup").mockReturnValue(fakePs);
+            vi.spyOn(DatasetFSProvider.instance as any, "lookupParentDirectory").mockReturnValue(testEntries.session);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({
+                dataSet: vi.fn().mockResolvedValue({
+                    success: true,
+                    apiResponse: { items: [{ dsname: "USER.DATA.PS", dsorg: "PS", m4date: "2024-08-08", mtime: "12:34", msec: "00" }] },
+                    commandResponse: "",
+                }),
+            } as any);
+
+            await DatasetFSProvider.instance.stat(testUris.ps);
+
+            expect(fakePs.mtime).toBe(bumpedMtime);
         });
 
         it("calls dataSet for PS and invalidates its data if mtime is newer", async () => {

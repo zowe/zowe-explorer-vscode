@@ -1465,6 +1465,57 @@ describe("UssFSProvider", () => {
             expect(fileEntry.data?.byteLength).toBe(exampleData.length);
             autoDetectEncodingMock.mockRestore();
         });
+        it("downloads again if the entry was invalidated while the download was in flight", async () => {
+            const fileEntry = { ...testEntries.file, invalidationCount: 0 };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_filePath, opts) => {
+                    opts.stream.write("old");
+                    fileEntry.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockImplementationOnce((_filePath, opts) => {
+                    opts.stream.write("new");
+                    return { apiResponse: { etag: "new-etag" } };
+                });
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi")
+                .mockReturnValueOnce({ getContents } as any)
+                .mockReturnValueOnce({ getContents } as any);
+
+            await UssFSProvider.instance.fetchFileAtUri(testUris.file);
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fileEntry.data?.toString()).toBe("new");
+            expect(fileEntry.etag).toBe("new-etag");
+            autoDetectEncodingMock.mockRestore();
+        });
+        it("does not cache the first download if the repeated download fails", async () => {
+            const fileEntry = { ...testEntries.file, invalidationCount: 0 };
+            const originalData = fileEntry.data;
+            const originalEtag = fileEntry.etag;
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_filePath, opts) => {
+                    opts.stream.write("old");
+                    fileEntry.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockRejectedValueOnce(new Error("error retrieving contents"));
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi")
+                .mockReturnValueOnce({ getContents } as any)
+                .mockReturnValueOnce({ getContents } as any);
+
+            await expect(UssFSProvider.instance.fetchFileAtUri(testUris.file)).resolves.toBeNull();
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(fileEntry.data).toBe(originalData);
+            expect(fileEntry.etag).toBe(originalEtag);
+            autoDetectEncodingMock.mockRestore();
+        });
         it("returns early if it failed to fetch contents", async () => {
             const fileEntry = { ...testEntries.file };
             const fireSoonSpy = vi.spyOn(UssFSProvider.instance as any, "fireSoon");
@@ -1576,6 +1627,28 @@ describe("UssFSProvider", () => {
             expect(loggerErrorSpy).toHaveBeenCalledWith(
                 "[UssFSProvider] fetchFileAtUri failed due to an error. Details: \nUsername or password are not valid or expired"
             );
+            autoDetectEncodingMock.mockRestore();
+        });
+
+        it("rethrows when a 401 authentication error is encountered", async () => {
+            const fileEntry = { ...testEntries.file };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const error401 = new imperative.ImperativeError({
+                msg: "Rest API failure with HTTP(S) status 401",
+                errorCode: `${imperative.RestConstants.HTTP_STATUS_401}`,
+            });
+            const loggerErrorSpy = vi.spyOn(ZoweLogger, "error");
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValueOnce({
+                getContents: vi.fn().mockRejectedValue(error401),
+            } as any);
+            const retryRequestSpy = vi.spyOn(AuthUtils, "retryRequest").mockImplementationOnce(async (_profile, fn) => fn());
+
+            await expect(UssFSProvider.instance.fetchFileAtUri(testUris.file)).rejects.toThrow(error401);
+            expect(loggerErrorSpy).toHaveBeenCalledWith(
+                "[UssFSProvider] fetchFileAtUri failed due to an error. Details: \nRest API failure with HTTP(S) status 401"
+            );
+            retryRequestSpy.mockRestore();
             autoDetectEncodingMock.mockRestore();
         });
     });
@@ -3067,6 +3140,25 @@ describe("UssFSProvider", () => {
             root.entries.set("sestest", sesEntry);
 
             await expect(UssFSProvider.instance.createDirectory(testUris.folder)).rejects.toThrow();
+        });
+
+        it("throws FileExists error if directory was created while waiting for authentication", async () => {
+            const root = (UssFSProvider.instance as any).root;
+            const sesEntry = new DirEntry("sestest");
+            sesEntry.metadata = {
+                profile: testProfile,
+                path: "/",
+            };
+            root.entries.set("sestest", sesEntry);
+            const ensureAuthNotCancelledMock = vi.spyOn(AuthUtils, "ensureAuthNotCancelled").mockReturnValueOnce(undefined);
+            const waitForAuthFlowMock = vi.spyOn(AuthHandler, "waitForAuthFlow").mockImplementationOnce(async () => {
+                sesEntry.entries.set("aFolder", new DirEntry("aFolder"));
+            });
+
+            await expect(UssFSProvider.instance.createDirectory(testUris.folder)).rejects.toThrow();
+
+            ensureAuthNotCancelledMock.mockRestore();
+            waitForAuthFlowMock.mockRestore();
         });
 
         it("rolls back the local entry, handles the error, and rethrows if the remote request fails", async () => {

@@ -197,7 +197,8 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
                 if (m4date) {
                     // Handle both formats: separate mtime/msec fields vs combined in m4date
                     const newTime = mtime ? dayjs(`${m4date} ${mtime}:${msec || "00"}`).valueOf() : dayjs(m4date).valueOf();
-                    if (entry.mtime != newTime) {
+                    // An invalidated entry (data === null) keeps the mtime bumped by notifyFileChanged until it is read again
+                    if (entry.data !== null && entry.mtime != newTime) {
                         entry.mtime = newTime;
                         entry.wasAccessed = false;
                     }
@@ -683,16 +684,22 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
 
             await ProfilesUtils.awaitExtenderType(uri, Profiles.getInstance());
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const bufBuilder = new BufferBuilder();
-                const isRecordEncoding = dsEntry?.encoding?.kind === "other" && dsEntry?.encoding.codepage?.toLowerCase() === "record";
-                resp = await ZoweExplorerApiRegister.getMvsApi(profile).getContents(metadata.dsName, {
-                    binary: dsEntry?.encoding?.kind === "binary",
-                    record: isRecordEncoding,
-                    encoding: dsEntry?.encoding?.kind === "other" && !isRecordEncoding ? dsEntry?.encoding.codepage : profileEncoding,
-                    responseTimeout: profile.profile?.responseTimeout,
-                    returnEtag: true,
-                    stream: bufBuilder,
-                });
+                let bufBuilder: BufferBuilder;
+                let invalidationCountBefore: number | undefined;
+                // Download again if the entry was invalidated mid-request, so stale bytes never reach the cache
+                do {
+                    invalidationCountBefore = dsEntry?.invalidationCount;
+                    bufBuilder = new BufferBuilder();
+                    const isRecordEncoding = dsEntry?.encoding?.kind === "other" && dsEntry?.encoding.codepage?.toLowerCase() === "record";
+                    resp = await ZoweExplorerApiRegister.getMvsApi(profile).getContents(metadata.dsName, {
+                        binary: dsEntry?.encoding?.kind === "binary",
+                        record: isRecordEncoding,
+                        encoding: dsEntry?.encoding?.kind === "other" && !isRecordEncoding ? dsEntry?.encoding.codepage : profileEncoding,
+                        responseTimeout: profile.profile?.responseTimeout,
+                        returnEtag: true,
+                        stream: bufBuilder,
+                    });
+                } while (dsEntry?.invalidationCount !== invalidationCountBefore);
 
                 const data: Uint8Array = bufBuilder.read() ?? new Uint8Array();
                 //if an entry does not exist for the dataset, create it

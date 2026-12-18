@@ -92,6 +92,11 @@ export class FileEntry implements IFileSystemEntry {
     public conflictData?: ConflictData;
     public inDiffView?: boolean;
     public etag?: string;
+    /**
+     * Number of times the cached contents were invalidated. A read that started before an
+     * invalidation can compare this value to tell that its result is stale.
+     */
+    public invalidationCount?: number;
     public constructor(n: string, readOnly?: boolean) {
         this.name = n;
         this.type = vscode.FileType.File;
