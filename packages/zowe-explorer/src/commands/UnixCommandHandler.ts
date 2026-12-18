@@ -11,6 +11,7 @@
 
 import * as vscode from "vscode";
 import * as zosuss from "@zowe/zos-uss-for-zowe-sdk";
+import { SshHostKeyPrompts } from "zowex-for-zowe-explorer";
 import { ICommandProviderDialogs, ZoweCommandProvider } from "./ZoweCommandProvider";
 import { Gui, IZoweTreeNode, PersistenceSchemaEnum, Validation, ZoweExplorerApiType, ZoweVsCodeExtension, imperative } from "@zowe/zowe-explorer-api";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
@@ -226,45 +227,8 @@ export class UnixCommandHandler extends ZoweCommandProvider {
         }
     }
 
-    //TODO: This is short term duplication - later hook into changes made in https://github.com/zowe/zowe-cli/pull/2813
     private attachHostKeyVerifier(session: zosuss.SshSession): void {
-        session.hostKeyVerifier = async (info): Promise<boolean> => {
-            const hostname = session.ISshSession.hostname ?? "";
-            if (info.changed) {
-                // Refuse rather than offering to overwrite, like the ssh client and the Zowe CLI.
-                const msg = vscode.l10n.t(
-                    "Host key verification failed for {0}. The server's host key does not match the host key saved in the ssh profile, " +
-                        "so no credentials were sent. Expected {1} but the server presented {2}. " +
-                        "If you trust the new key, remove 'hostKey' from the ssh profile and reconnect.",
-                    hostname,
-                    info.pinnedFingerprint ?? vscode.l10n.t("(unknown)"),
-                    info.fingerprint
-                );
-                ZoweLogger.error(msg);
-                Gui.errorMessage(msg);
-                return false;
-            }
-
-            const trust = vscode.l10n.t("Trust and continue");
-            const choice = await Gui.showQuickPick([trust, vscode.l10n.t("Cancel")], {
-                title: vscode.l10n.t("The authenticity of host '{0}' can't be established", hostname),
-                placeHolder: vscode.l10n.t("Host key fingerprint is {0}", info.fingerprint),
-                ignoreFocusOut: true,
-            });
-            if (choice !== trust) {
-                ZoweLogger.warn(vscode.l10n.t("Host key for {0} was not trusted, so the connection was cancelled.", hostname));
-                return false;
-            }
-
-            session.ISshSession.hostKey = info.key;
-            try {
-                await this.saveHostKey(info.key);
-            } catch (err) {
-                ZoweLogger.error(err);
-                Gui.warningMessage(vscode.l10n.t("Could not save the host key to the ssh profile; you may be asked to confirm it again next time."));
-            }
-            return true;
-        };
+        SshHostKeyPrompts.attach(session, (key) => this.saveHostKey(key));
     }
 
     private async saveHostKey(hostKey: string): Promise<void> {

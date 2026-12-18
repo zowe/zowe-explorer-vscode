@@ -15,7 +15,6 @@ This repository includes custom agent skills located in `.agents/skills/` to hel
 - **`regression-check`**: Review code changes for functional correctness and regressions before merging or release.
 - **`review-prs`**: Review pull requests for code quality, security, and Zowe V3 conformance.
 - **`testing`**: Write and maintain Vitest unit tests and WDIO/Cucumber end-to-end tests using project-specific helpers and conventions.
-- **`zedc`**: Use the Zowe Explorer Development CLI for sandboxed testing and environment setup (only when explicitly requested).
 
 ## Commands you can use
 
@@ -31,6 +30,7 @@ This repository includes custom agent skills located in `.agents/skills/` to hel
 - **Clean:** `pnpm fresh-clone` (wipes `node_modules` - useful when switching branches)
 - **Update SDKs:** `pnpm update-sdks` (updates Zowe SDK versions to latest from NPM)
 - **Package:** `pnpm package` (prepares all packages and ZE VSIX for distribution & testing)
+- **Sandbox:** `pnpm sandbox [<vsix|dir>...] [--pr <number>] [--ref <ref>]` (opens an isolated VS Code with only the given VSIXes installed; defaults to `dist/`)
 - **Prepublish:** `cd packages/zowe-explorer && pnpm vscode:prepublish` (updates localized strings)
 
 ## Project overview
