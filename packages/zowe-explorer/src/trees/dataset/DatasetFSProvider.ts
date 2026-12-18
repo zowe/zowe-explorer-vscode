@@ -197,7 +197,8 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
                 if (m4date) {
                     // Handle both formats: separate mtime/msec fields vs combined in m4date
                     const newTime = mtime ? dayjs(`${m4date} ${mtime}:${msec || "00"}`).valueOf() : dayjs(m4date).valueOf();
-                    if (entry.mtime != newTime) {
+                    // An invalidated entry (data === null) keeps the mtime bumped by notifyFileChanged until it is read again
+                    if (entry.data !== null && entry.mtime != newTime) {
                         entry.mtime = newTime;
                         entry.wasAccessed = false;
                     }
