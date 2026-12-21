@@ -17,11 +17,11 @@ const flattenedProfiles = new WeakMap<object, FlattenedConfig>();
 const flattenedDefaults = new WeakMap<object, FlattenedConfig>();
 const emptyFlattened: FlattenedConfig = {};
 
-/** These dialogs retain paths into the current configuration snapshot. */
+/** Keep the current configuration stable while editing a path or spotlighting a tutorial target. */
 export function selectHasConfigurationDialog(
-    state: Pick<EditorData, "newProfileModalOpen" | "wizardModalOpen" | "renameProfileModalOpen" | "newLayerModalOpen">
+    state: Pick<EditorData, "newProfileModalOpen" | "wizardModalOpen" | "renameProfileModalOpen" | "newLayerModalOpen" | "showTutorial">
 ): boolean {
-    return state.newProfileModalOpen || state.wizardModalOpen || state.renameProfileModalOpen || state.newLayerModalOpen;
+    return state.newProfileModalOpen || state.wizardModalOpen || state.renameProfileModalOpen || state.newLayerModalOpen || state.showTutorial;
 }
 
 /** Highlight only a profile whose displayed path already exists in the saved file. */

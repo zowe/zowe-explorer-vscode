@@ -145,6 +145,21 @@
    Tutorial Overlay Styles
    ======================================== */
 
+.tutorial-overlay {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    color: inherit;
+}
+
+.tutorial-overlay,
+.tutorial-overlay::backdrop {
+    background: transparent;
+}
+
 .tutorial-overlay-backdrop {
     position: fixed;
     top: 0;

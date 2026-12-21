@@ -10,6 +10,7 @@
  */
 
 import { useEffect } from "react";
+import { useEditorStoreApi } from "../context/EditorStoreContext";
 import type { useProfileClipboard } from "./useProfileClipboard";
 import { getProfileClipboardShortcut } from "../utils/profileClipboardShortcuts";
 
@@ -25,14 +26,16 @@ export function useProfileClipboardShortcuts(
         pendingClipboardPrompt,
     }: Pick<ReturnType<typeof useProfileClipboard>, "copyProfile" | "pasteProfile" | "pendingClipboardPrompt">
 ) {
+    const store = useEditorStoreApi();
     useEffect(() => {
         if (pendingClipboardPrompt) return;
         const handleKeyDown = (event: KeyboardEvent) => {
+            if (store.getState().showTutorial) return;
             const action = getProfileClipboardShortcut(event, document.activeElement as HTMLElement | null);
             if (action === "paste") pasteProfile(selectedProfileKey);
             else if (selectedProfileKey && (action === "copy" || action === "cut")) copyProfile(selectedProfileKey, action === "cut");
         };
         document.addEventListener("keydown", handleKeyDown);
         return () => document.removeEventListener("keydown", handleKeyDown);
-    }, [selectedProfileKey, copyProfile, pasteProfile, pendingClipboardPrompt]);
+    }, [store, selectedProfileKey, copyProfile, pasteProfile, pendingClipboardPrompt]);
 }

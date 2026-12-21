@@ -73,6 +73,7 @@ export function useEditorEffects() {
     }, [store, hasPendingChanges]);
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
+            if (store.getState().showTutorial) return;
             const element = document.activeElement as HTMLElement | null;
             if (element && (["INPUT", "TEXTAREA", "VSCODE-TEXTFIELD", "VSCODE-SINGLE-SELECT"].includes(element.tagName) || element.isContentEditable))
                 return;
@@ -83,7 +84,7 @@ export function useEditorEffects() {
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [undo, redo]);
+    }, [store, undo, redo]);
     useEffect(() => {
         store.getState().transaction(() => {
             const state = store.getState();

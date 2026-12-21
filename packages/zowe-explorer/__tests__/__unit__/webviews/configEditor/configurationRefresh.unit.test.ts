@@ -17,7 +17,7 @@ import { createWebviewConfiguration } from "../../../__mocks__/mockCreators/conf
 
 describe("configuration refresh", () => {
     const config = createWebviewConfiguration();
-    const configurationDialogs = ["newProfileModalOpen", "wizardModalOpen", "renameProfileModalOpen", "newLayerModalOpen"] as const;
+    const configurationDialogs = ["newProfileModalOpen", "wizardModalOpen", "renameProfileModalOpen", "newLayerModalOpen", "showTutorial"] as const;
     let store: ReturnType<typeof createEditorStore>;
     let view: EventTarget;
     let document: EventTarget & { hidden: boolean };

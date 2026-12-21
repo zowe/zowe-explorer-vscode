@@ -159,6 +159,7 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
   const current = steps[step];
   const isLast = step === total - 1;
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const [spotlight, setSpotlight] = useState<Rect | null>(null);
   const [modalPosition, setModalPosition] = useState<{ top: number; left: number } | null>(null);
@@ -227,6 +228,13 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
     setModalPosition(computeModalPosition(rect, modalWidth, modalHeight, viewportW, viewportH));
   }, [current.targetSelectors]);
 
+  // Keep the editor inert even inside the transparent spotlight.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
   useLayoutEffect(() => {
     recalculate();
   }, [recalculate, step]);
@@ -246,17 +254,9 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
     };
   }, [recalculate]);
 
-  const handleFinish = () => {
-    onClose();
-  };
-
-  const handleSkip = () => {
-    onClose();
-  };
-
   const renderBackdrop = () => {
     if (!spotlight) {
-      return <div className="tutorial-overlay-backdrop" onClick={handleSkip} />;
+      return <div className="tutorial-overlay-backdrop" onClick={onClose} />;
     }
 
     const viewportW = window.innerWidth;
@@ -268,17 +268,17 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
 
     return (
       <>
-        <div className="tutorial-overlay-backdrop-segment" style={{ top: 0, left: 0, width: viewportW, height: top }} onClick={handleSkip} />
+        <div className="tutorial-overlay-backdrop-segment" style={{ top: 0, left: 0, width: viewportW, height: top }} onClick={onClose} />
         <div
           className="tutorial-overlay-backdrop-segment"
           style={{ top: bottom, left: 0, width: viewportW, height: Math.max(0, viewportH - bottom) }}
-          onClick={handleSkip}
+          onClick={onClose}
         />
-        <div className="tutorial-overlay-backdrop-segment" style={{ top, left: 0, width: left, height: bottom - top }} onClick={handleSkip} />
+        <div className="tutorial-overlay-backdrop-segment" style={{ top, left: 0, width: left, height: bottom - top }} onClick={onClose} />
         <div
           className="tutorial-overlay-backdrop-segment"
           style={{ top, left: right, width: Math.max(0, viewportW - right), height: bottom - top }}
-          onClick={handleSkip}
+          onClick={onClose}
         />
         <div className="tutorial-spotlight-outline" style={{ top, left, width: right - left, height: bottom - top }} />
       </>
@@ -286,20 +286,17 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
   };
 
   return (
-    <>
+    <dialog ref={dialogRef} className="tutorial-overlay" aria-label={l10n.t("Config Editor Tutorial")} onCancel={onClose}>
       {renderBackdrop()}
       <div
         ref={modalRef}
         className="tutorial-overlay-modal"
         style={modalPosition ? { top: modalPosition.top, left: modalPosition.left, transform: "none" } : undefined}
-        role="dialog"
-        aria-modal="true"
-        aria-label={l10n.t("Config Editor Tutorial")}
       >
         {/* Header */}
         <div className="tutorial-header">
           <h2>{current.title}</h2>
-          <VscodeToolbarButton onClick={handleSkip} aria-label={l10n.t("Close tutorial")}>
+          <VscodeToolbarButton onClick={onClose} aria-label={l10n.t("Close tutorial")}>
             <span className="codicon codicon-close"></span>
           </VscodeToolbarButton>
         </div>
@@ -320,9 +317,11 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
         {/* Footer */}
         <div className="tutorial-footer">
           <div className="tutorial-footer-left">
-            <VscodeButton secondary onClick={handleSkip}>
-              {l10n.t("Skip")}
-            </VscodeButton>
+            {!isLast && (
+              <VscodeButton secondary onClick={onClose}>
+                {l10n.t("Skip")}
+              </VscodeButton>
+            )}
           </div>
           <div className="tutorial-footer-right">
             {step > 0 && (
@@ -332,7 +331,7 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
               </VscodeButton>
             )}
             {isLast ? (
-              <VscodeButton onClick={handleFinish}>
+              <VscodeButton onClick={onClose}>
                 {l10n.t("Finish")}
                 <span slot="content-after" className="codicon codicon-check"></span>
               </VscodeButton>
@@ -345,6 +344,6 @@ export function TutorialOverlay({ onClose, selectedProfileKey, onSelectProfile }
           </div>
         </div>
       </div>
-    </>
+    </dialog>
   );
 }

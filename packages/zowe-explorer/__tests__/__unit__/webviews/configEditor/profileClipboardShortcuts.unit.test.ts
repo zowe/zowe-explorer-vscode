@@ -13,6 +13,11 @@ import { vi } from "vitest";
 
 // Run effects synchronously so the hook can be exercised without a React renderer.
 let cleanup: (() => void) | undefined;
+let showTutorial = false;
+vi.mock("../../../../src/webviews/src/config-editor/context/EditorStoreContext", () => ({
+    useEditorStoreApi: () => ({ getState: () => ({ showTutorial }) }),
+}));
+
 vi.mock("react", () => ({
     useEffect: (effect: () => (() => void) | void) => {
         cleanup = effect() ?? undefined;
@@ -58,6 +63,7 @@ describe("profileClipboardShortcuts", () => {
         beforeEach(() => {
             vi.clearAllMocks();
             cleanup = undefined;
+            showTutorial = false;
             for (const type of Object.keys(listeners)) delete listeners[type];
             vi.stubGlobal("document", { addEventListener, removeEventListener, activeElement: null });
         });
@@ -85,6 +91,20 @@ describe("profileClipboardShortcuts", () => {
             expect(addEventListener).not.toHaveBeenCalled();
             expect(pasteProfile).not.toHaveBeenCalled();
             expect(copyProfile).not.toHaveBeenCalled();
+        });
+
+        it("suspends profile shortcuts until the tutorial closes", () => {
+            render(null);
+            showTutorial = true;
+            press("c");
+            press("x");
+            press("v");
+            expect(copyProfile).not.toHaveBeenCalled();
+            expect(pasteProfile).not.toHaveBeenCalled();
+
+            showTutorial = false;
+            press("v");
+            expect(pasteProfile).toHaveBeenCalledWith("rseProf");
         });
 
         it("removes the listener on cleanup", () => {
