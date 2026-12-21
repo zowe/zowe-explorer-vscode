@@ -108,36 +108,62 @@ body {
 }
 
 /* Drag and drop styles */
-.profile-tree-item.dragging {
-    opacity: 0.5;
-    transition:
-        color var(--ce-transition),
-        background-color var(--ce-transition),
-        border-color var(--ce-transition),
-        opacity var(--ce-transition);
+body[data-profile-drag],
+body[data-profile-drag] * {
+    cursor: grabbing !important;
 }
 
-/* Improve drag image appearance on Mac */
-.profile-tree-item[draggable="true"] {
-    cursor: grab;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
-    user-select: none;
+body[data-profile-drag="blocked"],
+body[data-profile-drag="blocked"] * {
+    cursor: not-allowed !important;
 }
 
-.profile-tree-item[draggable="true"]:active {
-    cursor: grabbing;
+.profile-drag-label {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    max-width: min(360px, 100vw - 12px);
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+    border: 1px solid var(--vscode-widget-border, var(--vscode-focusBorder));
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 3px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
 }
 
+.profile-drag-label .codicon {
+    color: var(--vscode-textLink-foreground);
+}
+
+.profile-root-drop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px dashed var(--vscode-focusBorder);
+    border-radius: var(--ce-radius-md);
+    background-color: var(--vscode-editor-background);
+}
+
+.profile-root-drop ~ * {
+    visibility: hidden;
+}
+
+.profile-root-drop.drag-over,
 .profile-tree-item.drag-over {
     background-color: var(--vscode-list-dropBackground, var(--vscode-list-hoverBackground)) !important;
-    border: 1px dashed var(--vscode-focusBorder) !important;
-    transition:
-        color var(--ce-transition),
-        background-color var(--ce-transition),
-        border-color var(--ce-transition),
-        opacity var(--ce-transition);
+    border: 1px solid var(--vscode-focusBorder) !important;
 }
 
 .profile-list-item {
@@ -178,14 +204,6 @@ body {
     background-color: var(--vscode-focusBorder);
     pointer-events: none;
     z-index: 2;
-}
-
-.profile-tree-item.profile-tree-drop-preview-row {
-    border: 1px dashed var(--vscode-focusBorder);
-    background-color: transparent;
-    color: var(--vscode-descriptionForeground);
-    opacity: 0.8;
-    pointer-events: none;
 }
 
 body {

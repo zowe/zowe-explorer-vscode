@@ -3,55 +3,18 @@ import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
 import { useProfileClipboard } from "../hooks/useProfileClipboard";
 import React from "react";
 import * as l10n from "@vscode/l10n";
-import { getAllQualifiedProfileKeys } from "../utils/profileRenames";
 import { useIsLightTheme } from "../hooks/useIsLightTheme";
 import { useScrollToSelected } from "../hooks/useScrollToSelected";
 import { ProfileTypeBadge } from "./ProfileTypeBadge";
 import { DefaultBadge } from "./DefaultBadge";
-import { getEffectiveProfileKeys, resolveProfileDestination } from "../utils/profileConflicts";
-import { useEditorStore } from "../context/EditorStoreContext";
-import { useProfileDrag } from "../hooks/useProfileDrag";
-import { profileDropPosition } from "../utils/dragDropUtils";
+import type { useProfileDrag } from "../hooks/useProfileDrag";
 
 // Re-exported for backward compatibility with existing importers (e.g. ProfileList, tests).
 export { getColorForProfileType, PROFILE_TYPE_COLORS, coreTypeColors, coreColors } from "../utils/profileColors";
 export { useIsLightTheme };
 
-/**
- * Given a proposed profile key for a drag-drop rename, return a non-conflicting key. If the
- * proposed key already exists (and isn't part of the dragged profile's own rename chain), a
- * numeric suffix is appended until the key is unique.
- */
-function resolveDropTargetKey(params: {
-  proposedKey: string;
-  draggedProfile: string;
-  profileKeys: string[];
-  pendingProfiles: { [key: string]: any };
-  renames?: { [configPath: string]: { [originalKey: string]: string } };
-  configurations?: any[];
-  selectedTab?: number | null;
-}): string {
-  const { proposedKey, draggedProfile, profileKeys, pendingProfiles, configurations, selectedTab, renames } = params;
-  const config = selectedTab === null || selectedTab === undefined ? undefined : configurations?.[selectedTab];
-  const occupiedKeys = config
-    ? getEffectiveProfileKeys(
-        getAllQualifiedProfileKeys(config.properties?.profiles),
-        Object.keys(pendingProfiles),
-        renames?.[config.configPath] || {}
-      )
-    : [...profileKeys, ...Object.keys(pendingProfiles)];
-  const result = resolveProfileDestination({
-    proposedKey,
-    sourceKey: draggedProfile,
-    profileKeys: occupiedKeys,
-    onConflict: "suffix",
-  });
-  return result.status === "conflict" ? draggedProfile : result.key;
-}
-
 interface ProfileTreeProps {
-  naturalOrder: boolean;
-  nextSibling: ReadonlyMap<string, string>;
+  drag: ReturnType<typeof useProfileDrag>;
   profileKeys: string[];
   selectedProfileKey: string | null;
   pendingProfiles: { [key: string]: any };
@@ -64,12 +27,7 @@ interface ProfileTreeProps {
   isFilteringActive?: boolean;
   expandedNodes: Set<string>;
   setExpandedNodes: React.Dispatch<React.SetStateAction<Set<string>>>;
-  onProfileRename?: (originalKey: string, newKey: string, isDragDrop?: boolean) => boolean;
   onDeleteProfile?: (profileKey: string) => void;
-  // Add props to help find original keys
-  configurations?: any[];
-  selectedTab?: number | null;
-  renames?: { [configPath: string]: { [originalKey: string]: string } };
   onSetAsDefault?: (profileKey: string) => void;
   onFilterChange?: (filterType: string | null) => void;
   filterType?: string | null; // Added to support toggle behavior
@@ -85,8 +43,7 @@ interface ProfileNode {
 }
 
 export function ProfileTree({
-  naturalOrder,
-  nextSibling,
+  drag: { draggedProfile, hover, handleRowMouseDown },
   profileKeys,
   selectedProfileKey,
   pendingProfiles,
@@ -99,11 +56,7 @@ export function ProfileTree({
   isFilteringActive,
   expandedNodes,
   setExpandedNodes,
-  onProfileRename,
   onDeleteProfile,
-  configurations,
-  selectedTab,
-  renames,
   onSetAsDefault,
   onFilterChange,
   filterType,
@@ -194,112 +147,6 @@ export function ProfileTree({
     setExpandedNodes(newExpanded);
   };
 
-  // Helper function to detect complex rename chains that could cause performance issues
-
-  // Compute the profile key that would result from dropping `sourceProfile` onto `targetProfileKey`,
-  // resolving any naming conflicts. Shared by the actual drop handler and the hover preview label.
-  const computeDropResultKey = (sourceProfile: string, targetProfileKey: string): string => {
-    const sourceProfileName = sourceProfile.split(".").pop() || sourceProfile;
-
-    const proposedKey = `${targetProfileKey}.${sourceProfileName}`;
-
-    return resolveDropTargetKey({
-      proposedKey,
-      draggedProfile: sourceProfile,
-      profileKeys,
-      pendingProfiles,
-      renames,
-      configurations,
-      selectedTab,
-    });
-  };
-
-  const performDrop = (sourceProfile: string, targetProfileKey: string) => {
-    if (!onProfileRename || isInvalidDrop(sourceProfile, targetProfileKey)) {
-      return;
-    }
-
-    const newProfileKey =
-      targetProfileKey === ""
-        ? resolveDropTargetKey({
-            proposedKey: sourceProfile.split(".").pop() || sourceProfile,
-            draggedProfile: sourceProfile,
-            profileKeys,
-            pendingProfiles,
-            renames,
-            configurations,
-            selectedTab,
-          })
-        : computeDropResultKey(sourceProfile, targetProfileKey);
-
-    if (sourceProfile !== newProfileKey) {
-      onProfileRename(sourceProfile, newProfileKey, true);
-    }
-  };
-
-  // Helper function to check if a drop is invalid
-  const isInvalidDrop = (sourceProfile: string, targetProfile: string): boolean => {
-    // Can't drop on itself
-    if (sourceProfile === targetProfile) {
-      return true;
-    }
-
-    // Special case for root level - always allow dropping to root
-    if (targetProfile === "") {
-      return false;
-    }
-
-    // Can't drop a parent onto its child
-    if (targetProfile.startsWith(sourceProfile + ".")) {
-      return true;
-    }
-
-    // Can't drop if it would create a circular reference
-    // But allow moving a profile to its parent or a different branch
-    if (sourceProfile.startsWith(targetProfile + ".")) {
-      // Check if this is dropping onto the immediate parent (which should be blocked)
-      const sourceParent = sourceProfile.substring(0, sourceProfile.lastIndexOf("."));
-      if (sourceParent === targetProfile) {
-        return true;
-      }
-
-      // Check if this is a valid move up the hierarchy
-      // Valid: moving a child to its grandparent or a different branch
-      // Invalid: moving a profile to create a circular reference
-
-      // Extract the remaining path after the target
-      const remainingPath = sourceProfile.substring(targetProfile.length + 1);
-      const sourceProfileName = sourceProfile.split(".").pop() || "";
-
-      // If we're moving to a parent and the remaining path contains the source profile name,
-      // this is likely a valid move up the hierarchy
-      if (remainingPath.includes(sourceProfileName)) {
-        return false;
-      }
-
-      // Otherwise, it might be a circular reference
-      return true;
-    }
-
-    // Allow dropping onto any valid profile name, even if it doesn't currently exist
-    // This handles cases where a profile was moved and we want to move it back
-    return false;
-  };
-
-  const reorderProfile = useEditorStore((state) => state.reorderProfile);
-  const { draggedProfile, hover, handleRowMouseDown } = useProfileDrag(
-    configurations?.[selectedTab ?? -1]?.configPath,
-    nextSibling,
-    (source, target, fraction) => {
-      if (target === "") return source.includes(".") ? "inside" : null;
-      return profileDropPosition(source, target, fraction, naturalOrder, "tree", !isInvalidDrop(source, target));
-    },
-    (source, { target, position }) => {
-      if (position === "inside") performDrop(source, target);
-      else reorderProfile(source, target, position);
-    }
-  );
-
   const renderNode = (node: ProfileNode): React.ReactNode => {
     const isSelected = selectedProfileKey === node.key;
     const hasPendingChanges = pendingProfiles[node.key];
@@ -310,18 +157,11 @@ export function ProfileTree({
     const isDragging = draggedProfile === node.key;
     const dropPosition = hover?.target === node.key ? hover.position : null;
     const isDragOver = dropPosition === "inside";
-    const canDrop = draggedProfile && draggedProfile !== node.key && !isInvalidDrop(draggedProfile, node.key);
     const isCut = !!(
       profileClipboard &&
       profileClipboard.type === "cut" &&
       (node.key === profileClipboard.sourceKey || node.key.startsWith(profileClipboard.sourceKey + "."))
     );
-    // Rendered as an actual (non-interactive) row under this node, at the exact spot and
-    // indentation level a real one would occupy, rather than a floating label near the cursor.
-    const previewChildKey = isDragOver && canDrop && draggedProfile ? computeDropResultKey(draggedProfile, node.key) : null;
-    const previewChildName = previewChildKey?.split(".").pop() ?? null;
-    const previewChildType = previewChildName && draggedProfile ? getProfileType(draggedProfile) : null;
-
     return (
       <div
         className="profile-tree-node"
@@ -445,35 +285,10 @@ export function ProfileTree({
           </div>
         </div>
 
-        {/* Render children if expanded, with a vertical guide connecting them back to this row's
-            toggle. Also renders (even if collapsed/childless) while this row is a valid drop
-            target, purely to host the preview row below. */}
-        {((node.isExpanded && node.children.length > 0) || previewChildName) && (
+        {node.isExpanded && node.children.length > 0 && (
           <div className="profile-tree-children">
             <span className="profile-tree-indent-guide" style={{ left: `${8 + node.level * 16 + 8}px` }} />
-            {node.isExpanded && node.children.map((child) => renderNode(child))}
-            {previewChildName && (
-              <div className="profile-tree-node" data-testid="profile-tree-drop-preview">
-                <div
-                  className="profile-tree-item profile-tree-drop-preview-row"
-                  style={{
-                    paddingLeft: `${8 + (node.level + 1) * 16}px`,
-                  }}
-                >
-                  <span className="profile-tree-indent-spacer" />
-                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{previewChildName}</span>
-                  {previewChildType && (
-                    <ProfileTypeBadge
-                      profileType={previewChildType}
-                      isLightTheme={isLightTheme}
-                      disabled
-                      filterActive={false}
-                      onToggleFilter={() => {}}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
+            {node.children.map(renderNode)}
           </div>
         )}
       </div>
@@ -481,57 +296,6 @@ export function ProfileTree({
   };
 
   const treeNodes = buildTree(profileKeys);
-  const isDraggingRootProfile = draggedProfile && !draggedProfile.includes(".");
-
-  // Root drop zone for moving profiles to root level
-  const renderRootDropZone = () => {
-    const isDragOverRoot = hover?.target === "";
-    const canDropToRoot = draggedProfile && !isInvalidDrop(draggedProfile, "");
-    const isDragging = draggedProfile !== null;
-
-    return (
-      <div
-        data-profile-key="ROOT"
-        data-profile-drop-key=""
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 10,
-          margin: "2px 0",
-          padding: isDragging ? "8px" : "4px",
-          borderRadius: "4px",
-          border: isDragOverRoot && canDropToRoot ? "2px dashed var(--vscode-button-background)" : "2px solid transparent",
-          backgroundColor: isDragOverRoot && canDropToRoot ? "var(--vscode-button-hoverBackground)" : "transparent",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: isDragging ? "0.8em" : "0.7em",
-          color: isDragging ? "var(--vscode-descriptionForeground)" : "var(--vscode-disabledForeground)",
-          transition: "background-color var(--ce-transition), border-color var(--ce-transition), opacity var(--ce-transition)",
-          minHeight: isDragging ? "32px" : "20px",
-          opacity: isDragging ? 1 : 0.3,
-        }}
-      >
-        {isDragOverRoot && canDropToRoot
-          ? `Move to root as "${
-              draggedProfile
-                ? resolveDropTargetKey({
-                    proposedKey: draggedProfile.split(".").pop() || draggedProfile,
-                    draggedProfile,
-                    profileKeys,
-                    pendingProfiles,
-                    renames,
-                    configurations,
-                    selectedTab,
-                  })
-                : ""
-            }"`
-          : isDragging
-            ? "Drop zone for root level"
-            : ""}
-      </div>
-    );
-  };
 
   return (
     <div
@@ -557,7 +321,6 @@ export function ProfileTree({
         openContextMenu(e, null);
       }}
     >
-      {draggedProfile && !isDraggingRootProfile && renderRootDropZone()}
       {treeNodes.map((node) => renderNode(node))}
       {contextMenu && (
         <ProfileContextMenu

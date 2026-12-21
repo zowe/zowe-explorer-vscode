@@ -1,5 +1,7 @@
 import { useProfileDrag } from "../hooks/useProfileDrag";
-import { flatDropMarkerKey, nextVisibleSiblings, profileDropPosition } from "../utils/dragDropUtils";
+import { flatDropMarkerKey, nextVisibleSiblings } from "../utils/dragDropUtils";
+import { getAllQualifiedProfileKeys } from "../utils/profileRenames";
+import { getEffectiveProfileKeys } from "../utils/profileConflicts";
 import { useProfileClipboardShortcuts } from "../hooks/useProfileClipboardShortcuts";
 import { ProfileContextMenu } from "./ProfileContextMenu";
 import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
@@ -70,15 +72,25 @@ export function ProfileList({
   const naturalOrder = profileSortOrder === "natural";
   const nextSibling = useMemo(() => nextVisibleSiblings(sortedProfileKeys, filteredProfileKeys), [sortedProfileKeys, filteredProfileKeys]);
   const reorderProfile = useEditorStore((state) => state.reorderProfile);
-  const { hover, handleRowMouseDown } = useProfileDrag(
+  const drag = useProfileDrag({
     configPath,
     nextSibling,
-    (source, target, fraction) => profileDropPosition(source, target, fraction, naturalOrder, "flat"),
-    (source, { target, position }) => {
-      if (position !== "inside") reorderProfile(source, target, position);
-    }
-  );
-  const markerKey = hover && flatDropMarkerKey(filteredProfileKeys, hover.target, hover.position);
+    naturalOrder,
+    viewMode,
+    // Include filtered and pending profiles, just as rename validation does.
+    getOccupiedKeys: () => {
+      const config = selectedTab == null ? undefined : configurations?.[selectedTab];
+      return config
+        ? getEffectiveProfileKeys(getAllQualifiedProfileKeys(config.properties?.profiles), Object.keys(pendingProfiles), renames?.[configPath] ?? {})
+        : sortedProfileKeys;
+    },
+    onDrop: (source, hit) => {
+      if (hit.position === "inside") onProfileRename?.(source, hit.destination, true);
+      else reorderProfile(source, hit.target, hit.position);
+    },
+  });
+  const { draggedProfile, hover, handleRowMouseDown } = drag;
+  const markerKey = viewMode === "flat" && hover && flatDropMarkerKey(filteredProfileKeys, hover.target, hover.position);
   const searchTerm = useEditorStore((state) => state.profileSearchTerm);
   const filterType = useEditorStore((state) => state.profileFilterType);
   const onFilterChange = useEditorStore((state) => state.setProfileFilterType);
@@ -240,6 +252,12 @@ export function ProfileList({
       data-total-profiles={sortedProfileKeys.length}
     >
       <div className="profile-list-toolbar">
+        {viewMode === "tree" && draggedProfile?.includes(".") && (
+          <div className={`profile-root-drop${hover?.target === "" ? " drag-over" : ""}`} data-profile-key="ROOT" data-profile-drop-key="">
+            <span className="codicon codicon-arrow-up" />
+            {l10n.t("Move to root")}
+          </div>
+        )}
         <ProfileSearchFilter
           availableTypes={availableTypes}
           profileSortOrder={profileSortOrder}
@@ -265,8 +283,7 @@ export function ProfileList({
       >
         {viewMode === "tree" ? (
           <ProfileTree
-            naturalOrder={naturalOrder}
-            nextSibling={nextSibling}
+            drag={drag}
             profileKeys={filteredProfileKeys}
             selectedProfileKey={selectedProfileKey}
             pendingProfiles={pendingProfiles}
@@ -280,10 +297,6 @@ export function ProfileList({
             isFilteringActive={isFilteringActive}
             expandedNodes={expandedNodes}
             setExpandedNodes={setExpandedNodes}
-            onProfileRename={onProfileRename}
-            configurations={configurations}
-            selectedTab={selectedTab}
-            renames={renames}
             onSetAsDefault={onSetAsDefault}
             onFilterChange={onFilterChange}
             filterType={filterType}
@@ -306,7 +319,7 @@ export function ProfileList({
                   key={profileKey}
                   className={`profile-list-item ${selectedProfileKey === profileKey ? "selected" : ""} ${isCut ? "is-cut" : ""}`}
                   style={{
-                    opacity: isCut ? 0.5 : 1,
+                    opacity: draggedProfile === profileKey || isCut ? 0.5 : 1,
                   }}
                   tabIndex={0}
                   role="option"

@@ -15,6 +15,9 @@ import {
     nextVisibleSiblings,
     profileDropTarget,
     profileDropPosition,
+    profileDragScrollSpeed,
+    resolveProfileDrop,
+    sameProfileDrop,
     suppressClickAfterDrag,
 } from "../../../../src/webviews/src/config-editor/utils/dragDropUtils";
 
@@ -69,6 +72,15 @@ describe("profileDropPosition", () => {
         expect(profileDropPosition("dev", "qa", 0.8, true, "flat")).toBe("after");
     });
 
+    it("keeps the previous tree action through small movements across either boundary", () => {
+        expect(profileDropPosition("dev", "qa", 0.26, true, "tree", true, "before")).toBe("before");
+        expect(profileDropPosition("dev", "qa", 0.74, true, "tree", true, "after")).toBe("after");
+        expect(profileDropPosition("dev", "qa", 0.23, true, "tree", true, "inside")).toBe("inside");
+        expect(profileDropPosition("dev", "qa", 0.77, true, "tree", true, "inside")).toBe("inside");
+        expect(profileDropPosition("dev", "qa", 0.19, true, "tree", true, "inside")).toBe("before");
+        expect(profileDropPosition("dev", "qa", 0.69, true, "tree", true, "after")).toBe("inside");
+    });
+
     it("only offers manual order for movable siblings in natural order", () => {
         expect(profileDropPosition("dev", "qa", 0.1, false, "flat")).toBeNull();
         expect(profileDropPosition("dev", "qa", 0.1, false, "tree", true)).toBe("inside");
@@ -115,5 +127,53 @@ describe("profileDropTarget", () => {
         const filtered = nextVisibleSiblings(["source", "qa", "hidden", "dev"], ["source", "qa", "dev"]);
         expect(profileDropTarget("source", "qa", "after", filtered)).toEqual({ target: "qa", position: "after" });
         expect(profileDropTarget("source", "dev", "before", filtered)).toEqual({ target: "dev", position: "before" });
+    });
+});
+
+describe("profile drop preview", () => {
+    const keys = ["qa", "qa.dev", "dev", "test"];
+    const next = nextVisibleSiblings(keys, keys);
+    const nest = (source: string, target: string) => resolveProfileDrop(source, target, "inside", next, () => keys);
+
+    it("shows the resolved name when nesting or moving to root would collide", () => {
+        expect(nest("dev", "qa")).toEqual({ target: "qa", position: "inside", destination: "qa.dev_1" });
+        expect(nest("qa.dev", "")).toEqual({ target: "", position: "inside", destination: "dev_1" });
+    });
+
+    it("rejects self, descendant, current parent and redundant root moves", () => {
+        expect(nest("qa", "qa")).toBeNull();
+        expect(nest("qa", "qa.dev")).toBeNull();
+        expect(nest("qa.dev", "qa")).toBeNull();
+        expect(nest("qa", "")).toBeNull();
+    });
+
+    it("requires the release to match the preview, including the resolved name", () => {
+        const preview = nest("dev", "qa");
+        expect(sameProfileDrop(preview, nest("dev", "qa"))).toBe(true);
+        expect(sameProfileDrop(preview, nest("dev", "test"))).toBe(false);
+        expect(sameProfileDrop(preview, { target: "qa", position: "inside", destination: "qa.dev_2" })).toBe(false);
+        expect(sameProfileDrop(preview, { target: "qa", position: "before" })).toBe(false);
+        expect(sameProfileDrop(null, preview)).toBe(false);
+        expect(sameProfileDrop(preview, null)).toBe(false);
+    });
+
+    it("accepts the same insertion gap approached from either side without resolving profile names", () => {
+        const occupied = vi.fn(() => keys);
+        const upper = resolveProfileDrop("test", "qa", "after", next, occupied);
+        const lower = resolveProfileDrop("test", "dev", "before", next, occupied);
+        expect(upper).toEqual({ target: "dev", position: "before" });
+        expect(sameProfileDrop(upper, lower)).toBe(true);
+        expect(occupied).not.toHaveBeenCalled();
+    });
+});
+
+describe("profileDragScrollSpeed", () => {
+    it("scrolls faster near either edge and stops outside the list or in its center", () => {
+        const speed = (y: number) => profileDragScrollSpeed(y, 100, 300);
+        expect(speed(101)).toBeLessThan(speed(110));
+        expect(speed(110)).toBeLessThan(0);
+        expect(speed(299)).toBeGreaterThan(speed(290));
+        expect(speed(290)).toBeGreaterThan(0);
+        expect([speed(99), speed(200), speed(301)]).toEqual([0, 0, 0]);
     });
 });

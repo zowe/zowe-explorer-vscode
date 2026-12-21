@@ -9,146 +9,183 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { profileDropTarget, suppressClickAfterDrag, type DropPosition } from "../utils/dragDropUtils";
+import * as l10n from "@vscode/l10n";
+import {
+    profileDragScrollSpeed,
+    profileDropPosition,
+    resolveProfileDrop,
+    sameProfileDrop,
+    suppressClickAfterDrag,
+    type ProfileDrop,
+} from "../utils/dragDropUtils";
 
-interface ProfileDrop {
-    target: string;
-    position: DropPosition;
+const DRAG_THRESHOLD = 4;
+const LABEL_GAP = 22;
+
+interface ProfileDragOptions {
+    configPath: string;
+    nextSibling: ReadonlyMap<string, string>;
+    naturalOrder: boolean;
+    viewMode: "tree" | "flat";
+    getOccupiedKeys: () => string[];
+    onDrop: (source: string, hit: ProfileDrop) => void;
 }
 
-export function useProfileDrag(
-    configPath: string | undefined,
-    nextSibling: ReadonlyMap<string, string>,
-    position: (source: string, target: string, fraction: number) => DropPosition | null,
-    drop: (source: string, hit: ProfileDrop) => void
-) {
+function describeDrop(source: string, hit: ProfileDrop | null) {
+    if (!hit) return { icon: "circle-slash", text: source };
+    if (hit.position === "inside") {
+        return hit.target
+            ? { icon: "indent", text: l10n.t("Nest as {0}", hit.destination) }
+            : { icon: "arrow-up", text: l10n.t("Move to root as {0}", hit.destination) };
+    }
+    return hit.position === "before"
+        ? { icon: "arrow-up", text: l10n.t("Move {0} before {1}", source, hit.target) }
+        : { icon: "arrow-down", text: l10n.t("Move {0} after {1}", source, hit.target) };
+}
+
+export function useProfileDrag(options: ProfileDragOptions) {
     const [draggedProfile, setDraggedProfile] = useState<string | null>(null);
     const [hover, setHover] = useState<ProfileDrop | null>(null);
-    const handlers = useRef({ position, drop, nextSibling });
-    handlers.current = { position, drop, nextSibling };
+    const handlers = useRef(options);
+    handlers.current = options;
     const activeDragCleanupRef = useRef<(() => void) | null>(null);
     useEffect(() => {
         setDraggedProfile(null);
         setHover(null);
         return () => activeDragCleanupRef.current?.();
-    }, [configPath]);
+    }, [options.configPath, options.viewMode, options.naturalOrder]);
 
-    const DRAG_MOVE_THRESHOLD_PX = 4;
-
-    const handleRowMouseDown = (e: MouseEvent & { currentTarget: HTMLElement }, profileKey: string) => {
-        if (e.button !== 0) {
-            return;
-        }
+    const handleRowMouseDown = (e: MouseEvent & { currentTarget: HTMLElement }, source: string) => {
+        const list = e.currentTarget.closest("[data-profile-list]");
+        const scroll = e.currentTarget.closest<HTMLElement>(".profile-list-scroll");
+        if (e.button !== 0 || !list || !scroll) return;
 
         activeDragCleanupRef.current?.();
-        const rowEl = e.currentTarget;
-        const list = rowEl.closest("[data-profile-list]");
-        const rect = rowEl.getBoundingClientRect();
         const startX = e.clientX;
         const startY = e.clientY;
-        const offsetX = startX - rect.left;
-        const offsetY = startY - rect.top;
+        let x = startX;
+        let y = startY;
+        let label: HTMLDivElement | null = null;
+        let preview: ProfileDrop | null = null;
+        let previousRow: HTMLElement | null = null;
+        let scrollFrame = 0;
+        let lastFrame = 0;
+        let scrollRemainder = 0;
 
-        let moved = false;
-        let ghost: HTMLDivElement | null = null;
-
-        const positionGhost = (clientX: number, clientY: number) => {
-            if (ghost) {
-                ghost.style.transform = `translate(${clientX - offsetX}px, ${clientY - offsetY}px)`;
+        const hitTest = (clientX: number, clientY: number, releasing = false): ProfileDrop | null => {
+            const under = document.elementFromPoint(clientX, clientY);
+            if (!under || !list.contains(under)) return null;
+            const { naturalOrder, viewMode, nextSibling, getOccupiedKeys } = handlers.current;
+            // A single fast move can reach the toolbar before the root overlay has rendered.
+            if (viewMode === "tree" && source.includes(".") && under.closest(".profile-list-toolbar")) {
+                if (!releasing && preview?.target === "") return preview;
+                return resolveProfileDrop(source, "", "inside", nextSibling, getOccupiedKeys);
             }
-        };
-
-        const hitTest = (event: MouseEvent): ProfileDrop | null => {
-            const under = document.elementFromPoint(event.clientX, event.clientY);
-            if (!under || !list?.contains(under)) return null;
-            const rowAt = (y: number) => document.elementFromPoint(event.clientX, y)?.closest<HTMLElement>("[data-profile-drop-key]");
+            const rowAt = (rowY: number) => document.elementFromPoint(clientX, rowY)?.closest<HTMLElement>("[data-profile-drop-key]");
             // The small gap between rows is also an insertion target.
-            const row = under.closest<HTMLElement>("[data-profile-drop-key]") ?? rowAt(event.clientY + 3) ?? rowAt(event.clientY - 3);
+            const row = under.closest<HTMLElement>("[data-profile-drop-key]") ?? rowAt(clientY + 3) ?? rowAt(clientY - 3);
             if (!row || !list.contains(row)) return null;
             const target = row.dataset.profileDropKey!;
             const bounds = row.getBoundingClientRect();
-            const fraction = (event.clientY - bounds.top) / bounds.height;
-            const position = handlers.current.position(profileKey, target, fraction);
-            if (position === "inside" && (fraction < 0 || fraction > 1)) return null;
-            return profileDropTarget(profileKey, target, position, handlers.current.nextSibling);
+            const fraction = (clientY - bounds.top) / bounds.height;
+            if (!target || target === source || target.startsWith(source + ".")) return null;
+            const previous = previousRow === row ? preview?.position : undefined;
+            previousRow = row;
+            const position = profileDropPosition(source, target, fraction, naturalOrder, viewMode, viewMode === "tree", previous);
+            if (position === "inside") {
+                if (fraction < 0 || fraction > 1) return null;
+                // Avoid resolving all profile names on every pixel of motion. Revalidate on release.
+                if (!releasing && previous === "inside" && preview?.target === target) return preview;
+            }
+            return resolveProfileDrop(source, target, position, nextSibling, getOccupiedKeys);
         };
 
-        const onMouseMove = (moveEvent: MouseEvent) => {
-            if (!moved) {
-                const dx = moveEvent.clientX - startX;
-                const dy = moveEvent.clientY - startY;
-                if (Math.hypot(dx, dy) < DRAG_MOVE_THRESHOLD_PX) {
-                    return;
-                }
-
-                moved = true;
-                setDraggedProfile(profileKey);
-                document.body.style.cursor = "grabbing";
-
-                ghost = rowEl.cloneNode(true) as HTMLDivElement;
-                // A drag preview must follow the cursor immediately, regardless of row transitions.
-                ghost.style.transition = "none";
-                ghost.style.position = "fixed";
-                ghost.style.left = "0";
-                ghost.style.top = "0";
-                ghost.style.width = `${rect.width}px`;
-                ghost.style.margin = "0";
-                ghost.style.pointerEvents = "none";
-                ghost.style.zIndex = "10000";
-                ghost.style.opacity = "0.9";
-                ghost.style.boxShadow = "0 4px 14px rgba(0, 0, 0, 0.35)";
-                ghost.style.willChange = "transform";
-                document.body.appendChild(ghost);
+        const updatePreview = () => {
+            if (!label) return;
+            const hit = hitTest(x, y);
+            if (!label.hasChildNodes() || !sameProfileDrop(preview, hit)) {
+                preview = hit;
+                setHover(hit);
+                const { icon, text } = describeDrop(source, hit);
+                const glyph = document.createElement("span");
+                glyph.className = `codicon codicon-${icon}`;
+                label.replaceChildren(glyph, text);
+                document.body.dataset.profileDrag = hit ? "allowed" : "blocked";
             }
 
-            positionGhost(moveEvent.clientX, moveEvent.clientY);
-            const hit = hitTest(moveEvent);
-            setHover((previous) => (previous?.target === hit?.target && previous?.position === hit?.position ? previous : hit));
+            const left = Math.max(6, Math.min(x + 16, window.innerWidth - label.offsetWidth - 6));
+            const top = y + LABEL_GAP + label.offsetHeight <= window.innerHeight ? y + LABEL_GAP : y - label.offsetHeight - LABEL_GAP;
+            label.style.transform = `translate(${left}px, ${Math.max(0, top)}px)`;
+        };
+
+        const autoScroll = (time: number) => {
+            scrollFrame = 0;
+            const rect = scroll.getBoundingClientRect();
+            if (x < rect.left || x > rect.right) return;
+            const speed = profileDragScrollSpeed(y, rect.top, rect.bottom);
+            if (!speed || (speed < 0 ? scroll.scrollTop <= 0 : scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight)) return;
+            // Keep subpixel motion across frames on high refresh rate displays.
+            scrollRemainder += (speed * Math.min(32, Math.max(0, time - lastFrame))) / 1000;
+            lastFrame = time;
+            const pixels = Math.trunc(scrollRemainder);
+            scrollRemainder -= pixels;
+            if (pixels) scroll.scrollTop += pixels;
+            scrollFrame = requestAnimationFrame(autoScroll);
+        };
+
+        const onMouseMove = (event: MouseEvent) => {
+            x = event.clientX;
+            y = event.clientY;
+            if (!label) {
+                if (Math.hypot(x - startX, y - startY) < DRAG_THRESHOLD) return;
+                setDraggedProfile(source);
+                label = document.createElement("div");
+                label.className = "profile-drag-label";
+                document.body.appendChild(label);
+                window.addEventListener("scroll", updatePreview, true);
+                window.addEventListener("resize", updatePreview);
+            }
+            updatePreview();
+            if (!scrollFrame) {
+                lastFrame = performance.now();
+                scrollFrame = requestAnimationFrame(autoScroll);
+            }
         };
 
         const cleanup = () => {
             document.removeEventListener("mousemove", onMouseMove);
             document.removeEventListener("mouseup", onMouseUp);
             document.removeEventListener("keydown", onKeyDown);
-            window.removeEventListener("blur", onWindowBlur);
-            document.body.style.cursor = "";
-            ghost?.remove();
-            ghost = null;
+            window.removeEventListener("blur", cancel);
+            window.removeEventListener("scroll", updatePreview, true);
+            window.removeEventListener("resize", updatePreview);
+            cancelAnimationFrame(scrollFrame);
+            delete document.body.dataset.profileDrag;
+            label?.remove();
             activeDragCleanupRef.current = null;
         };
 
+        const cancel = () => {
+            setDraggedProfile(null);
+            setHover(null);
+            cleanup();
+        };
+
         const onMouseUp = (event: MouseEvent) => {
-            if (moved) {
-                suppressClickAfterDrag();
-                const hit = hitTest(event);
-                if (hit) handlers.current.drop(profileKey, hit);
-            }
-            setDraggedProfile(null);
-            setHover(null);
-            cleanup();
+            if (label) suppressClickAfterDrag();
+            const hit = label && hitTest(event.clientX, event.clientY, true);
+            cancel();
+            if (hit && sameProfileDrop(preview, hit)) handlers.current.onDrop(source, hit);
         };
 
-        const onKeyDown = (keyEvent: KeyboardEvent) => {
-            if (keyEvent.key === "Escape") {
-                setDraggedProfile(null);
-                setHover(null);
-                cleanup();
-            }
-        };
-
-        // If the mouse is released outside the webview (e.g. over the editor pane), no mouseup ever
-        // reaches us. Losing window focus mid-drag is a reliable signal that this has happened, so
-        // treat it the same as an Escape cancel instead of leaving the drag state stuck.
-        const onWindowBlur = () => {
-            setDraggedProfile(null);
-            setHover(null);
-            cleanup();
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") cancel();
         };
 
         document.addEventListener("mousemove", onMouseMove);
         document.addEventListener("mouseup", onMouseUp);
         document.addEventListener("keydown", onKeyDown);
-        window.addEventListener("blur", onWindowBlur);
+        window.addEventListener("blur", cancel);
         activeDragCleanupRef.current = cleanup;
     };
 
