@@ -39,6 +39,7 @@ export class EnvironmentDetails {
             ["Zowe Explorer", context.extension.packageJSON.version as string],
             ["VS Code", `${vscode.env.appName} ${vscode.version}`],
             ["Remote", vscode.env.remoteName ?? "none"],
+            ["Workspace", EnvironmentDetails.getWorkspaceStructure()],
             ["OS", `${os.type()} ${os.release()} (${process.arch})`],
             ["Node.js", process.versions.node],
             ["Display language", vscode.env.language],
@@ -60,6 +61,30 @@ export class EnvironmentDetails {
             ...rows.map(([item, value]) => `|${item}|${value}|`),
             "",
         ].join("\n");
+    }
+
+    /**
+     * Describes the open workspace by kind and shape: for example, "virtual, multi-root: zowe-ds (2), zowe-uss (1)".
+     * Folders are local ("file"), remote ("vscode-remote", as in Remote - SSH) or virtual, which is any other URI scheme, like
+     * the Zowe Explorer file systems or "vscode-vfs" on github.dev. This matches how VS Code tells virtual resources apart.
+     * Reports the folder URI schemes only: Zowe Explorer URIs hold profile names and paths, so the rest of the URI stays out.
+     */
+    private static getWorkspaceStructure(): string {
+        const folders = vscode.workspace.workspaceFolders ?? [];
+        if (folders.length === 0) {
+            return "none (no folder open)";
+        }
+        const schemes = new Map<string, number>();
+        for (const folder of folders) {
+            schemes.set(folder.uri.scheme, (schemes.get(folder.uri.scheme) ?? 0) + 1);
+        }
+        const kinds = new Set<string>();
+        for (const scheme of schemes.keys()) {
+            kinds.add(scheme === "file" ? "local" : scheme === "vscode-remote" ? "remote" : "virtual");
+        }
+        const kind = kinds.size === 1 ? [...kinds][0] : `mixed (${["local", "remote", "virtual"].filter((k) => kinds.has(k)).join(", ")})`;
+        const shape = folders.length === 1 ? "single folder" : "multi-root";
+        return `${kind}, ${shape}: ${[...schemes].map(([scheme, count]) => `${scheme} (${count})`).join(", ")}`;
     }
 
     private static getCredentialManager(): string {

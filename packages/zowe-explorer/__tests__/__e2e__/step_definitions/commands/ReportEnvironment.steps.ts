@@ -103,6 +103,14 @@ Then("the environment details count the profiles in the team configuration by ty
     }
 });
 
+Then("the environment details describe the workspace by its kind and folder schemes only", async function () {
+    // Anything beyond the kind, the shape and the "scheme (count)" pairs, such as a folder name, path or profile name, fails the match.
+    const schemeCount = String.raw`[a-z][a-z0-9+.-]* \(\d+\)`;
+    const kind = String.raw`(local|remote|virtual|mixed \((local, remote|local, virtual|remote, virtual|local, remote, virtual)\))`;
+    const folders = String.raw`${kind}, (single folder|multi-root): ${schemeCount}(, ${schemeCount})*`;
+    await expect(getRow(this.reportEditor.text, "Workspace")).toMatch(new RegExp(String.raw`^(none \(no folder open\)|${folders})$`));
+});
+
 Then("the environment details leave out profile names, hosts and user IDs", async function () {
     const report: string = this.reportEditor.text;
     const profileInfo = await readTeamConfig();

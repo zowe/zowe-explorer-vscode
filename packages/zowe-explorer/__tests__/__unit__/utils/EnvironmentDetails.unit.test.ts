@@ -18,6 +18,7 @@ import { SettingsConfig } from "../../../src/configuration/SettingsConfig";
 import { ZoweExplorerApiRegister } from "../../../src/extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
 import { ProfilesUtils } from "../../../src/utils/ProfilesUtils";
+import { MockedProperty } from "../../__mocks__/mockUtils";
 
 vi.mock("../../../src/tools/ZoweLogger");
 
@@ -43,6 +44,16 @@ describe("EnvironmentDetails", () => {
     });
 
     let getProfileInfo: Mock;
+    let workspaceFolders: MockedProperty | undefined;
+
+    /** Replaces the open workspace folders: `undefined` is what VS Code reports when no folder is open. */
+    const mockWorkspaceFolders = (uris: string[] | undefined): void => {
+        workspaceFolders?.[Symbol.dispose]();
+        workspaceFolders = new MockedProperty(vscode.workspace, "workspaceFolders", {
+            value: uris?.map((uri) => ({ uri: vscode.Uri.parse(uri) })),
+            configurable: true,
+        });
+    };
 
     beforeEach(() => {
         vi.restoreAllMocks();
@@ -68,6 +79,8 @@ describe("EnvironmentDetails", () => {
             getProfileInfo,
         } as unknown as Profiles);
 
+        mockWorkspaceFolders(["file:///home/jdoe/project"]);
+
         vi.spyOn(vscode.extensions, "all", "get").mockReturnValue([
             { id: "Zowe.zowe-explorer-ftp-extension", packageJSON: { version: "3.7.0", extensionDependencies: ["Zowe.vscode-extension-for-zowe"] } },
             { id: "acme.unrelated", packageJSON: { version: "1.0.0", extensionDependencies: ["ms-python.python"] } },
@@ -78,6 +91,8 @@ describe("EnvironmentDetails", () => {
     });
 
     afterEach(() => {
+        workspaceFolders?.[Symbol.dispose]();
+        workspaceFolders = undefined;
         vi.unstubAllEnvs();
         ProfilesUtils.PROFILE_SECURITY = originalProfileSecurity;
     });
@@ -90,6 +105,7 @@ describe("EnvironmentDetails", () => {
                 "|Zowe Explorer|3.7.0|",
                 `|VS Code|${vscode.env.appName} ${vscode.version}|`,
                 "|Remote|none|",
+                "|Workspace|local, single folder: file (1)|",
                 "|Secure credentials|enabled|",
                 "|Credential manager|default (@zowe/cli)|",
                 "|Zowe home|default|",
@@ -114,6 +130,48 @@ describe("EnvironmentDetails", () => {
             expect(report).toContain("|Zowe home|custom (ZOWE_CLI_HOME)|");
             expect(report).toContain("|Zowe environment variables|ZOWE_CLI_HOME, ZOWE_OPT_HOST, ZOWE_OPT_USER|");
             for (const secret of ["lpar1", "lpar2", "lpar3", "example.com", "IBMUSER", "jdoe"]) {
+                expect(report).not.toContain(secret);
+            }
+        });
+
+        it.each([
+            ["no folder is open", undefined, "none (no folder open)"],
+            ["an empty workspace is open", [], "none (no folder open)"],
+            ["one Zowe folder is open", ["zowe-ds://lpar1/IBMUSER.PUBLIC"], "virtual, single folder: zowe-ds (1)"],
+            [
+                "only Zowe folders are open",
+                ["zowe-ds://lpar1/IBMUSER.PUBLIC", "zowe-uss://lpar1/u/ibmuser", "zowe-ds://lpar2/IBMUSER.PRIVATE"],
+                "virtual, multi-root: zowe-ds (2), zowe-uss (1)",
+            ],
+            [
+                "Zowe and local folders are open",
+                ["file:///home/jdoe/project", "zowe-uss://lpar1/u/ibmuser"],
+                "mixed (local, virtual), multi-root: file (1), zowe-uss (1)",
+            ],
+            ["one remote folder is open", ["vscode-remote://ssh-remote+lpar1/home/jdoe/project"], "remote, single folder: vscode-remote (1)"],
+            [
+                "remote folders on one host are open",
+                ["vscode-remote://ssh-remote+lpar1/home/jdoe/project", "vscode-remote://ssh-remote+lpar1/home/jdoe/other"],
+                "remote, multi-root: vscode-remote (2)",
+            ],
+            [
+                "remote and Zowe folders are open",
+                ["vscode-remote://ssh-remote+lpar1/home/jdoe/project", "zowe-ds://lpar2/IBMUSER.PUBLIC"],
+                "mixed (remote, virtual), multi-root: vscode-remote (1), zowe-ds (1)",
+            ],
+            [
+                "local, remote and Zowe folders are open",
+                ["zowe-ds://lpar2/IBMUSER.PUBLIC", "vscode-remote://ssh-remote+lpar1/home/jdoe/project", "file:///home/jdoe/other"],
+                "mixed (local, remote, virtual), multi-root: zowe-ds (1), vscode-remote (1), file (1)",
+            ],
+            ["only local folders are open", ["file:///home/jdoe/project", "file:///home/jdoe/other"], "local, multi-root: file (2)"],
+        ])("describes the workspace when %s", async (_scenario, uris, expected) => {
+            mockWorkspaceFolders(uris);
+
+            const report = await EnvironmentDetails.build(context);
+
+            expect(report).toContain(`|Workspace|${expected}|`);
+            for (const secret of ["lpar1", "lpar2", "IBMUSER", "ibmuser", "jdoe", "other"]) {
                 expect(report).not.toContain(secret);
             }
         });
