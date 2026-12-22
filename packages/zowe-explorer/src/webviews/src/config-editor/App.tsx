@@ -1,5 +1,3 @@
-import "./App.css";
-import "./help/help-styles.css";
 import { Tabs, Panels, WizardManager, TutorialOverlay } from "./components";
 import { EditorDialogs } from "./components/EditorDialogs";
 import { EditorStoreProvider, useEditorFields } from "./context/EditorStoreContext";
