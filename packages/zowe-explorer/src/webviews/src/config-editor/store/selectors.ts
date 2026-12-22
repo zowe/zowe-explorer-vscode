@@ -17,11 +17,11 @@ const flattenedProfiles = new WeakMap<object, FlattenedConfig>();
 const flattenedDefaults = new WeakMap<object, FlattenedConfig>();
 const emptyFlattened: FlattenedConfig = {};
 
-/** These dialogs retain paths into the current configuration snapshot. */
+/** Keep the current configuration stable while editing a path or spotlighting a tutorial target. */
 export function selectHasConfigurationDialog(
-    state: Pick<EditorData, "newProfileModalOpen" | "wizardModalOpen" | "renameProfileModalOpen" | "newLayerModalOpen">
+    state: Pick<EditorData, "newProfileModalOpen" | "wizardModalOpen" | "renameProfileModalOpen" | "newLayerModalOpen" | "showTutorial">
 ): boolean {
-    return state.newProfileModalOpen || state.wizardModalOpen || state.renameProfileModalOpen || state.newLayerModalOpen;
+    return state.newProfileModalOpen || state.wizardModalOpen || state.renameProfileModalOpen || state.newLayerModalOpen || state.showTutorial;
 }
 
 /** Highlight only a profile whose displayed path already exists in the saved file. */
@@ -74,7 +74,14 @@ export function selectFlattenedDefaults(state: Pick<EditorData, "configurations"
 export function selectHasPendingChanges(
     state: Pick<
         EditorData,
-        "pendingChanges" | "deletions" | "pendingDefaults" | "defaultsDeletions" | "autostoreChanges" | "renames" | "dragDroppedProfiles"
+        | "pendingChanges"
+        | "deletions"
+        | "pendingDefaults"
+        | "defaultsDeletions"
+        | "autostoreChanges"
+        | "renames"
+        | "dragDroppedProfiles"
+        | "profileOrders"
     >
 ): boolean {
     return (
@@ -82,6 +89,7 @@ export function selectHasPendingChanges(
         Object.values(state.deletions).some((keys) => keys.length > 0) ||
         Object.keys(state.pendingDefaults).length > 0 ||
         Object.values(state.defaultsDeletions).some((keys) => keys.length > 0) ||
+        state.profileOrders.length > 0 ||
         Object.keys(state.autostoreChanges).length > 0 ||
         Object.values(state.renames).some((renames) => Object.keys(renames).length > 0) ||
         Object.values(state.dragDroppedProfiles).some((profiles) => profiles.size > 0)

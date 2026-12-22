@@ -213,7 +213,7 @@ export function PropertyValueInput({
       <span
         style={{
           fontFamily: "monospace",
-          fontStyle: "italic",
+          fontStyle: "normal",
           color: "var(--vscode-disabledForeground)",
           opacity: "var(--ce-field-dim-opacity)",
         }}

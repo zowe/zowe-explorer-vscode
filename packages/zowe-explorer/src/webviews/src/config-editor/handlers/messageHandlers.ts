@@ -204,6 +204,7 @@ export const handleSaveSuccessMessage = (data: Partial<ConfigurationsMessagePayl
     props.setPendingDefaults({});
     props.setDefaultsDeletions({});
     props.setAutostoreChanges({});
+    props.setProfileOrders([]);
     props.setRenames({});
     props.setDragDroppedProfiles({});
     props.clearHistory();
@@ -485,11 +486,8 @@ export const handleRefreshMessage = (store: EditorStore) => {
 
 // Handle SAVE message
 export const handleSaveMessage = (store: EditorStore) => {
-    const props = store.getState();
-    const { handleSave, setSaveModalOpen } = props;
-    // Handle save command from VS Code
-    handleSave();
-    setSaveModalOpen(true);
+    const { showTutorial, handleSave } = store.getState();
+    if (!showTutorial) handleSave();
 };
 
 interface ProfileNameValidationResultPayload {

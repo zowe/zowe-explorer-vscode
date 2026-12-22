@@ -214,6 +214,19 @@ describe("webviewMessageHandlers", () => {
             handleConfigurationsMessage({ contents: [], tutorialSeen: true }, store);
             expect(store.getState()).toMatchObject({ tutorialSeen: true, showTutorial: false });
         });
+        it("blocks the VS Code save command until the tutorial closes", () => {
+            const store = makeStore({ configurations: [team], selectedTab: 0, tutorialSeen: true });
+            const save = { data: { command: "SAVE" } } as MessageEvent;
+            store.getState().handleDefaultsChange("base", "edited");
+            store.getState().handleOpenTutorial();
+            handleMessage(save, store);
+            expect(store.getState()).toMatchObject({ isSaving: false, saveModalOpen: false });
+            expect(store.getState().vscodeApi.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ command: "SAVE_CHANGES" }));
+
+            store.getState().dismissTutorial();
+            handleMessage(save, store);
+            expect(store.getState().vscodeApi.postMessage).toHaveBeenCalledWith(expect.objectContaining({ command: "SAVE_CHANGES" }));
+        });
         it("opens the tutorial on first use", () => {
             const store = makeStore();
             handleConfigurationsMessage({ contents: [], tutorialSeen: false }, store);

@@ -1,8 +1,12 @@
+import { useProfileDrag } from "../hooks/useProfileDrag";
+import { flatDropMarkerKey, nextVisibleSiblings } from "../utils/dragDropUtils";
+import { getAllQualifiedProfileKeys } from "../utils/profileRenames";
+import { getEffectiveProfileKeys } from "../utils/profileConflicts";
 import { useProfileClipboardShortcuts } from "../hooks/useProfileClipboardShortcuts";
 import { ProfileContextMenu } from "./ProfileContextMenu";
 import { useProfileContextMenu } from "../hooks/useProfileContextMenu";
 import { useProfileClipboard } from "../hooks/useProfileClipboard";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import * as l10n from "@vscode/l10n";
 import { ProfileSearchFilter } from "./ProfileSearchFilter";
 import { ProfileTree } from "./ProfileTree";
@@ -62,11 +66,34 @@ export function ProfileList({
   selectedTab,
   renames,
   onViewModeToggle,
+  configPath,
 }: ProfileListProps) {
+  const [filteredProfileKeys, setFilteredProfileKeys] = useState<string[]>(sortedProfileKeys);
+  const naturalOrder = profileSortOrder === "natural";
+  const nextSibling = useMemo(() => nextVisibleSiblings(sortedProfileKeys, filteredProfileKeys), [sortedProfileKeys, filteredProfileKeys]);
+  const reorderProfile = useEditorStore((state) => state.reorderProfile);
+  const drag = useProfileDrag({
+    configPath,
+    nextSibling,
+    naturalOrder,
+    viewMode,
+    // Include filtered and pending profiles, just as rename validation does.
+    getOccupiedKeys: () => {
+      const config = selectedTab == null ? undefined : configurations?.[selectedTab];
+      return config
+        ? getEffectiveProfileKeys(getAllQualifiedProfileKeys(config.properties?.profiles), Object.keys(pendingProfiles), renames?.[configPath] ?? {})
+        : sortedProfileKeys;
+    },
+    onDrop: (source, hit) => {
+      if (hit.position === "inside") onProfileRename?.(source, hit.destination, true);
+      else reorderProfile(source, hit.target, hit.position);
+    },
+  });
+  const { draggedProfile, hover, handleRowMouseDown } = drag;
+  const markerKey = viewMode === "flat" && hover && flatDropMarkerKey(filteredProfileKeys, hover.target, hover.position);
   const searchTerm = useEditorStore((state) => state.profileSearchTerm);
   const filterType = useEditorStore((state) => state.profileFilterType);
   const onFilterChange = useEditorStore((state) => state.setProfileFilterType);
-  const [filteredProfileKeys, setFilteredProfileKeys] = useState<string[]>(sortedProfileKeys);
   const [isFilteringActive, setIsFilteringActive] = useState<boolean>(false);
   const [lastSelectedProfileKey, setLastSelectedProfileKey] = useState<string | null>(null);
   const scrollContainerRef = useScrollToSelected(selectedProfileKey);
@@ -218,21 +245,19 @@ export function ProfileList({
         maxHeight: "400px",
         overflow: "hidden",
       }}
+      data-profile-list=""
       data-testid="profile-list"
       data-view-mode={viewMode}
       data-profile-count={filteredProfileKeys.length}
       data-total-profiles={sortedProfileKeys.length}
     >
-      {/* Search and Filter Component - Sticky */}
-      <div
-        style={{
-          position: "sticky",
-          top: 0,
-          backgroundColor: "var(--ce-card-background, var(--vscode-editor-background))",
-          zIndex: 10,
-          flexShrink: 0,
-        }}
-      >
+      <div className="profile-list-toolbar">
+        {viewMode === "tree" && draggedProfile?.includes(".") && (
+          <div className={`profile-root-drop${hover?.target === "" ? " drag-over" : ""}`} data-profile-key="ROOT" data-profile-drop-key="">
+            <span className="codicon codicon-arrow-up" />
+            {l10n.t("Move to root")}
+          </div>
+        )}
         <ProfileSearchFilter
           availableTypes={availableTypes}
           profileSortOrder={profileSortOrder}
@@ -241,14 +266,7 @@ export function ProfileList({
       </div>
       <div
         ref={scrollContainerRef}
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          overflowX: "hidden",
-          display: "flex",
-          flexDirection: "column",
-          padding: "0 4px",
-        }}
+        className="profile-list-scroll"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             onProfileSelect("");
@@ -265,6 +283,7 @@ export function ProfileList({
       >
         {viewMode === "tree" ? (
           <ProfileTree
+            drag={drag}
             profileKeys={filteredProfileKeys}
             selectedProfileKey={selectedProfileKey}
             pendingProfiles={pendingProfiles}
@@ -278,10 +297,6 @@ export function ProfileList({
             isFilteringActive={isFilteringActive}
             expandedNodes={expandedNodes}
             setExpandedNodes={setExpandedNodes}
-            onProfileRename={onProfileRename}
-            configurations={configurations}
-            selectedTab={selectedTab}
-            renames={renames}
             onSetAsDefault={onSetAsDefault}
             onFilterChange={onFilterChange}
             filterType={filterType}
@@ -304,19 +319,7 @@ export function ProfileList({
                   key={profileKey}
                   className={`profile-list-item ${selectedProfileKey === profileKey ? "selected" : ""} ${isCut ? "is-cut" : ""}`}
                   style={{
-                    cursor: "pointer",
-                    margin: "2px 0",
-                    padding: "6px 8px",
-                    borderRadius: "4px",
-                    border: selectedProfileKey === profileKey ? "2px solid var(--vscode-button-background)" : "2px solid transparent",
-                    backgroundColor: "var(--vscode-input-background)",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    fontSize: "0.9em",
-                    minHeight: "28px",
-                    opacity: isCut ? 0.5 : 1,
-                    transition: "opacity 0.2s ease",
+                    opacity: draggedProfile === profileKey || isCut ? 0.5 : 1,
                   }}
                   tabIndex={0}
                   role="option"
@@ -346,6 +349,9 @@ export function ProfileList({
                     }
                   }}
                   title={profileKey}
+                  onMouseDown={naturalOrder ? (event) => handleRowMouseDown(event, profileKey) : undefined}
+                  data-profile-drop-key={profileKey}
+                  data-drop-position={markerKey === profileKey ? hover?.position : undefined}
                   data-testid="profile-list-item"
                   data-profile-key={profileKey}
                   data-profile-name={profileKey}

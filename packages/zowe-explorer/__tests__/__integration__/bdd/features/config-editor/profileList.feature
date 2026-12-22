@@ -12,7 +12,7 @@ Feature: Profile List Management - Comprehensive Testing
     When the user selects "zosmf" from the type filter dropdown
     Then the profile list should show profiles of type "zosmf" and their parents in tree view
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
     
     When the user selects "base" from the type filter dropdown
@@ -24,7 +24,7 @@ Feature: Profile List Management - Comprehensive Testing
     When the user selects "tso" from the type filter dropdown
     Then the profile list should show profiles of type "tso" and their parents in tree view
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
 
   @config-editor @profile-type-filter-flat
@@ -33,7 +33,7 @@ Feature: Profile List Management - Comprehensive Testing
     When the user selects "zosmf" from the type filter dropdown
     Then the profile list should show only profiles of type "zosmf"
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
     
     When the user selects "base" from the type filter dropdown
@@ -45,7 +45,7 @@ Feature: Profile List Management - Comprehensive Testing
     When the user selects "tso" from the type filter dropdown
     Then the profile list should show only profiles of type "tso"
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
     When the user switches to tree view mode
 
@@ -137,7 +137,7 @@ Feature: Profile List Management - Comprehensive Testing
     And the user types "dev" in the search field
     Then the profile list should show only profiles containing "dev" and of type "zosmf"
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show only profiles containing "dev"
     
     When the user clicks the clear search button
@@ -147,7 +147,7 @@ Feature: Profile List Management - Comprehensive Testing
     Then the profile list should show only profiles containing "base" and of type "base"
     
     When the user clicks the clear search button
-    And the user selects "All Types" from the type filter dropdown
+    And the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
     
     When the user clicks on the search input field
@@ -162,7 +162,7 @@ Feature: Profile List Management - Comprehensive Testing
     And the profile count should be 0
     
     When the user clicks the clear search button
-    And the user selects "All Types" from the type filter dropdown
+    And the user selects "all" from the type filter dropdown
 
   @config-editor @profile-combined-filters-flat
   Scenario: Combined search and type filters in flat view (shows only matching profiles)
@@ -179,7 +179,7 @@ Feature: Profile List Management - Comprehensive Testing
     And the user types "dev" in the search field
     Then the profile list should show only profiles containing "dev" and of type "zosmf"
     
-    When the user selects "All Types" from the type filter dropdown
+    When the user selects "all" from the type filter dropdown
     Then the profile list should show only profiles containing "dev"
     
     When the user clicks the clear search button
@@ -189,6 +189,6 @@ Feature: Profile List Management - Comprehensive Testing
     Then the profile list should show only profiles containing "tso" and of type "tso"
     
     When the user clicks the clear search button
-    And the user selects "All Types" from the type filter dropdown
+    And the user selects "all" from the type filter dropdown
     Then the profile list should show all profiles
     When the user switches to tree view mode

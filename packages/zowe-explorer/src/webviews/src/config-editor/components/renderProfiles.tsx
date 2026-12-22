@@ -41,6 +41,7 @@ export const RenderProfiles = ({ profilesObj }: RenderProfilesProps) => {
   const {
     configurations,
     selectedTab,
+    profileOrders,
     deletions,
     pendingChanges,
     renames,
@@ -54,6 +55,7 @@ export const RenderProfiles = ({ profilesObj }: RenderProfilesProps) => {
   } = useEditorFields(
     "configurations",
     "selectedTab",
+    "profileOrders",
     "deletions",
     "pendingChanges",
     "renames",
@@ -101,6 +103,7 @@ export const RenderProfiles = ({ profilesObj }: RenderProfilesProps) => {
     renames,
     deletions,
     sortOrder: profileSortOrder,
+    profileOrders,
   });
 
   return (
