@@ -74,12 +74,8 @@ export class ConfigEditor extends WebView {
         );
         this.fileOperations = new ConfigEditorFileOperations(() => this.getLocalConfigs());
 
-        // Set initialSelection before initializeWebview() fires so that when the webview
-        // responds with CONFIGURATIONS_READY, handleConfigurationsReady already has the
-        // selection and sends INITIAL_SELECTION in the same round-trip.
-        if (initialSelection) {
-            this.initialSelection = initialSelection;
-        }
+        // Apply the selection once the webview acknowledges its first configuration list.
+        this.initialSelection = initialSelection;
         this.panel.reveal(vscode.ViewColumn.One, false);
 
         vscode.commands.executeCommand("workbench.action.keepEditor");
@@ -89,22 +85,6 @@ export class ConfigEditor extends WebView {
         });
         this.panel.onDidDispose(() => {
             saveListener.dispose();
-        });
-
-        void this.initializeWebview();
-    }
-
-    private async initializeWebview(): Promise<void> {
-        const { configs, parseErrors } = await this.getLocalConfigs();
-        const secureValuesAllowed = await this.areSecureValuesAllowed();
-        const tutorialSeen = this.messageHandlers.getTutorialSeen();
-
-        await this.panel.webview.postMessage({
-            command: "CONFIGURATIONS",
-            contents: configs,
-            parseErrors,
-            secureValuesAllowed,
-            tutorialSeen,
         });
     }
 

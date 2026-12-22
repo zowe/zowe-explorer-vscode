@@ -27,7 +27,7 @@ export function listenForConfigurationRefresh(
                 state.setConfigurationRefreshDeferred(true);
                 return;
             }
-            // The constructor supplies the first snapshot. Drafts keep their original save revision.
+            // Wait for the initial load and keep the original save revision for drafts.
             if (
                 document.hidden ||
                 !state.hasLoadedConfigurations ||

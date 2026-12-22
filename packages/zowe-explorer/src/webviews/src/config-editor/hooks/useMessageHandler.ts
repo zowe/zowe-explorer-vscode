@@ -15,7 +15,8 @@ export function useMessageHandler() {
         };
         window.addEventListener("message", onMessage);
         const stopRefreshing = listenForConfigurationRefresh(store, window, document);
-        // CONFIGURATIONS is already sent by the extension constructor; avoid racing INITIAL_SELECTION.
+        // Request the first snapshot only after the listener can receive the response.
+        store.getState().requestConfigurations();
         vscodeApi.postMessage({ command: "GET_ENV_INFORMATION" });
         vscodeApi.postMessage({ command: "GET_LOCAL_STORAGE_VALUE", key: CONFIG_EDITOR_SETTINGS_KEY });
         return () => {

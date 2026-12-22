@@ -232,6 +232,28 @@ describe("configEditor", () => {
         configEditor = new ConfigEditor(mockContext);
     });
 
+    it("waits for the webview to request configurations before sending the initial selection", async () => {
+        const selection = { profileName: "testProfile", configPath: "/test/config/path" };
+        const editor = new ConfigEditor(mockContext, selection);
+        ConfigUtils.createProfileInfoAndLoad.mockResolvedValue(createMockProfileInfo([createEditorLayer()]));
+        const postMessage = editor.panel.webview.postMessage;
+        expect(ConfigUtils.createProfileInfoAndLoad).not.toHaveBeenCalled();
+
+        await editor["onDidReceiveMessage"]({ command: "GET_PROFILES", configurationRequestId: 1 });
+        expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                command: "CONFIGURATIONS",
+                configurationRequestId: 1,
+                contents: [expect.objectContaining({ configPath: selection.configPath })],
+                tutorialSeen: false,
+            })
+        );
+
+        await editor["onDidReceiveMessage"]({ command: "CONFIGURATIONS_READY" });
+        expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ command: "INITIAL_SELECTION", ...selection }));
+        expect(editor.initialSelection).toBeUndefined();
+    });
+
     describe("areSecureValuesAllowed", () => {
         it("should return false when profiles cache is undefined", async () => {
             const profilesCacheSpy = vi.spyOn(ZoweVsCodeExtension as any, "profilesCache", "get").mockReturnValue(undefined);

@@ -315,7 +315,7 @@ export class SharedInit {
 
                     return existingConfigEditor;
                 } else {
-                    // Create new ConfigEditor, passing selection so it's set before initializeWebview fires
+                    // Create new ConfigEditor, passing selection so it's set before GET_PROFILES fires
                     const configEditor = new ConfigEditor(context, configPath ? { profileName, configPath, profileType, propertyKey } : undefined);
 
                     // Track this instance
