@@ -32,11 +32,13 @@ class ConfigEditorProfileOrder {
 
     public async hoverEdge(key: string, edge: "top" | "bottom"): Promise<void> {
         const row = this.row(key);
-        // Keep the target away from the list's auto-scroll zone while the pointer is held down.
-        await row.execute((element: HTMLElement) => element.scrollIntoView({ block: "center", inline: "nearest" }));
-        const { height } = await row.getSize();
-        // Aim inside the outer quarter of the row. A two-pixel inset can hit the gap above a nested child.
-        const offset = Math.round((height * 3) / 8);
+        const offset = await row.execute((element: HTMLElement) => {
+            element.scrollIntoView({ block: "center", inline: "nearest" });
+            // Center the pointer in the insertion zone to leave room for WebDriver coordinate rounding.
+            // Flat rows use each half for reordering. Tree rows reserve the middle half for nesting.
+            const flat = element.closest("[data-profile-list]")?.getAttribute("data-view-mode") === "flat";
+            return Math.round(element.getBoundingClientRect().height * (flat ? 1 / 4 : 3 / 8));
+        });
         await this.pointer()
             .move({ origin: row, y: edge === "top" ? -offset : offset })
             .perform(true);
