@@ -15,6 +15,7 @@ import { Constants } from "../configuration/Constants";
 import { ZoweLogger } from "./ZoweLogger";
 import { ZoweLocalStorage } from "./ZoweLocalStorage";
 import { Definitions } from "../configuration/Definitions";
+import { ProfileRenameGuard } from "../utils/ProfileRenameGuard";
 import { SettingsConfig } from "../configuration/SettingsConfig";
 
 /**
@@ -344,13 +345,14 @@ export class ZowePersistentFilters {
     }
 
     /**
-     * Reloads the in-memory session list from VS Code storage (e.g. after external updates such as profile renames).
+     * Reloads both caches that reference profile names after a rename.
      */
     public reloadSessionsFromStorage(): void {
         ZoweLogger.trace("PersistentFilters.reloadSessionsFromStorage called.");
         const settings = ZoweLocalStorage.getValue<Definitions.ZowePersistentFilter>(this.schema);
         if (settings?.persistence) {
             this.mSessions = settings.sessions ?? [];
+            this.mFileHistory = settings.fileHistory ?? [];
         }
     }
 
@@ -509,17 +511,13 @@ export class ZowePersistentFilters {
         ZoweLogger.trace("PersistentFilters.updateFavorites called.");
         const settings = ZoweLocalStorage.getValue<Definitions.ZowePersistentFilter>(this.schema);
         if (settings.persistence) {
-            settings.favorites = options.favorites;
-            if (options.vsamFavorites !== undefined) {
-                settings.vsamFavorites = options.vsamFavorites;
+            const updated = { ...settings };
+            for (const field of Definitions.favoriteFields) {
+                if (options[field] !== undefined) {
+                    updated[field] = ProfileRenameGuard.mergeFavorites(settings[field] ?? [], options[field]);
+                }
             }
-            if (options.memberFavorites !== undefined) {
-                settings.memberFavorites = options.memberFavorites;
-            }
-            if (options.migratedFavorites !== undefined) {
-                settings.migratedFavorites = options.migratedFavorites;
-            }
-            ZoweLocalStorage.setValue<Definitions.ZowePersistentFilter>(this.schema, settings);
+            ZoweLocalStorage.setValue(this.schema, updated, ZoweLocalStorage.isPersistenceKeyInWorkspace(this.schema));
         }
     }
 
@@ -538,7 +536,7 @@ export class ZowePersistentFilters {
         const settings = { ...ZoweLocalStorage.getValue<Definitions.ZowePersistentFilter>(this.schema) };
         if (settings.persistence) {
             settings.sessions = this.mSessions;
-            ZoweLocalStorage.setValue<Definitions.ZowePersistentFilter>(this.schema, settings);
+            ZoweLocalStorage.setValue(this.schema, settings, ZoweLocalStorage.isPersistenceKeyInWorkspace(this.schema));
         }
     }
 
@@ -547,7 +545,7 @@ export class ZowePersistentFilters {
         const settings = { ...ZoweLocalStorage.getValue<Definitions.ZowePersistentFilter>(this.schema) };
         if (settings.persistence) {
             settings.fileHistory = this.mFileHistory;
-            ZoweLocalStorage.setValue<Definitions.ZowePersistentFilter>(this.schema, settings);
+            ZoweLocalStorage.setValue(this.schema, settings, ZoweLocalStorage.isPersistenceKeyInWorkspace(this.schema));
         }
     }
 

@@ -86,6 +86,7 @@ export namespace Definitions {
         uss: () => Promise<Types.IZoweUSSTreeType>;
         job: () => Promise<Types.IZoweJobTreeType>;
     };
+    export const favoriteFields = ["favorites", "memberFavorites", "vsamFavorites", "migratedFavorites"] as const;
     export type ZowePersistentFilter = {
         persistence: boolean;
         favorites: string[];

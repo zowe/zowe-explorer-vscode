@@ -42,6 +42,7 @@ import { IconUtils } from "../../../../src/icons/IconUtils";
 import { IconGenerator } from "../../../../src/icons/IconGenerator";
 import { SharedTreeProviders } from "../../../../src/trees/shared/SharedTreeProviders";
 import { ReadOnlyManagement } from "../../../../src/management/ReadOnlyManagement";
+import { ProfileRenameGuard } from "../../../../src/utils/ProfileRenameGuard";
 import { TreeViewUtils } from "../../../../src/utils/TreeViewUtils";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 import { ZoweExplorerExtender } from "../../../../src/extending/ZoweExplorerExtender";
@@ -805,18 +806,16 @@ describe("Shared Actions Unit Tests - Function refreshAll", () => {
         } as any);
         vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined);
         const addedProfTypes = new Set<string>();
-        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession");
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
         const addDefaultSessionSpy = vi
             .spyOn(TreeViewUtils, "addDefaultSession")
             .mockImplementation((treeProvider, profileType) => addedProfTypes.add(profileType) as any);
         await SharedActions.refreshAll();
-        // Each provider has 2 orphan session nodes (zosmf, zosmf2) — neither is in allProfiles["sestest"].
-        // Orphan session nodes are removed via treeProvider.deleteSession, not TreeViewUtils.removeSession
-        // (removeSession strips favorites for that profile name — see SharedActions.refreshProvider).
-        expect(removeSessionSpy).not.toHaveBeenCalled();
-        expect(providers.ds.deleteSession).toHaveBeenCalledTimes(2);
-        expect(providers.uss.deleteSession).toHaveBeenCalledTimes(2);
-        expect(providers.job.deleteSession).toHaveBeenCalledTimes(2);
+        expect(removeSessionSpy).toHaveBeenCalledTimes(6);
+        for (const provider of Object.values(providers)) {
+            expect(removeSessionSpy).toHaveBeenCalledWith(provider, "zosmf");
+            expect(removeSessionSpy).toHaveBeenCalledWith(provider, "zosmf2");
+        }
         // addDefaultSession called once per registered type per provider: 3 providers × 2 types = 6
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
         expect([...addedProfTypes]).toEqual(["zosmf", "ssh"]);
@@ -835,15 +834,14 @@ describe("Shared Actions Unit Tests - Function refreshAll", () => {
             .spyOn(TreeViewUtils, "addDefaultSession")
             .mockClear()
             .mockImplementation((treeProvider, profileType) => addedProfTypes.add(profileType) as any);
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
         // Fire two refreshes concurrently; the second should be a no-op due to the in-progress guard.
         const firstRefresh = SharedActions.refreshAll();
         await SharedActions.refreshAll(); // returns immediately (guard)
         await firstRefresh; // wait for the first run to complete
 
         // Work should have happened exactly once (from the first call only).
-        expect(providers.ds.deleteSession).toHaveBeenCalledTimes(2);
-        expect(providers.uss.deleteSession).toHaveBeenCalledTimes(2);
-        expect(providers.job.deleteSession).toHaveBeenCalledTimes(2);
+        expect(removeSessionSpy).toHaveBeenCalledTimes(6);
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
     });
 });
@@ -982,7 +980,6 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
 
     it("removes a session node in the given provider if the profile no longer exists", async () => {
         const sessionNode = createDatasetSessionNode(createISession(), createIProfile());
-        const deleteSession = vi.fn();
         const addDefaultSessionMock = vi.spyOn(TreeViewUtils, "addDefaultSession").mockClear().mockResolvedValueOnce(undefined);
         const removeSessionMock = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValueOnce(undefined);
         const registeredApiTypesMock = vi
@@ -999,7 +996,6 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
             mFavorites: [],
             refresh,
             refreshElement,
-            deleteSession,
         } as any;
         const profilesMock = vi.spyOn(Profiles, "getInstance").mockReturnValue({
             allProfiles: [],
@@ -1012,9 +1008,7 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
         expect(refreshProfilesMock).toHaveBeenCalledTimes(1);
         expect(registeredApiTypesMock).toHaveBeenCalledTimes(1);
         expect(syncSessionNodeMock).not.toHaveBeenCalled();
-        expect(removeSessionMock).not.toHaveBeenCalled();
-        expect(deleteSession).toHaveBeenCalledTimes(1);
-        expect(deleteSession).toHaveBeenCalledWith(sessionNode);
+        expect(removeSessionMock).toHaveBeenCalledWith(treeProvider, sessionNode.label.toString().trim());
         expect(refreshElement).not.toHaveBeenCalled();
         expect(addDefaultSessionMock).toHaveBeenCalledTimes(2);
         expect(addDefaultSessionMock).toHaveBeenCalledWith(treeProvider, "zftp");
@@ -1470,88 +1464,29 @@ describe("Shared Actions Unit Tests - Function toggleEditorReadOnly", () => {
     });
 });
 
-describe("Shared Actions Unit Tests - refreshProvider: isFavProfile branch", () => {
-    // Import SharedContext for isFavProfile spy
-    let SharedContext: typeof import("../../../../src/trees/shared/SharedContext").SharedContext;
+describe("Orphan cleanup during a profile rename", () => {
+    afterEach(() => vi.restoreAllMocks());
 
-    beforeEach(async () => {
-        SharedContext = (await import("../../../../src/trees/shared/SharedContext")).SharedContext;
-        vi.clearAllMocks();
-    });
+    it("protects only the renamed subtree and cleans each deleted profile once", async () => {
+        createGlobalMocks();
+        const tree = createTreeProviders().ds;
+        tree.mFavorites = [tree.mSessionNodes[0], { label: "zosmf.child" }, { label: "other" }, { label: "renamed.child" }];
+        vi.spyOn(ZoweExplorerApiRegister.getInstance(), "registeredApiTypes").mockReturnValue([]);
+        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined);
+        const remove = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
 
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
+        await ProfileRenameGuard.run([{ originalKey: "zosmf", newKey: "renamed", configPath: "/mock/team.json" }], vi.fn(), async () => {
+            await SharedActions.refreshProvider(tree);
+            expect(remove).toHaveBeenCalledTimes(2);
+            expect(remove).toHaveBeenCalledWith(tree, "zosmf2");
+            expect(remove).toHaveBeenCalledWith(tree, "other");
+        });
 
-    it("calls refreshFavorites when orphan node is a favourite-profile node", async () => {
-        const sessionNode = createDatasetSessionNode(createISession(), createIProfile());
-        const refreshFavorites = vi.fn().mockResolvedValue(undefined);
-        const deleteSession = vi.fn();
-        vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValueOnce(undefined);
-        vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValueOnce({
-            registeredApiTypes: vi.fn().mockReturnValue([]),
-        } as any);
-        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValueOnce(undefined);
-
-        const treeProvider: any = {
-            mSessionNodes: [sessionNode],
-            mFavorites: [],
-            refresh: vi.fn(),
-            refreshElement: vi.fn(),
-            refreshFavorites,
-            deleteSession,
-        };
-
-        vi.spyOn(Profiles, "getInstance").mockReturnValue({
-            allProfiles: [], // empty → node is orphan
-            profilesForValidation: [],
-            checkCurrentProfile: vi.fn().mockResolvedValue(undefined),
-        } as any);
-
-        vi.spyOn(SharedActions, "refreshProfiles").mockResolvedValueOnce(undefined);
-
-        // Mark the session node as a favourite-profile node
-        vi.spyOn(SharedContext, "isFavProfile").mockReturnValue(true);
-
-        await SharedActions.refreshProvider(treeProvider, true);
-
-        expect(refreshFavorites).toHaveBeenCalled();
-        expect(deleteSession).not.toHaveBeenCalled();
-    });
-
-    it("calls deleteSession when orphan node is NOT a favourite-profile node", async () => {
-        const sessionNode = createDatasetSessionNode(createISession(), createIProfile());
-        const refreshFavorites = vi.fn().mockResolvedValue(undefined);
-        const deleteSession = vi.fn();
-        vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValueOnce(undefined);
-        vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValueOnce({
-            registeredApiTypes: vi.fn().mockReturnValue([]),
-        } as any);
-        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValueOnce(undefined);
-
-        const treeProvider: any = {
-            mSessionNodes: [sessionNode],
-            mFavorites: [],
-            refresh: vi.fn(),
-            refreshElement: vi.fn(),
-            refreshFavorites,
-            deleteSession,
-        };
-
-        vi.spyOn(Profiles, "getInstance").mockReturnValue({
-            allProfiles: [],
-            profilesForValidation: [],
-            checkCurrentProfile: vi.fn().mockResolvedValue(undefined),
-        } as any);
-
-        vi.spyOn(SharedActions, "refreshProfiles").mockResolvedValueOnce(undefined);
-
-        // Not a favourite-profile node
-        vi.spyOn(SharedContext, "isFavProfile").mockReturnValue(false);
-
-        await SharedActions.refreshProvider(treeProvider, true);
-
-        expect(deleteSession).toHaveBeenCalledWith(sessionNode);
-        expect(refreshFavorites).not.toHaveBeenCalled();
+        remove.mockClear();
+        await SharedActions.refreshProvider(tree);
+        expect(remove).toHaveBeenCalledTimes(5);
+        expect(remove).toHaveBeenCalledWith(tree, "renamed.child");
+        expect(remove).toHaveBeenCalledWith(tree, "zosmf");
+        expect(remove).toHaveBeenCalledWith(tree, "zosmf.child");
     });
 });

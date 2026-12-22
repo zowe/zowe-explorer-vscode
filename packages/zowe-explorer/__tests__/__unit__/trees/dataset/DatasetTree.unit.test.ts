@@ -9,7 +9,7 @@
  *
  */
 
-import { Mock, MockInstance } from "vitest";
+import { it, Mock, MockInstance } from "vitest";
 import * as vscode from "vscode";
 import * as fs from "fs";
 import * as zosfiles from "@zowe/zos-files-for-zowe-sdk";
@@ -30,6 +30,7 @@ import {
 } from "../../../__mocks__/mockCreators/shared";
 import { createDatasetSessionNode, createDatasetTree, createDatasetFavoritesNode } from "../../../__mocks__/mockCreators/datasets";
 import {
+    PersistenceSchemaEnum,
     ProfilesCache,
     imperative,
     Gui,
@@ -65,6 +66,8 @@ import { Sorting } from "../../../../../zowe-explorer-api/src/tree";
 import { IconUtils } from "../../../../src/icons/IconUtils";
 import { SharedContext } from "../../../../src/trees/shared/SharedContext";
 import { ZoweTreeProvider } from "../../../../src/trees/ZoweTreeProvider";
+import { FavoritePersistenceUtils } from "../../../../src/utils/FavoritePersistenceUtils";
+import { ProfileRenameGuard } from "../../../../src/utils/ProfileRenameGuard";
 import { TreeViewUtils } from "../../../../src/utils/TreeViewUtils";
 import { Definitions } from "../../../../src/configuration/Definitions";
 
@@ -5122,6 +5125,94 @@ describe("Dataset Tree Unit Tests - Function checkFilterPattern", () => {
         createGlobalMocks();
         const blockMocks = createBlockMocks();
         expect(blockMocks.testTree.checkFilterPattern(undefined as any, "T*")).toEqual(false);
+    });
+});
+
+describe("Member favorites across successive configuration editor saves", () => {
+    beforeEach(() => vi.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+        { expanded: false, target: "third", write: "none" },
+        { expanded: true, target: "sestest", write: "none" },
+        { expanded: true, target: "third", write: "before rebuild" },
+        { expanded: false, target: "third", write: "during rebuild" },
+        { expanded: true, target: "sestest", write: "during rebuild" },
+    ])("keeps the member when expanded=$expanded, target=$target, overlapping write=$write", async ({ expanded, target, write }) => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        const initial = createIProfile();
+        const storage = new Map<string, unknown>([[PersistenceSchemaEnum.Dataset, { persistence: true, sessions: [initial.name] }]]);
+        vi.spyOn(ZoweLocalStorage, "getValue").mockImplementation((key) => structuredClone(storage.get(key)));
+        vi.spyOn(ZoweLocalStorage, "setValue").mockImplementation(async (key, value) => {
+            storage.set(key, structuredClone(value));
+        });
+        const tree = new DatasetTree();
+        vi.spyOn(SharedTreeProviders, "ds", "get").mockReturnValue(tree);
+        vi.spyOn(SharedTreeProviders, "uss", "get").mockReturnValue(undefined);
+        vi.spyOn(SharedTreeProviders, "job", "get").mockReturnValue(undefined);
+        vi.spyOn(ZoweExplorerApiRegister.getInstance(), "registeredMvsApiTypes").mockReturnValue(["zosmf"]);
+        const api = createMvsApi(initial);
+        vi.spyOn(api, "getSession").mockReturnValue(createISession());
+        vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue(api);
+        const session = createDatasetSessionNode(createISession(), initial);
+        tree.mSessionNodes.push(session);
+        const pds = new ZoweDatasetNode({ label: "TEST.PDS", parentNode: session, collapsibleState: vscode.TreeItemCollapsibleState.Collapsed });
+        const member = new ZoweDatasetNode({ label: "MEM1", parentNode: pds, collapsibleState: vscode.TreeItemCollapsibleState.None });
+        pds.children = [member];
+        session.children = [pds];
+        await tree.addFavorite(member);
+
+        const rename = async (originalKey: string, newKey: string) => {
+            const batch = [{ originalKey, newKey, configPath: "/mock/team.json" }];
+            await ProfileRenameGuard.run(batch, vi.fn(), async () => {
+                await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(batch);
+                profiles.allProfiles = [{ ...initial, name: newKey }];
+                await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename(batch);
+                if (newKey === target && write === "before rebuild") tree.updateFavorites();
+                if (newKey === target && write === "during rebuild") {
+                    const create = tree.createProfileNodeForFavs.bind(tree);
+                    vi.spyOn(tree, "createProfileNodeForFavs").mockImplementationOnce(async (name) => {
+                        tree.updateFavorites();
+                        return create(name);
+                    });
+                }
+                await FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence(batch);
+            });
+            expect(tree.getFavorites()).toEqual([`[${newKey}]: TEST.PDS(MEM1){pds}`]);
+            expect(tree.mFavorites.map((node) => node.label)).toEqual([newKey]);
+            expect(tree.mFavorites[0].children[0]).toMatchObject({
+                label: "TEST.PDS",
+                pdsFavoriteState: Definitions.PdsFavoriteState.SpecificMembers,
+                favoritedMemberNames: ["MEM1"],
+            });
+        };
+
+        await rename("sestest", "second");
+        const state = expanded ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
+        tree.onCollapsibleStateChange(tree.mFavorites[0], state);
+        tree.onCollapsibleStateChange(tree.mFavorites[0].children[0], state);
+        if (expanded) {
+            vi.spyOn(DatasetFSProvider.instance, "stat").mockResolvedValue({ type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 });
+            expect(await tree.getChildren(tree.mFavorites[0])).toHaveLength(1);
+        }
+        await rename("second", target);
+
+        const reopened = new DatasetTree();
+        await reopened.refreshFavorites();
+        expect(reopened.mFavorites.map((node) => node.label)).toEqual([target]);
+        const restored = reopened.mFavorites[0].children[0];
+        expect(restored).toMatchObject({ label: "TEST.PDS", favoritedMemberNames: ["MEM1"] });
+        expect(restored.getProfileName()).toBe(target);
+        await reopened.removeFavorite(
+            new ZoweDatasetNode({
+                label: "MEM1",
+                parentNode: restored,
+                collapsibleState: vscode.TreeItemCollapsibleState.None,
+            })
+        );
+        expect(reopened.getFavorites()).toEqual([]);
+        expect(reopened.mFavorites).toEqual([]);
     });
 });
 

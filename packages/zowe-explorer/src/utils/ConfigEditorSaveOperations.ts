@@ -8,16 +8,19 @@
 
 import { createHash } from "crypto";
 import * as vscode from "vscode";
-import type { IConfigLayer } from "@zowe/imperative";
-import { Gui } from "@zowe/zowe-explorer-api";
+import type { Config, IConfigLayer } from "@zowe/imperative";
+import { FsAbstractUtils, Gui, ZoweScheme } from "@zowe/zowe-explorer-api";
 import { ConfigUtils } from "./ConfigUtils";
 import { ConfigChangeHandlers } from "./ConfigChangeHandlers";
 import { ConfigEditorProfileOperations } from "./ConfigEditorProfileOperations";
 import { ConfigEditorPathUtils } from "./ConfigEditorPathUtils";
 import { FavoritePersistenceUtils } from "./FavoritePersistenceUtils";
+import { ProfileRenameGuard } from "./ProfileRenameGuard";
+import { Constants } from "../configuration/Constants";
+import { SettingsConfig } from "../configuration/SettingsConfig";
 import { Profiles } from "../configuration/Profiles";
 import { ZoweLogger } from "../tools/ZoweLogger";
-import type { ChangeEntry, SaveChangesMessage } from "./ConfigTypes";
+import type { ChangeEntry, ProfileRenameEntry, SaveChangesMessage } from "./ConfigTypes";
 
 class ConfigEditorSaveCancelled extends Error {}
 
@@ -103,7 +106,7 @@ export class ConfigEditorSaveOperations {
         if (changes.some((change) => change.secure) && !(await areSecureValuesAllowed())) {
             throw new Error("Secure storage is unavailable. Your changes have not been saved.");
         }
-        operations.stageProfileRenames(message.renames ?? [], profInfo);
+        const renames = operations.stageProfileRenames(message.renames ?? [], profInfo);
         const updated = operations.updateProfileChangesForRenames({ ...message, changes }, message.renames ?? []);
         await ConfigChangeHandlers.stageChanges(updated, config, areSecureValuesAllowed);
         await ConfigChangeHandlers.handleAutostoreToggle(message.otherChanges ?? [], config);
@@ -114,11 +117,79 @@ export class ConfigEditorSaveOperations {
             operations.stageProfileOrder(config.layerActive().properties.profiles, order);
         }
 
+        if (renames.length) await this.confirmRenameReferences(renames);
+        await ProfileRenameGuard.run(
+            renames,
+            () => this.commitLayers(config, originals),
+            async () => {
+                // A refresh failure must not invite a retry of an already committed save.
+                try {
+                    await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(renames);
+                    await Profiles.getInstance().refresh();
+                    await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename(renames);
+                    await FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence(renames);
+                } catch {
+                    ZoweLogger.warn("Configuration saved, but Explorer profile references could not be refreshed.");
+                }
+            }
+        );
+    }
+
+    private async confirmRenameReferences(renames: ProfileRenameEntry[]): Promise<void> {
+        const affected = new Map<string, string>();
+        const matches = (name: string): boolean => {
+            const target = ConfigEditorPathUtils.getRenamedProfileKey(name, renames);
+            if (target === name) return false;
+            affected.set(name, target);
+            return true;
+        };
+        const usesRenamedProfile = (uri: vscode.Uri): boolean =>
+            (uri.scheme === ZoweScheme.DS || uri.scheme === ZoweScheme.USS) && matches(FsAbstractUtils.getInfoForUri(uri).profileName);
+
+        const folders = (vscode.workspace.workspaceFolders ?? []).filter((folder) => usesRenamedProfile(folder.uri));
+        const documents = vscode.workspace.textDocuments.filter((doc) => usesRenamedProfile(doc.uri));
+        const rules = SettingsConfig.getDirectValue<{ profile?: string }[]>(Constants.SETTINGS_READ_ONLY_RULES);
+        const ruleCount = Array.isArray(rules) ? rules.filter((rule) => typeof rule?.profile === "string" && matches(rule.profile)).length : 0;
+        if (!affected.size) return;
+
+        const dirty = documents.find((doc) => doc.isDirty);
+        if (dirty) {
+            throw new Error(
+                vscode.l10n.t(
+                    "Save or close unsaved files for profile '{0}' before renaming it.",
+                    FsAbstractUtils.getInfoForUri(dirty.uri).profileName
+                )
+            );
+        }
+
+        const details = [Array.from(affected, ([name, target]) => `${name} → ${target}`).join("\n")];
+        if (folders.length) {
+            details.push(
+                vscode.l10n.t({
+                    message: "Remove and re-add these workspace folders using the new profile name.\n{0}",
+                    args: [folders.map((folder) => folder.name).join("\n")],
+                    comment: ["Names of the affected workspace folders, one per line"],
+                })
+            );
+        }
+        if (documents.length) details.push(vscode.l10n.t("Reopen affected files ({0}) using the new profile name before editing.", documents.length));
+        if (ruleCount)
+            details.push(
+                vscode.l10n.t("Update the affected rules ({0}) in zowe.readOnly.rules. They will no longer apply to the renamed profile.", ruleCount)
+            );
+        const proceed = vscode.l10n.t("Rename Anyway");
+        const choice = await Gui.warningMessage(vscode.l10n.t("Continue renaming without updating these references?"), {
+            items: [proceed],
+            vsCodeOpts: { modal: true, detail: details.join("\n\n") },
+        });
+        if (choice !== proceed) throw new ConfigEditorSaveCancelled();
+    }
+
+    private async commitLayers(config: Config, originals: Map<string, { layer: IConfigLayer; contents: Uint8Array }>): Promise<void> {
         const attempted: string[] = [];
         const committedRevisions = new Map<string, string>();
         try {
-            for (const configPath of paths) {
-                const original = originals.get(configPath);
+            for (const [configPath, original] of originals) {
                 const contents = await this.confirmOverwriteIfChanged(configPath, ConfigEditorSaveOperations.revision(original.contents));
                 if (ConfigEditorSaveOperations.revision(contents) !== ConfigEditorSaveOperations.revision(original.contents)) {
                     // An explicitly approved overwrite must still roll back to the latest external version.
@@ -158,19 +229,6 @@ export class ConfigEditorSaveOperations {
                 throw error;
             }
             throw new Error("Save failed. The original configuration was restored.");
-        }
-
-        // Explorer refresh failures cannot turn a committed save into a retry of destructive operations.
-        if (message.renames?.length) {
-            try {
-                await Profiles.getInstance().refresh();
-                for (const rename of operations.prepareRenamesForProcessing(message.renames)) {
-                    await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(rename);
-                    FavoritePersistenceUtils.fireAndForgetExplorerTreeRebuildAfterRename(rename);
-                }
-            } catch {
-                ZoweLogger.warn("Configuration saved, but Explorer profile references could not be refreshed.");
-            }
         }
     }
 

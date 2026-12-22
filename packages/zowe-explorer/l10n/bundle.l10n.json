@@ -475,6 +475,7 @@
   "Console command submitted.": "Console command submitted.",
   "Contents": "Contents",
   "Continue": "Continue",
+  "Continue renaming without updating these references?": "Continue renaming without updating these references?",
   "Convert existing profiles": "Convert existing profiles",
   "Copy": "Copy",
   "Copy Profile": "Copy Profile",
@@ -494,6 +495,7 @@
   "Create New": "Create New",
   "Create Profile": "Create Profile",
   "Create Property": "Create Property",
+  "Create a New Team Configuration File": "Create a New Team Configuration File",
   "Create a new TSO command": "Create a new TSO command",
   "Create a new console command": "Create a new console command",
   "Create a new filter": "Create a new filter",
@@ -656,6 +658,8 @@
     ]
   },
   "Edit Profile": "Edit Profile",
+  "Edit Team Configuration File in Zowe Configuration Editor": "Edit Team Configuration File in Zowe Configuration Editor",
+  "Edit Team Configuration File via JSON": "Edit Team Configuration File via JSON",
   "Edit authentication order": "Edit authentication order",
   "Edit history": "Edit history",
   "Edit history allows viewing, deleting, or adding a profile's search/filter history for data sets, USS, and jobs. Right-click a profile and select **Edit History**.": "Edit history allows viewing, deleting, or adding a profile's search/filter history for data sets, USS, and jobs. Right-click a profile and select **Edit History**.",
@@ -2178,6 +2182,12 @@
   "Removal of support for Zowe Explorer APIs that have been removed. Check the <a>list</a> of APIs that were removed.": "Removal of support for Zowe Explorer APIs that have been removed. Check the <a>list</a> of APIs that were removed.",
   "Removal of v1 profile support. <a>#2072</a>": "Removal of v1 profile support. <a>#2072</a>",
   "Remove": "Remove",
+  "Remove and re-add these workspace folders using the new profile name.\n{0}/Names of the affected workspace folders, one per line": {
+    "message": "Remove and re-add these workspace folders using the new profile name.\n{0}",
+    "comment": [
+      "Names of the affected workspace folders, one per line"
+    ]
+  },
   "Remove the 'Show Attributes' context menu action for migrated datasets. <a>#2033</a>": "Remove the 'Show Attributes' context menu action for migrated datasets. <a>#2033</a>",
   "Remove the list of secure property names from the output": "Remove the list of secure property names from the output",
   "Removed \"Delete Profile\" action from the \"Manage Profile\" menu since this action is currently not supported in Zowe Explorer. <a>#3037</a>": "Removed \"Delete Profile\" action from the \"Manage Profile\" menu since this action is currently not supported in Zowe Explorer. <a>#3037</a>",
@@ -2189,6 +2199,7 @@
   "Removed excess pop-ups when listing/opening USS files, and replaced required pop-ups with status bar items to improve UX. <a>#2091</a>": "Removed excess pop-ups when listing/opening USS files, and replaced required pop-ups with status bar items to improve UX. <a>#2091</a>",
   "Removed extra files from the VSIX bundle to reduce download size by 64%. <a>#2042</a>": "Removed extra files from the VSIX bundle to reduce download size by 64%. <a>#2042</a>",
   "Rename": "Rename",
+  "Rename Anyway": "Rename Anyway",
   "Rename Operation cancelled.": "Rename Operation cancelled.",
   "Rename profile": "Rename profile",
   "Renamed \"Zowe Explorer z/OS Console\" to \"z/OS Console\". <a>#3445</a>": "Renamed \"Zowe Explorer z/OS Console\" to \"z/OS Console\". <a>#3445</a>",
@@ -2202,6 +2213,7 @@
       "Old data set name"
     ]
   },
+  "Reopen affected files ({0}) using the new profile name before editing.": "Reopen affected files ({0}) using the new profile name before editing.",
   "Reorder, filter, sort, and choose visible columns": "Reorder, filter, sort, and choose visible columns",
   "Replace": "Replace",
   "Replace boolean properties with placeholder values": "Replace boolean properties with placeholder values",
@@ -2251,6 +2263,7 @@
   "Save all changes": "Save all changes",
   "Save as User setting": "Save as User setting",
   "Save as Workspace setting": "Save as Workspace setting",
+  "Save or close unsaved files for profile '{0}' before renaming it.": "Save or close unsaved files for profile '{0}' before renaming it.",
   "Save this profile before opening its location in the config file": "Save this profile before opening its location in the config file",
   "Saving Changes": "Saving Changes",
   "Saving USS file...": "Saving USS file...",
@@ -2290,7 +2303,12 @@
   "See the respective changelogs for the full list of changes, including bug fixes.": "See the respective changelogs for the full list of changes, including bug fixes.",
   "See the respective changelogs for the full list of changes, including fixes for web extension host activation on vscode.dev, vault change handling, and z/OS Unix context menus.": "See the respective changelogs for the full list of changes, including fixes for web extension host activation on vscode.dev, vault change handling, and z/OS Unix context menus.",
   "Select": "Select",
-  "Select 'Create a New Team Configuration File' to define profiles, or 'Edit Team Configuration File in Zowe Configuration Editor' to update existing profiles": "Select 'Create a New Team Configuration File' to define profiles, or 'Edit Team Configuration File in Zowe Configuration Editor' to update existing profiles",
+  "Select '{0}' to define profiles, or '{1}' to update existing profiles/The two placeholders are the create and edit actions in the Add Profile picker.": {
+    "message": "Select '{0}' to define profiles, or '{1}' to update existing profiles",
+    "comment": [
+      "The two placeholders are the create and edit actions in the Add Profile picker."
+    ]
+  },
   "Select Allocate Data Set to create now, or Edit Attributes to review values": "Select Allocate Data Set to create now, or Edit Attributes to review values",
   "Select Authentication Order": "Select Authentication Order",
   "Select Certificate": "Select Certificate",
@@ -2676,6 +2694,7 @@
   "Update dependencies for technical currency purposes.": "Update dependencies for technical currency purposes.",
   "Update profile connection information": "Update profile connection information",
   "Update stored username and password": "Update stored username and password",
+  "Update the affected rules ({0}) in zowe.readOnly.rules. They will no longer apply to the renamed profile.": "Update the affected rules ({0}) in zowe.readOnly.rules. They will no longer apply to the renamed profile.",
   "Update to Job's View Spool file label to display PROCSTEP if available, if PROCSTEP isn't available the label will display the Spool file's record count. <a>#1889</a> <a>#1832</a>": "Update to Job's View Spool file label to display PROCSTEP if available, if PROCSTEP isn't available the label will display the Spool file's record count. <a>#1889</a> <a>#1832</a>",
   "Update transitive dependencies for technical currency.": "Update transitive dependencies for technical currency.",
   "Update when the option to submit local file as JCL will be displayed in context menus. <a>#2541</a>": "Update when the option to submit local file as JCL will be displayed in context menus. <a>#2541</a>",

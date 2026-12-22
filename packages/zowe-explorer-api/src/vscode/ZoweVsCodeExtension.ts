@@ -596,6 +596,7 @@ export class ZoweVsCodeExtension {
 
                 if (inProfilesSection) {
                     if (inTargetProfile) {
+                        // Only a nested "profiles" section can contain the next part of the key.
                         for (const char of line) {
                             if (char === "{") {
                                 targetProfileBraceCount++;
@@ -605,28 +606,12 @@ export class ZoweVsCodeExtension {
                             }
                         }
 
-                        const profileMatch = trimmedLine.match(/"([^"]+)":\s*\{/);
-                        if (profileMatch) {
-                            const foundProfileName = profileMatch[1];
-
-                            if (profileParts[profileDepth] === foundProfileName) {
-                                if (profileDepth === profileParts.length - 1) {
-                                    // This is the final profile we're looking for
-                                    foundProfile = true;
-                                    currentLine = i;
-                                    // Find the column position at the end of the profile name
-                                    const profileNameIndex = line.indexOf(`"${foundProfileName}"`);
-                                    currentColumn = profileNameIndex >= 0 ? profileNameIndex + foundProfileName.length + 2 : 0;
-                                    break;
-                                }
-                            }
-                        }
                         if (targetProfileBraceCount === 0) {
                             inTargetProfile = false;
                             profileDepth = 0;
                         }
                     } else {
-                        const profileMatch = trimmedLine.match(/"([^"]+)":\s*\{/);
+                        const profileMatch = /"([^"]+)":\s*\{/.exec(line);
                         if (profileMatch) {
                             const foundProfileName = profileMatch[1];
 
@@ -634,8 +619,7 @@ export class ZoweVsCodeExtension {
                                 if (profileDepth === profileParts.length - 1) {
                                     foundProfile = true;
                                     currentLine = i;
-                                    const profileNameIndex = line.indexOf(`"${foundProfileName}"`);
-                                    currentColumn = profileNameIndex >= 0 ? profileNameIndex + foundProfileName.length + 2 : 0;
+                                    currentColumn = profileMatch.index + foundProfileName.length + 2;
                                     break;
                                 } else {
                                     inTargetProfile = true;

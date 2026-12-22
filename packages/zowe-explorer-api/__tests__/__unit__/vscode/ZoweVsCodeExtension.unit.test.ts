@@ -1229,6 +1229,9 @@ describe("ZoweVsCodeExtension", () => {
         const configWithNestedProfile = `{
   "profiles": {
     "lpar1": {
+      "properties": {
+        "host": "example.com"
+      },
       "profiles": {
         "zosmf": {
           "type": "zosmf",
@@ -1296,8 +1299,22 @@ describe("ZoweVsCodeExtension", () => {
             await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "lpar1.zosmf");
 
             expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(filePath);
-            expect(revealRangeSpy).toHaveBeenCalled();
+            const position = new vscode.Position(7, 15);
+            expect(editorWithSpy.selection).toEqual(new vscode.Selection(position, position));
+            expect(revealRangeSpy).toHaveBeenCalledWith(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
             expect(infoMessageSpy).not.toHaveBeenCalled();
+        });
+
+        it("does not treat a sibling as a child of a profile without nested profiles", async () => {
+            const document = { getText: () => configWithMultipleProfiles } as vscode.TextDocument;
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(document);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(mockEditor as unknown as vscode.TextEditor);
+            const info = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile("/test/zowe.config.json", "base.zosmf");
+
+            expect(info).toHaveBeenCalledWith('Profile "base.zosmf" not found in the config file.');
+            expect(mockEditor.revealRange).not.toHaveBeenCalled();
         });
 
         it("should open config file and highlight profile when multiple profiles exist", async () => {
@@ -1346,9 +1363,8 @@ describe("ZoweVsCodeExtension", () => {
             expect(infoMessageSpy).toHaveBeenCalledWith('Profile "lpar1.nonexistent" not found in the config file.');
         });
 
-        it("should show error message when file cannot be opened", async () => {
+        it.each([new Error("File not found"), "File not found"])("reports the file path when opening fails with %s", async (openError) => {
             const filePath = "/test/missing.config.json";
-            const openError = new Error("File not found");
             vi.spyOn(vscode.workspace, "openTextDocument").mockRejectedValue(openError);
             const errorMessageSpy = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
 

@@ -10,9 +10,15 @@
  */
 
 import { mapProfilePath, profileKeyToPath } from "../webviews/src/config-editor/utils/profilePaths";
-import type { PathAwareChange } from "./ConfigTypes";
+import { rebaseProfileKey } from "../webviews/src/config-editor/utils/profileConflicts";
+import type { PathAwareChange, ProfileRenameEntry } from "./ConfigTypes";
 
 export class ConfigEditorPathUtils {
+    /** Resolve a saved profile name through the ordered moves staged for this save, including parent renames. */
+    public static getRenamedProfileKey(name: string, renames: ProfileRenameEntry[]): string {
+        return renames.reduce((key, rename) => rebaseProfileKey(key, rename.originalKey, rename.newKey), name);
+    }
+
     /**
      * Constructs a nested profile path from a profile key
      */

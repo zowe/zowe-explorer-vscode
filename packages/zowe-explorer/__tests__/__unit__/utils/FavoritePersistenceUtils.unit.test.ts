@@ -9,6 +9,7 @@
  *
  */
 
+import { PersistenceSchemaEnum } from "@zowe/zowe-explorer-api";
 import { vi } from "vitest";
 import { ConfigEditorPathUtils } from "../../../src/utils/ConfigEditorPathUtils";
 import { FavoritePersistenceUtils } from "../../../src/utils/FavoritePersistenceUtils";
@@ -106,7 +107,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
                 sessions: ["oldprof", "other"],
             }));
 
-            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(rename);
+            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence([rename]);
 
             expect(ZoweLocalStorage.setValue).toHaveBeenCalledTimes(3); // one per schema
             // Each call should have rewritten the favorites / sessions
@@ -115,10 +116,44 @@ describe("FavoritePersistenceUtils — new methods", () => {
             expect(updatedPayload.sessions).toEqual(["newprof", "other"]);
         });
 
+        it("moves nested references to the final name in a single workspace write", async () => {
+            vi.mocked(ZoweLocalStorage.getValue)
+                .mockReturnValue(undefined)
+                .mockReturnValueOnce({
+                    persistence: true,
+                    sessions: ["oldprof.child", "oldprof2"],
+                    favorites: ["[oldprof]: HLQ{ds}", "[oldprof2]: OTHER"],
+                    memberFavorites: ["[oldprof.child]: HLQ.PDS(MEMBER)"],
+                    vsamFavorites: ["[oldprof.child]: HLQ.VSAM"],
+                    migratedFavorites: ["[oldprof.child]: HLQ.MIGRATED"],
+                    fileHistory: ["[OLDPROF.CHILD]: /Mixed/Case", "[OLDPROF2]: OTHER"],
+                });
+            vi.mocked(ZoweLocalStorage.isPersistenceKeyInWorkspace).mockReturnValueOnce(true);
+            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence([
+                rename,
+                { originalKey: "newprof.child", newKey: "newprof.final", configPath: cfg },
+            ]);
+
+            expect(ZoweLocalStorage.setValue).toHaveBeenCalledTimes(1);
+            expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
+                PersistenceSchemaEnum.Dataset,
+                {
+                    persistence: true,
+                    sessions: ["newprof.final", "oldprof2"],
+                    favorites: ["[newprof]: HLQ{ds}", "[oldprof2]: OTHER"],
+                    memberFavorites: ["[newprof.final]: HLQ.PDS(MEMBER)"],
+                    vsamFavorites: ["[newprof.final]: HLQ.VSAM"],
+                    migratedFavorites: ["[newprof.final]: HLQ.MIGRATED"],
+                    fileHistory: ["[NEWPROF.FINAL]: /Mixed/Case", "[OLDPROF2]: OTHER"],
+                },
+                true
+            );
+        });
+
         it("skips schemas where persistence is false", async () => {
             (ZoweLocalStorage.getValue as any).mockReturnValue({ persistence: false });
 
-            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(rename);
+            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence([rename]);
 
             expect(ZoweLocalStorage.setValue).not.toHaveBeenCalled();
         });
@@ -126,7 +161,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
         it("skips schemas where storage returns undefined", async () => {
             (ZoweLocalStorage.getValue as any).mockReturnValue(undefined);
 
-            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(rename);
+            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence([rename]);
 
             expect(ZoweLocalStorage.setValue).not.toHaveBeenCalled();
         });
@@ -140,18 +175,18 @@ describe("FavoritePersistenceUtils — new methods", () => {
             };
             (ZoweLocalStorage.getValue as any).mockReturnValue(stored);
 
-            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence(rename);
+            await FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence([rename]);
 
             expect(ZoweLocalStorage.setValue).not.toHaveBeenCalled();
         });
     });
 
     describe("rebuildFavoritesTreesFromPersistence", () => {
-        it("clears and refreshes mFavorites for all non-null tree providers", async () => {
+        it("rebuilds only renamed nodes and keeps unrelated favorites", async () => {
             const refreshFavorites = vi.fn().mockResolvedValue(undefined);
             const refreshElement = vi.fn();
             const fakeTree = {
-                mFavorites: ["stale"],
+                mFavorites: [{ label: "oldprof" }, { label: "oldprof.child" }, { label: "other" }],
                 refreshFavorites,
                 refreshElement,
                 mFavoriteSession: {},
@@ -160,9 +195,9 @@ describe("FavoritePersistenceUtils — new methods", () => {
             vi.spyOn(SharedTreeProviders, "uss", "get").mockReturnValue(null as any);
             vi.spyOn(SharedTreeProviders, "job", "get").mockReturnValue(null as any);
 
-            await FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence();
+            await FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence([rename]);
 
-            expect(fakeTree.mFavorites).toEqual([]);
+            expect(fakeTree.mFavorites).toEqual([{ label: "other" }]);
             expect(refreshFavorites).toHaveBeenCalled();
             expect(refreshElement).toHaveBeenCalledWith(fakeTree.mFavoriteSession);
         });
@@ -172,7 +207,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
             vi.spyOn(SharedTreeProviders, "uss", "get").mockReturnValue(null as any);
             vi.spyOn(SharedTreeProviders, "job", "get").mockReturnValue(null as any);
 
-            await expect(FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence()).resolves.not.toThrow();
+            await expect(FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence([rename])).resolves.not.toThrow();
         });
     });
 
@@ -200,7 +235,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
                 loadNamedProfile: vi.fn().mockReturnValue(mockProfile),
             } as any);
 
-            await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename(rename);
+            await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename([rename]);
 
             expect(fakeTree.mSessionNodes).not.toContain(oldNode);
             expect(addSingleSession).toHaveBeenCalledWith(mockProfile);
@@ -225,7 +260,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
             vi.spyOn(SharedTreeProviders, "uss", "get").mockReturnValue(null as any);
             vi.spyOn(SharedTreeProviders, "job", "get").mockReturnValue(null as any);
 
-            await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename(rename);
+            await FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename([rename]);
 
             expect(addSingleSession).not.toHaveBeenCalled();
             expect(refresh).not.toHaveBeenCalled();
@@ -255,32 +290,7 @@ describe("FavoritePersistenceUtils — new methods", () => {
                 }),
             } as any);
 
-            await expect(FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename(rename)).resolves.not.toThrow();
-            expect(ZoweLogger.warn).toHaveBeenCalled();
-        });
-    });
-
-    describe("fireAndForgetExplorerTreeRebuildAfterRename", () => {
-        it("calls rebuildFavoritesTreesFromPersistence and rebuildSessionNodesAfterProfileRename without throwing", async () => {
-            const rebuildFavSpy = vi.spyOn(FavoritePersistenceUtils, "rebuildFavoritesTreesFromPersistence").mockResolvedValue(undefined);
-            const rebuildSessSpy = vi.spyOn(FavoritePersistenceUtils, "rebuildSessionNodesAfterProfileRename").mockResolvedValue(undefined);
-
-            FavoritePersistenceUtils.fireAndForgetExplorerTreeRebuildAfterRename(rename);
-
-            // Allow the fire-and-forget promise to settle
-            await new Promise((r) => setTimeout(r, 0));
-
-            expect(rebuildFavSpy).toHaveBeenCalled();
-            expect(rebuildSessSpy).toHaveBeenCalledWith(rename);
-        });
-
-        it("logs a warning when the rebuild promise rejects", async () => {
-            vi.spyOn(FavoritePersistenceUtils, "rebuildFavoritesTreesFromPersistence").mockRejectedValue(new Error("boom"));
-            vi.spyOn(FavoritePersistenceUtils, "rebuildSessionNodesAfterProfileRename").mockResolvedValue(undefined);
-
-            FavoritePersistenceUtils.fireAndForgetExplorerTreeRebuildAfterRename(rename);
-            await new Promise((r) => setTimeout(r, 0));
-
+            await expect(FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename([rename])).resolves.not.toThrow();
             expect(ZoweLogger.warn).toHaveBeenCalled();
         });
     });

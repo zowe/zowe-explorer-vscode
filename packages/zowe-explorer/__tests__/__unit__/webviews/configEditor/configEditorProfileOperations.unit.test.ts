@@ -32,7 +32,8 @@ vi.mock("../../../../src/configuration/Profiles", () => ({
 vi.mock("../../../../src/utils/FavoritePersistenceUtils", () => ({
     FavoritePersistenceUtils: {
         applyProfileRenameToStoredTreePersistence: vi.fn().mockResolvedValue(undefined),
-        fireAndForgetExplorerTreeRebuildAfterRename: vi.fn(),
+        rebuildSessionNodesAfterProfileRename: vi.fn(),
+        rebuildFavoritesTreesFromPersistence: vi.fn(),
     },
 }));
 
@@ -503,7 +504,7 @@ describe("ConfigEditorProfileOperations", () => {
         it("should stage a rename without persisting or refreshing", () => {
             const renames = [{ originalKey: "testProfile", newKey: "renamedProfile", configPath: "/test/config/path" }];
 
-            profileOperations.stageProfileRenames(renames, mockProfileInfo);
+            expect(profileOperations.stageProfileRenames(renames, mockProfileInfo)).toEqual(renames);
 
             expect(teamConfig.api.layers.activate).toHaveBeenCalledWith(true, false);
             expect(teamConfig.layerActive().properties.profiles).toEqual({
@@ -512,7 +513,12 @@ describe("ConfigEditorProfileOperations", () => {
             expect(teamConfig.save).not.toHaveBeenCalled();
             expect(mockReadProfilesFromDisk).not.toHaveBeenCalled();
             expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).not.toHaveBeenCalled();
-            expect(FavoritePersistenceUtils.fireAndForgetExplorerTreeRebuildAfterRename).not.toHaveBeenCalled();
+            expect(FavoritePersistenceUtils.rebuildSessionNodesAfterProfileRename).not.toHaveBeenCalled();
+        });
+
+        it("excludes newly created profiles with no saved source from reference migration", () => {
+            const renames = [{ originalKey: "draft", newKey: "newProfile", configPath: "/test/config/path" }];
+            expect(profileOperations.stageProfileRenames(renames, mockProfileInfo)).toEqual([]);
         });
 
         it("should reject a conflicting target before writing", () => {

@@ -774,6 +774,44 @@ describe("Test src/shared/extension", () => {
             vi.clearAllMocks();
         });
 
+        it("toggles team configuration CodeLens without reloading the window or registering duplicate providers", async () => {
+            let enabled = false;
+            const settings = vi
+                .spyOn(SettingsConfig, "getDirectValue")
+                .mockImplementation((key, fallback) => (key === Constants.SETTINGS_CONFIG_CODE_LENS ? enabled : fallback));
+            const dispose = vi.fn();
+            const register = vi.spyOn(vscode.languages, "registerCodeLensProvider").mockReturnValue({ dispose });
+            const event = { affectsConfiguration: (key: string) => key === Constants.SETTINGS_CONFIG_CODE_LENS };
+            const changes = vi.mocked(vscode.workspace.onDidChangeConfiguration).mockClear();
+            try {
+                SharedInit.registerCommonCommands(testContext, SharedTreeProviders.providers);
+                const onChange = changes.mock.calls[0][0];
+                expect(settings).toHaveBeenCalledWith(Constants.SETTINGS_CONFIG_CODE_LENS, true);
+                expect(register).not.toHaveBeenCalled();
+
+                enabled = true;
+                await onChange(event);
+                await onChange(event);
+                expect(register).toHaveBeenCalledTimes(1);
+
+                enabled = false;
+                await onChange(event);
+                expect(dispose).toHaveBeenCalledTimes(1);
+
+                enabled = true;
+                await onChange(event);
+                expect(register).toHaveBeenCalledTimes(2);
+
+                for (const subscription of testContext.subscriptions) {
+                    subscription?.dispose?.();
+                }
+                expect(dispose).toHaveBeenCalledTimes(2);
+            } finally {
+                settings.mockRestore();
+                register.mockRestore();
+            }
+        });
+
         it("should create a new ConfigEditor if one does not exist (zowe.configEditor)", async () => {
             // Need to call registerCommonCommands to register the commands and initialize the closure variable
             SharedInit.registerCommonCommands(testContext, {} as any);

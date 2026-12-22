@@ -9,31 +9,47 @@
  *
  */
 
-import { vi } from "vitest";
+import { it, vi } from "vitest";
 import * as vscode from "vscode";
 import type { IConfigLayer } from "@zowe/imperative";
-import { Gui } from "@zowe/zowe-explorer-api";
+import { Gui, ZoweScheme } from "@zowe/zowe-explorer-api";
+import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 import { createEditorConfig, createEditorConfigWithVault } from "../../../__mocks__/mockCreators/configEditor";
 import { ConfigEditorProfileOperations } from "../../../../src/utils/ConfigEditorProfileOperations";
 import { ConfigEditorSaveOperations } from "../../../../src/utils/ConfigEditorSaveOperations";
+import { FavoritePersistenceUtils } from "../../../../src/utils/FavoritePersistenceUtils";
+import { ProfileRenameGuard } from "../../../../src/utils/ProfileRenameGuard";
 import { ConfigUtils } from "../../../../src/utils/ConfigUtils";
 import { ConfigChangeHandlers } from "../../../../src/utils/ConfigChangeHandlers";
 import { createEditorStore } from "../../../../src/webviews/src/config-editor/store/editorStore";
 import type { SaveChangesMessage } from "../../../../src/utils/ConfigTypes";
 
+vi.mock("../../../../src/tools/ZoweLogger", () => ({ ZoweLogger: { warn: vi.fn() } }));
 vi.mock("../../../../src/configuration/Profiles", () => ({ Profiles: { getInstance: () => ({ refresh: vi.fn() }) } }));
 vi.mock("../../../../src/utils/FavoritePersistenceUtils", () => ({
     FavoritePersistenceUtils: {
         applyProfileRenameToStoredTreePersistence: vi.fn(),
-        fireAndForgetExplorerTreeRebuildAfterRename: vi.fn(),
+        rebuildSessionNodesAfterProfileRename: vi.fn(),
+        rebuildFavoritesTreesFromPersistence: vi.fn(),
     },
 }));
-vi.mock("@zowe/zowe-explorer-api", () => ({ Gui: { warningMessage: vi.fn() }, ZoweVsCodeExtension: {}, ProfilesCache: {}, FileManagement: {} }));
-vi.mock("vscode", () => ({
-    l10n: { t: (message: string) => message },
-    workspace: { fs: { readFile: vi.fn(), writeFile: vi.fn() }, textDocuments: [] },
-    Uri: { file: (fsPath: string) => ({ fsPath }) },
+const { folders, documents } = vi.hoisted(() => ({
+    folders: [] as vscode.WorkspaceFolder[],
+    documents: [] as Pick<vscode.TextDocument, "uri" | "isDirty">[],
 }));
+vi.mock("vscode", async () => {
+    const api = await import("../../../__mocks__/vscode");
+    return {
+        ...api,
+        workspace: {
+            ...api.workspace,
+            fs: { readFile: vi.fn(), writeFile: vi.fn() },
+            textDocuments: documents,
+            workspaceFolders: folders,
+            updateWorkspaceFolders: vi.fn(),
+        },
+    };
+});
 
 function setup(withVault = false, extraProfiles: IConfigLayer["properties"]["profiles"] = {}) {
     const layers: IConfigLayer[] = [
@@ -83,10 +99,132 @@ describe("ConfigEditorSaveOperations", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.clearAllMocks();
-        vi.mocked(Gui.warningMessage).mockResolvedValue(undefined);
+        vi.spyOn(Gui, "warningMessage").mockResolvedValue(undefined);
+        vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue([]);
+        folders.length = 0;
+        documents.length = 0;
     });
 
     afterEach(() => vi.unstubAllEnvs());
+
+    describe("profile references outside the Explorer trees", () => {
+        it.each([ZoweScheme.DS, ZoweScheme.USS])("warns before committing a parent rename for a %s workspace folder", async (scheme) => {
+            const { store, save, commit } = setup();
+            folders.push({ name: "Custom folder name", index: 0, uri: vscode.Uri.from({ scheme, path: "/base.leaf/TEST", query: "readonly=true" }) });
+            store.getState().handleRenameProfile("base", "renamed");
+
+            await expect(commit()).resolves.toBe(false);
+            expect(Gui.warningMessage).toHaveBeenCalledWith(expect.stringContaining("Continue renaming"), {
+                items: ["Rename Anyway"],
+                vsCodeOpts: { modal: true, detail: expect.stringContaining("base.leaf → renamed.leaf") },
+            });
+            expect(save).not.toHaveBeenCalled();
+            expect(vscode.workspace.fs.writeFile).not.toHaveBeenCalled();
+            expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).not.toHaveBeenCalled();
+            expect(store.getState().hasPendingChanges()).toBe(true);
+        });
+
+        it("shows one warning for all matching resources and leaves them untouched after confirmation", async () => {
+            const { store, commit, saved, configs } = setup();
+            const folder = { name: "Custom", index: 0, uri: vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/base.leaf" }) };
+            folders.push(folder);
+            documents.push({ uri: vscode.Uri.from({ scheme: ZoweScheme.USS, path: "/base.leaf/u/test" }), isDirty: false });
+            const rules = [{ profile: "base.leaf", ds: "TEST.**" }];
+            vi.mocked(SettingsConfig.getDirectValue).mockReturnValue(rules);
+            vi.mocked(Gui.warningMessage).mockResolvedValue("Rename Anyway");
+            store.getState().handleRenameProfile("base.leaf", "base.newleaf");
+
+            await expect(commit()).resolves.toBe(true);
+            expect(Gui.warningMessage).toHaveBeenCalledOnce();
+            const detail = vi.mocked(Gui.warningMessage).mock.calls[0][1].vsCodeOpts.detail;
+            expect(detail).toContain("Remove and re-add these workspace folders using the new profile name.\nCustom");
+            expect(detail).toContain("Reopen affected files");
+            expect(detail).toContain("zowe.readOnly.rules");
+            expect(saved.get(configs[0].configPath).profiles.base.profiles.newleaf).toBeDefined();
+            expect(vscode.workspace.updateWorkspaceFolders).not.toHaveBeenCalled();
+            expect(documents[0].uri.path).toBe("/base.leaf/u/test");
+            expect(rules[0].profile).toBe("base.leaf");
+        });
+
+        it.each([ZoweScheme.DS, ZoweScheme.USS])("prevents a rename while an affected %s file has unsaved edits", async (scheme) => {
+            const { store, save, commit } = setup();
+            documents.push({ uri: vscode.Uri.from({ scheme, path: "/base.leaf/TEST" }), isDirty: true });
+            store.getState().handleRenameProfile("base", "renamed");
+            await expect(commit()).rejects.toThrow("Save or close unsaved files");
+            expect(save).not.toHaveBeenCalled();
+            expect(Gui.warningMessage).not.toHaveBeenCalled();
+        });
+
+        it("ignores local files, unrelated profiles, global rules and similar profile names", async () => {
+            const { store, commit } = setup();
+            folders.push({ name: "[base] test", index: 0, uri: vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/base2/TEST" }) });
+            documents.push(
+                { uri: vscode.Uri.file("/base/TEST"), isDirty: true },
+                { uri: vscode.Uri.from({ scheme: ZoweScheme.USS, path: "/other/base" }), isDirty: true }
+            );
+            vi.mocked(SettingsConfig.getDirectValue).mockReturnValue([{ ds: "*" }, { profile: "base2" }, null]);
+            store.getState().handleRenameProfile("base", "renamed");
+            await expect(commit()).resolves.toBe(true);
+            expect(Gui.warningMessage).not.toHaveBeenCalled();
+        });
+
+        it("warns for an open member even when its data set is outside the workspace", async () => {
+            const { store, commit } = setup();
+            documents.push({ uri: vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/base.leaf/TEST.PDS/MEM1" }), isDirty: false });
+            store.getState().handleRenameProfile("base", "renamed");
+            await expect(commit()).resolves.toBe(false);
+            expect(Gui.warningMessage).toHaveBeenCalledOnce();
+        });
+
+        it("detects a profile-specific rule even with no open files or folders", async () => {
+            const { store, commit, save } = setup();
+            vi.mocked(SettingsConfig.getDirectValue).mockReturnValue([{ profile: "base.leaf" }]);
+            store.getState().handleRenameProfile("base", "renamed");
+            await expect(commit()).resolves.toBe(false);
+            expect(Gui.warningMessage).toHaveBeenCalledOnce();
+            expect(save).not.toHaveBeenCalled();
+        });
+    });
+
+    it("protects the original names from the first write until the trees finish rebuilding", async () => {
+        const { store, save, commit } = setup();
+        store.getState().handleRenameProfile("base", "renamed");
+        const persist = save.getMockImplementation();
+        save.mockImplementationOnce(async () => {
+            expect(ProfileRenameGuard.includes("base.leaf")).toBe(true);
+            expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).not.toHaveBeenCalled();
+            await persist();
+        });
+        let guardedDuringRefresh = false;
+        vi.mocked(FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence).mockImplementationOnce(async () => {
+            guardedDuringRefresh = ProfileRenameGuard.includes("base");
+        });
+
+        await expect(commit()).resolves.toBe(true);
+        expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).toHaveBeenCalledWith([
+            expect.objectContaining({ originalKey: "base", newKey: "renamed" }),
+        ]);
+        expect(guardedDuringRefresh).toBe(true);
+        expect(ProfileRenameGuard.includes("base")).toBe(false);
+    });
+
+    it("releases the guard without migrating references when a rename rolls back", async () => {
+        const { store, save, commit } = setup();
+        store.getState().handleRenameProfile("base", "renamed");
+        save.mockRejectedValueOnce(new Error("write failed"));
+        await expect(commit()).rejects.toThrow("original configuration was restored");
+        expect(FavoritePersistenceUtils.applyProfileRenameToStoredTreePersistence).not.toHaveBeenCalled();
+        expect(ProfileRenameGuard.includes("base")).toBe(false);
+    });
+
+    it("releases the guard and keeps a successful save if the tree refresh fails", async () => {
+        const { store, commit } = setup();
+        store.getState().handleRenameProfile("base", "renamed");
+        vi.mocked(FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence).mockRejectedValueOnce(new Error("refresh failed"));
+        await expect(commit()).resolves.toBe(true);
+        expect(FavoritePersistenceUtils.rebuildFavoritesTreesFromPersistence).toHaveBeenCalled();
+        expect(ProfileRenameGuard.includes("base")).toBe(false);
+    });
 
     describe.each([false, true])("credential loaded from vault: %s", (fromVault) => {
         it.each(["unrelated", "rename", "copy", "cut", "edit"])("preserves credential storage during %s", async (operation) => {

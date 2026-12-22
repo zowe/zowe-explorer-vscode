@@ -407,15 +407,26 @@ export class SharedInit {
             })
         );
 
-        // Offers a route into the visual editor while a team config is open as raw JSON.
-        context.subscriptions.push(
-            vscode.languages.registerCodeLensProvider(
+        let configCodeLens: vscode.Disposable | undefined;
+        const updateConfigCodeLens = (): void => {
+            if (!SettingsConfig.getDirectValue<boolean>(Constants.SETTINGS_CONFIG_CODE_LENS, true)) {
+                configCodeLens?.dispose();
+                configCodeLens = undefined;
+                return;
+            }
+            configCodeLens ??= vscode.languages.registerCodeLensProvider(
                 [
                     { scheme: "file", language: "json", pattern: "**/zowe.config*.json" },
                     { scheme: "file", language: "jsonc", pattern: "**/zowe.config*.json" },
                 ],
                 new ConfigEditorCodeLensProvider()
-            )
+            );
+        };
+        updateConfigCodeLens();
+        context.subscriptions.push(
+            new vscode.Disposable(() => {
+                configCodeLens?.dispose();
+            })
         );
 
         // Register functions & event listeners
@@ -458,6 +469,9 @@ export class SharedInit {
                 if (e.affectsConfiguration(Constants.SETTINGS_READ_ONLY_RULES)) {
                     await SharedTreeProviders.ds?.refresh();
                     await SharedTreeProviders.uss?.refresh();
+                }
+                if (e.affectsConfiguration(Constants.SETTINGS_CONFIG_CODE_LENS)) {
+                    updateConfigCodeLens();
                 }
             })
         );

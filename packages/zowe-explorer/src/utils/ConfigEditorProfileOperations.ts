@@ -212,13 +212,15 @@ export class ConfigEditorProfileOperations {
     }
 
     /** Stage the entire rename batch before any configuration or credential writes. */
-    public stageProfileRenames(renames: ProfileRenameEntry[], profInfo: ProfileInfo): void {
+    public stageProfileRenames(renames: ProfileRenameEntry[], profInfo: ProfileInfo): ProfileRenameEntry[] {
+        const staged: ProfileRenameEntry[] = [];
         for (const rename of this.prepareRenamesForProcessing(renames)) {
-            this.stageSingleRename(rename, profInfo.getTeamConfig());
+            if (this.stageSingleRename(rename, profInfo.getTeamConfig())) staged.push(rename);
         }
+        return staged;
     }
 
-    private stageSingleRename(rename: ProfileRenameEntry, teamConfig: Config): void {
+    private stageSingleRename(rename: ProfileRenameEntry, teamConfig: Config): boolean {
         const originalPath = ConfigEditorPathUtils.constructNestedProfilePath(rename.originalKey);
         const newPath = ConfigEditorPathUtils.constructNestedProfilePath(rename.newKey);
 
@@ -245,7 +247,7 @@ export class ConfigEditorProfileOperations {
         const siblings = sourceParents.reduce((group, name) => group?.[name]?.profiles, profiles);
         if (!siblings || !Object.prototype.hasOwnProperty.call(siblings, sourceName)) {
             // Pending changes for a newly created profile already target its effective name.
-            return;
+            return false;
         }
         this.validateProfileRename(profiles, rename);
 
@@ -258,6 +260,7 @@ export class ConfigEditorProfileOperations {
         }
 
         this.updateDefaultsAfterRename(teamConfig, rename);
+        return true;
     }
 
     public stageProfileOrder(profiles: IConfig["profiles"], { parentKey, names }: ProfileOrder): void {

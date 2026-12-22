@@ -565,9 +565,9 @@ export class Profiles extends ProfilesCache {
         }
         // Set Options according to profile management in use
 
-        const createNewConfig = "Create a New Team Configuration File";
-        const editConfig = "Edit Team Configuration File in Zowe Configuration Editor";
-        const openConfigJson = "Edit Team Configuration File via JSON";
+        const createNewConfig = vscode.l10n.t("Create a New Team Configuration File");
+        const editConfig = vscode.l10n.t("Edit Team Configuration File in Zowe Configuration Editor");
+        const openConfigJson = vscode.l10n.t("Edit Team Configuration File via JSON");
 
         const configPick = new FilterDescriptor("\uFF0B " + createNewConfig);
         const configEdit = new FilterDescriptor("\u270F " + editConfig);
@@ -589,9 +589,12 @@ export class Profiles extends ProfilesCache {
 
         const quickpick = Gui.createQuickPick();
         let addProfilePlaceholder = "";
-        const createNewInstruction = vscode.l10n.t(
-            "Select 'Create a New Team Configuration File' to define profiles, or 'Edit Team Configuration File in Zowe Configuration Editor' to update existing profiles"
-        );
+        const preferVisual = allProfiles.length > 0 && Profiles.useVisualConfigEditor;
+        const createNewInstruction = vscode.l10n.t({
+            message: "Select '{0}' to define profiles, or '{1}' to update existing profiles",
+            args: [createNewConfig, preferVisual ? editConfig : openConfigJson],
+            comment: ["The two placeholders are the create and edit actions in the Add Profile picker."],
+        });
         switch (zoweFileProvider.getTreeType()) {
             case PersistenceSchemaEnum.Dataset:
                 addProfilePlaceholder = vscode.l10n.t({
@@ -616,7 +619,8 @@ export class Profiles extends ProfilesCache {
                 });
         }
         if (allProfiles.length > 0) {
-            quickpick.items = [configPick, configEdit, configOpen, ...items];
+            const editors = preferVisual ? [configEdit, configOpen] : [configOpen, configEdit];
+            quickpick.items = [configPick, ...editors, ...items];
         } else {
             quickpick.items = [configPick, configOpen, ...items];
         }
@@ -684,6 +688,10 @@ export class Profiles extends ProfilesCache {
         }
     }
 
+    private static get useVisualConfigEditor(): boolean {
+        return SettingsConfig.getDirectValue<string>(Constants.SETTINGS_CONFIG_DEFAULT_EDITOR, "visual") !== "json";
+    }
+
     public async editSession(profileLoaded: imperative.IProfileLoaded): Promise<void> {
         let currentProfile: imperative.IProfAttrs;
         try {
@@ -696,8 +704,11 @@ export class Profiles extends ProfilesCache {
         // Normalize the path so it matches the resolved configPath stored in the webview
         const filePath = path.resolve(currentProfile.profLoc.osLoc[0]);
 
-        // Open the ConfigEditor webview with the selected profile pre-selected
-        await vscode.commands.executeCommand("zowe.configEditorWithProfile", profileLoaded.name, filePath, profileLoaded.type);
+        if (Profiles.useVisualConfigEditor) {
+            await vscode.commands.executeCommand("zowe.configEditorWithProfile", profileLoaded.name, filePath, profileLoaded.type);
+        } else {
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, profileLoaded.name);
+        }
     }
 
     public async getProfileType(): Promise<string> {
@@ -721,8 +732,7 @@ export class Profiles extends ProfilesCache {
     public async createZoweSchema(_zoweFileProvider: IZoweTree<IZoweTreeNode>): Promise<void> {
         ZoweLogger.trace("Profiles.createZoweSchema called.");
         try {
-            // Create team configuration and open in config editor
-            await ZoweVsCodeExtension.createTeamConfiguration(true);
+            await ZoweVsCodeExtension.createTeamConfiguration(Profiles.useVisualConfigEditor);
         } catch (err) {
             ZoweLogger.error(err);
             ZoweExplorerExtender.showZoweConfigError(err.message);

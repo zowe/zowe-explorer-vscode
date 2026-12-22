@@ -1964,6 +1964,26 @@
       "type": "object",
       "title": "%configuration.title%",
       "properties": {
+        "zowe.configurationEditor.defaultEditor": {
+          "type": "string",
+          "enum": [
+            "visual",
+            "json"
+          ],
+          "enumDescriptions": [
+            "%zowe.configurationEditor.defaultEditor.visual%",
+            "%zowe.configurationEditor.defaultEditor.json%"
+          ],
+          "default": "visual",
+          "description": "%zowe.configurationEditor.defaultEditor%",
+          "scope": "window"
+        },
+        "zowe.configurationEditor.codeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%zowe.configurationEditor.codeLens.enabled%",
+          "scope": "window"
+        },
         "zowe.readOnly.rules": {
           "type": "array",
           "default": [],

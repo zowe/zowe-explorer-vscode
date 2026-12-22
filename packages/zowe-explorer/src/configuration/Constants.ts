@@ -97,6 +97,8 @@ export class Constants {
     public static readonly SETTINGS_HISTORY_GROUP_BY_HOST = "zowe.settings.historyGroupByHost";
     public static readonly SETTINGS_MAX_SEARCH_HISTORY = "zowe.settings.maxSearchHistory";
     public static readonly SETTINGS_READ_ONLY_RULES = "zowe.readOnly.rules";
+    public static readonly SETTINGS_CONFIG_DEFAULT_EDITOR = "zowe.configurationEditor.defaultEditor";
+    public static readonly SETTINGS_CONFIG_CODE_LENS = "zowe.configurationEditor.codeLens.enabled";
     public static readonly READ_ONLY_CONTEXT = "_readonly";
     public static readonly WRITABLE_CONTEXT = "_writable";
     public static EXTENDER_CONFIG: imperative.ICommandProfileTypeConfiguration[] = [];
