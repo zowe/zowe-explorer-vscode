@@ -86,6 +86,7 @@ export namespace Definitions {
         uss: () => Promise<Types.IZoweUSSTreeType>;
         job: () => Promise<Types.IZoweJobTreeType>;
     };
+    export const favoriteFields = ["favorites", "memberFavorites", "vsamFavorites", "migratedFavorites"] as const;
     export type ZowePersistentFilter = {
         persistence: boolean;
         favorites: string[];
@@ -212,6 +213,8 @@ export namespace Definitions {
         V3_MIGRATION_STATUS = "zowe.v3MigrationStatus",
         DS_SEARCH_OPTIONS = "zowe.dsSearchOptions",
         DISPLAY_RELEASE_NOTES_VERSION = "zowe.displayReleaseNotes",
+        CONFIG_EDITOR_SETTINGS = "zowe.configEditor.settings",
+        CONFIG_EDITOR_TUTORIAL_SEEN = "zowe.configEditor.tutorialSeen",
         DS_DOWNLOAD_OPTIONS = "zowe.dsDownloadOptions",
         USS_DOWNLOAD_OPTIONS = "zowe.ussDownloadOptions",
     }

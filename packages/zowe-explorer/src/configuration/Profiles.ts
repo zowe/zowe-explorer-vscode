@@ -565,11 +565,13 @@ export class Profiles extends ProfilesCache {
         }
         // Set Options according to profile management in use
 
-        const createNewConfig = "Create a New Team Configuration File";
-        const editConfig = "Edit Team Configuration File";
+        const createNewConfig = vscode.l10n.t("Create a New Team Configuration File");
+        const editConfig = vscode.l10n.t("Edit Team Configuration File in Zowe Configuration Editor");
+        const openConfigJson = vscode.l10n.t("Edit Team Configuration File via JSON");
 
         const configPick = new FilterDescriptor("\uFF0B " + createNewConfig);
         const configEdit = new FilterDescriptor("\u270F " + editConfig);
+        const configOpen = new FilterDescriptor("\u{1F4C4} " + openConfigJson);
         const items: vscode.QuickPickItem[] = [];
         let mProfileInfo: imperative.ProfileInfo;
         try {
@@ -587,9 +589,12 @@ export class Profiles extends ProfilesCache {
 
         const quickpick = Gui.createQuickPick();
         let addProfilePlaceholder = "";
-        const createNewInstruction = vscode.l10n.t(
-            "Select 'Create a New Team Configuration File' to define profiles, or 'Edit Team Configuration File' to update existing profiles"
-        );
+        const preferVisual = allProfiles.length > 0 && Profiles.useVisualConfigEditor;
+        const createNewInstruction = vscode.l10n.t({
+            message: "Select '{0}' to define profiles, or '{1}' to update existing profiles",
+            args: [createNewConfig, preferVisual ? editConfig : openConfigJson],
+            comment: ["The two placeholders are the create and edit actions in the Add Profile picker."],
+        });
         switch (zoweFileProvider.getTreeType()) {
             case PersistenceSchemaEnum.Dataset:
                 addProfilePlaceholder = vscode.l10n.t({
@@ -614,9 +619,10 @@ export class Profiles extends ProfilesCache {
                 });
         }
         if (allProfiles.length > 0) {
-            quickpick.items = [configPick, configEdit, ...items];
+            const editors = preferVisual ? [configEdit, configOpen] : [configOpen, configEdit];
+            quickpick.items = [configPick, ...editors, ...items];
         } else {
-            quickpick.items = [configPick, ...items];
+            quickpick.items = [configPick, configOpen, ...items];
         }
         quickpick.placeholder = addProfilePlaceholder;
         quickpick.title = vscode.l10n.t("Add Profile to Tree");
@@ -635,7 +641,11 @@ export class Profiles extends ProfilesCache {
             return;
         }
         if (choice === configEdit) {
-            await this.editZoweConfigFile();
+            await this.editZoweConfigFile(true);
+            return;
+        }
+        if (choice === configOpen) {
+            await this.editZoweConfigFile(false);
             return;
         }
         let chosenProfile: string = "";
@@ -678,6 +688,10 @@ export class Profiles extends ProfilesCache {
         }
     }
 
+    private static get useVisualConfigEditor(): boolean {
+        return SettingsConfig.getDirectValue<string>(Constants.SETTINGS_CONFIG_DEFAULT_EDITOR, "visual") !== "json";
+    }
+
     public async editSession(profileLoaded: imperative.IProfileLoaded): Promise<void> {
         let currentProfile: imperative.IProfAttrs;
         try {
@@ -687,8 +701,14 @@ export class Profiles extends ProfilesCache {
             ZoweExplorerExtender.showZoweConfigError(err.message);
             return;
         }
-        const filePath = currentProfile.profLoc.osLoc[0];
-        await this.openConfigFile(filePath);
+        // Normalize the path so it matches the resolved configPath stored in the webview
+        const filePath = path.resolve(currentProfile.profLoc.osLoc[0]);
+
+        if (Profiles.useVisualConfigEditor) {
+            await vscode.commands.executeCommand("zowe.configEditorWithProfile", profileLoaded.name, filePath, profileLoaded.type);
+        } else {
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, profileLoaded.name);
+        }
     }
 
     public async getProfileType(): Promise<string> {
@@ -712,7 +732,7 @@ export class Profiles extends ProfilesCache {
     public async createZoweSchema(_zoweFileProvider: IZoweTree<IZoweTreeNode>): Promise<void> {
         ZoweLogger.trace("Profiles.createZoweSchema called.");
         try {
-            await ZoweVsCodeExtension.createTeamConfiguration();
+            await ZoweVsCodeExtension.createTeamConfiguration(Profiles.useVisualConfigEditor);
         } catch (err) {
             ZoweLogger.error(err);
             ZoweExplorerExtender.showZoweConfigError(err.message);
@@ -733,12 +753,16 @@ export class Profiles extends ProfilesCache {
         return existingLayers;
     }
 
-    public async editZoweConfigFile(): Promise<void> {
+    public async editZoweConfigFile(openInEditor: boolean = false): Promise<void> {
         ZoweLogger.trace("Profiles.editZoweConfigFile called.");
         const existingLayers = await this.uniqueExistingLayers();
         if (existingLayers.length === 1) {
-            await this.openConfigFile(existingLayers[0].path);
-            Gui.showMessage(this.manualEditMsg);
+            if (openInEditor) {
+                await vscode.commands.executeCommand("zowe.configEditorWithProfile", "", existingLayers[0].path, "");
+            } else {
+                await this.openConfigFile(existingLayers[0].path);
+                Gui.showMessage(this.manualEditMsg);
+            }
         }
         if (existingLayers && existingLayers.length > 1) {
             const choice = await this.getConfigLocationPrompt("edit");
@@ -746,18 +770,30 @@ export class Profiles extends ProfilesCache {
                 case "project":
                     for (const file of existingLayers) {
                         if (!file.global) {
-                            await this.openConfigFile(file.path);
+                            if (openInEditor) {
+                                await vscode.commands.executeCommand("zowe.configEditorWithProfile", "", file.path, "");
+                            } else {
+                                await this.openConfigFile(file.path);
+                            }
                         }
                     }
-                    Gui.showMessage(this.manualEditMsg);
+                    if (!openInEditor) {
+                        Gui.showMessage(this.manualEditMsg);
+                    }
                     break;
                 case "global":
                     for (const file of existingLayers) {
                         if (file.global) {
-                            await this.openConfigFile(file.path);
+                            if (openInEditor) {
+                                await vscode.commands.executeCommand("zowe.configEditorWithProfile", "", file.path, "");
+                            } else {
+                                await this.openConfigFile(file.path);
+                            }
                         }
                     }
-                    Gui.showMessage(this.manualEditMsg);
+                    if (!openInEditor) {
+                        Gui.showMessage(this.manualEditMsg);
+                    }
                     break;
                 default:
                     Gui.showMessage(this.profilesOpCancelled);

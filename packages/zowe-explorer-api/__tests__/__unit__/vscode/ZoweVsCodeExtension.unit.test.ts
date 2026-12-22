@@ -1215,4 +1215,162 @@ describe("ZoweVsCodeExtension", () => {
             ).toEqual(true);
         });
     });
+
+    describe("openConfigFileWithProfile", () => {
+        const configWithSimpleProfile = `{
+  "profiles": {
+    "base": {
+      "type": "base",
+      "properties": {}
+    }
+  }
+}`;
+
+        const configWithNestedProfile = `{
+  "profiles": {
+    "lpar1": {
+      "properties": {
+        "host": "example.com"
+      },
+      "profiles": {
+        "zosmf": {
+          "type": "zosmf",
+          "properties": {}
+        }
+      }
+    }
+  }
+}`;
+
+        const configWithMultipleProfiles = `{
+  "profiles": {
+    "base": {
+      "type": "base",
+      "properties": {}
+    },
+    "zosmf": {
+      "type": "zosmf",
+      "properties": {
+        "host": "example.com"
+      }
+    }
+  }
+}`;
+
+        const mockEditor = {
+            selection: {} as vscode.Selection,
+            revealRange: vi.fn(),
+        };
+
+        beforeEach(() => {
+            vi.clearAllMocks();
+        });
+
+        it("should open config file and highlight a simple top-level profile", async () => {
+            const filePath = "/test/zowe.config.json";
+            const mockDocument = {
+                getText: () => configWithSimpleProfile,
+            };
+            const revealRangeSpy = vi.fn();
+            const editorWithSpy = { selection: {} as vscode.Selection, revealRange: revealRangeSpy };
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(mockDocument as any);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(editorWithSpy as any);
+            const infoMessageSpy = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "base");
+
+            expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(filePath);
+            expect(Gui.showTextDocument).toHaveBeenCalledWith(mockDocument, { preview: false });
+            expect(revealRangeSpy).toHaveBeenCalled();
+            expect(infoMessageSpy).not.toHaveBeenCalled();
+        });
+
+        it("should open config file and highlight a nested profile", async () => {
+            const filePath = "/test/zowe.config.json";
+            const mockDocument = {
+                getText: () => configWithNestedProfile,
+            };
+            const revealRangeSpy = vi.fn();
+            const editorWithSpy = { selection: {} as vscode.Selection, revealRange: revealRangeSpy };
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(mockDocument as any);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(editorWithSpy as any);
+            const infoMessageSpy = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "lpar1.zosmf");
+
+            expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(filePath);
+            const position = new vscode.Position(7, 15);
+            expect(editorWithSpy.selection).toEqual(new vscode.Selection(position, position));
+            expect(revealRangeSpy).toHaveBeenCalledWith(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
+            expect(infoMessageSpy).not.toHaveBeenCalled();
+        });
+
+        it("does not treat a sibling as a child of a profile without nested profiles", async () => {
+            const document = { getText: () => configWithMultipleProfiles } as vscode.TextDocument;
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(document);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(mockEditor as unknown as vscode.TextEditor);
+            const info = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile("/test/zowe.config.json", "base.zosmf");
+
+            expect(info).toHaveBeenCalledWith('Profile "base.zosmf" not found in the config file.');
+            expect(mockEditor.revealRange).not.toHaveBeenCalled();
+        });
+
+        it("should open config file and highlight profile when multiple profiles exist", async () => {
+            const filePath = "/test/zowe.config.json";
+            const mockDocument = {
+                getText: () => configWithMultipleProfiles,
+            };
+            const revealRangeSpy = vi.fn();
+            const editorWithSpy = { selection: {} as vscode.Selection, revealRange: revealRangeSpy };
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(mockDocument as any);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(editorWithSpy as any);
+            const infoMessageSpy = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "zosmf");
+
+            expect(revealRangeSpy).toHaveBeenCalled();
+            expect(infoMessageSpy).not.toHaveBeenCalled();
+        });
+
+        it("should show info message when profile is not found", async () => {
+            const filePath = "/test/zowe.config.json";
+            const mockDocument = {
+                getText: () => configWithSimpleProfile,
+            };
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(mockDocument as any);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(mockEditor as any);
+            const infoMessageSpy = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "nonexistent");
+
+            expect(infoMessageSpy).toHaveBeenCalledWith('Profile "nonexistent" not found in the config file.');
+            expect(mockEditor.revealRange).not.toHaveBeenCalled();
+        });
+
+        it("should show info message when nested profile is not found", async () => {
+            const filePath = "/test/zowe.config.json";
+            const mockDocument = {
+                getText: () => configWithNestedProfile,
+            };
+            vi.spyOn(vscode.workspace, "openTextDocument").mockResolvedValue(mockDocument as any);
+            vi.spyOn(Gui, "showTextDocument").mockResolvedValue(mockEditor as any);
+            const infoMessageSpy = vi.spyOn(Gui, "infoMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "lpar1.nonexistent");
+
+            expect(infoMessageSpy).toHaveBeenCalledWith('Profile "lpar1.nonexistent" not found in the config file.');
+        });
+
+        it.each([new Error("File not found"), "File not found"])("reports the file path when opening fails with %s", async (openError) => {
+            const filePath = "/test/missing.config.json";
+            vi.spyOn(vscode.workspace, "openTextDocument").mockRejectedValue(openError);
+            const errorMessageSpy = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.openConfigFileWithProfile(filePath, "base");
+
+            expect(errorMessageSpy).toHaveBeenCalledWith(`Error opening file: ${filePath}: File not found`);
+        });
+    });
 });

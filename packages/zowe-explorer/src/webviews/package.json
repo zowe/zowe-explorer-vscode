@@ -20,6 +20,7 @@
   "dependencies": {
     "@szhsin/react-menu": "^4.2.2",
     "@types/vscode-webview": "^1.57.5",
+    "@vscode-elements/react-elements": "^2.4.0",
     "@vscode-elements/elements": "^2.5.1",
     "@vscode/codicons": "^0.0.36",
     "ag-grid-community": "^34.0.0",
@@ -29,7 +30,8 @@
     "marked": "^15.0.12",
     "preact": "^10.22.0",
     "preact-render-to-string": "^6.5.7",
-    "uuid": "^14.0.0"
+    "uuid": "^14.0.0",
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.1",

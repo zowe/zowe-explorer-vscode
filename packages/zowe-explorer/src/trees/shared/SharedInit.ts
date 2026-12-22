@@ -53,6 +53,9 @@ import { SharedUtils } from "./SharedUtils";
 import { SharedContext } from "./SharedContext";
 import { TreeViewUtils } from "../../utils/TreeViewUtils";
 import { CertificateWizard } from "../../utils/CertificateWizard";
+import { ConfigEditor } from "../../utils/ConfigEditor";
+import { ConfigEditorCodeLensProvider } from "../../utils/ConfigEditorCodeLensProvider";
+import { ConfigUtils } from "../../utils/ConfigUtils";
 import { ZosConsoleViewProvider } from "../../zosconsole/ZosConsolePanel";
 import { ZoweUriHandler } from "../../utils/UriHandler";
 import { TroubleshootError } from "../../utils/TroubleshootError";
@@ -278,8 +281,151 @@ export class SharedInit {
         );
 
         context.subscriptions.push(
+            vscode.commands.registerCommand("zowe.configEditor", async (opts?: vscode.Uri) => {
+                // When invoked from the editor/explorer context menu, opts is the clicked config file's URI.
+                const configPath = opts instanceof vscode.Uri ? opts.fsPath : undefined;
+
+                // Capture the active editor and its cursor synchronously right now — before any
+                // async work or focus changes caused by the context menu closing.
+                const activeEditorAtInvocation = vscode.window.activeTextEditor;
+
+                // Attempt to resolve profile/property from the editor cursor position
+                const cursorContext = configPath ? SharedInit.resolveZoweConfigCursorContext(configPath, activeEditorAtInvocation) : undefined;
+                const profileName = cursorContext?.profileName ?? "";
+                const profileType = cursorContext?.profileType ?? "";
+                const propertyKey = cursorContext?.propertyKey;
+
+                // Check if there's already an open ConfigEditor
+                if (existingConfigEditor && existingConfigEditor.panel) {
+                    // Reuse existing ConfigEditor
+                    existingConfigEditor.panel.reveal();
+
+                    if (configPath) {
+                        await existingConfigEditor.panel.webview.postMessage({
+                            command: "INITIAL_SELECTION",
+                            profileName,
+                            configPath,
+                            profileType,
+                            propertyKey,
+                        });
+                        // Not stored on initialSelection: it's already been posted directly above, and if left set
+                        // it would be replayed by handleConfigurationsReady on the next unrelated save's refresh.
+                        existingConfigEditor.initialSelection = undefined;
+                    }
+
+                    return existingConfigEditor;
+                } else {
+                    // Create new ConfigEditor, passing selection so it's set before GET_PROFILES fires
+                    const configEditor = new ConfigEditor(context, configPath ? { profileName, configPath, profileType, propertyKey } : undefined);
+
+                    // Track this instance
+                    existingConfigEditor = configEditor;
+
+                    // Set up disposal tracking
+                    configEditor.panel.onDidDispose(() => {
+                        existingConfigEditor = null;
+                    });
+
+                    return configEditor;
+                }
+            })
+        );
+
+        // Track the existing ConfigEditor instance
+        let existingConfigEditor: ConfigEditor | null = null;
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("zowe.configEditorWithProfile", async (profileName: string, configPath: string, profileType: string) => {
+                const activeEditorAtInvocation = vscode.window.activeTextEditor;
+                const cursorContext = SharedInit.resolveZoweConfigCursorContext(configPath, activeEditorAtInvocation);
+                const propertyKey = cursorContext?.profileName === profileName ? cursorContext.propertyKey : undefined;
+
+                // Check if there's already an open ConfigEditor
+                if (existingConfigEditor && existingConfigEditor.panel) {
+                    // Reveal the existing panel
+                    existingConfigEditor.panel.reveal();
+
+                    // Send the initial selection to the existing webview
+                    await existingConfigEditor.panel.webview.postMessage({
+                        command: "INITIAL_SELECTION",
+                        profileName: profileName,
+                        configPath: configPath,
+                        profileType: profileType,
+                        propertyKey,
+                    });
+                    // Not stored on initialSelection: it's already been posted directly above, and if left set
+                    // it would be replayed by handleConfigurationsReady on the next unrelated save's refresh.
+                    existingConfigEditor.initialSelection = undefined;
+
+                    return existingConfigEditor;
+                } else {
+                    // Create new ConfigEditor, passing selection so it's set before GET_PROFILES fires
+                    const configEditor = new ConfigEditor(context, { profileName, configPath, profileType, propertyKey });
+
+                    // Track this instance
+                    existingConfigEditor = configEditor;
+
+                    // Set up disposal tracking
+                    configEditor.panel.onDidDispose(() => {
+                        existingConfigEditor = null;
+                    });
+
+                    // Keep the webview open for editing
+                    return configEditor;
+                }
+            })
+        );
+
+        context.subscriptions.push(
             vscode.commands.registerCommand("zowe.executeNavCallback", async (callback: () => void | PromiseLike<void>) => {
                 await callback();
+            })
+        );
+
+        // Config Editor refresh and save commands
+        context.subscriptions.push(
+            vscode.commands.registerCommand("zowe.configEditor.refresh", async () => {
+                // Find the active config editor webview and send refresh command
+                if (existingConfigEditor?.panel?.visible) {
+                    await existingConfigEditor.panel.webview.postMessage({ command: "REFRESH" });
+                }
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("zowe.configEditor.save", async () => {
+                // Find the active config editor webview and send save command
+                if (existingConfigEditor?.panel?.visible) {
+                    await existingConfigEditor.panel.webview.postMessage({ command: "SAVE" });
+                }
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("zowe.openTeamConfigJson", async () => {
+                await Profiles.getInstance().editZoweConfigFile(false);
+            })
+        );
+
+        let configCodeLens: vscode.Disposable | undefined;
+        const updateConfigCodeLens = (): void => {
+            if (!SettingsConfig.getDirectValue<boolean>(Constants.SETTINGS_CONFIG_CODE_LENS, true)) {
+                configCodeLens?.dispose();
+                configCodeLens = undefined;
+                return;
+            }
+            configCodeLens ??= vscode.languages.registerCodeLensProvider(
+                [
+                    { scheme: "file", language: "json", pattern: "**/zowe.config*.json" },
+                    { scheme: "file", language: "jsonc", pattern: "**/zowe.config*.json" },
+                ],
+                new ConfigEditorCodeLensProvider()
+            );
+        };
+        updateConfigCodeLens();
+        context.subscriptions.push(
+            new vscode.Disposable(() => {
+                configCodeLens?.dispose();
             })
         );
 
@@ -323,6 +469,9 @@ export class SharedInit {
                 if (e.affectsConfiguration(Constants.SETTINGS_READ_ONLY_RULES)) {
                     await SharedTreeProviders.ds?.refresh();
                     await SharedTreeProviders.uss?.refresh();
+                }
+                if (e.affectsConfiguration(Constants.SETTINGS_CONFIG_CODE_LENS)) {
+                    updateConfigCodeLens();
                 }
             })
         );
@@ -543,6 +692,21 @@ export class SharedInit {
                 deserializeWebviewPanel(panel) {
                     if (panel.title.startsWith(Constants.RELEASE_NOTES_PANEL_TITLE) || panel.title.startsWith(Constants.SHARED_HISTORY_PANEL_TITLE)) {
                         panel.dispose();
+                    } else if (panel.title === vscode.l10n.t("Config Editor") || panel.title.startsWith(vscode.l10n.t("Config Editor"))) {
+                        // For ConfigEditor, dispose the restored panel and create a new one
+                        // to ensure proper initialization and state management
+                        panel.dispose();
+
+                        // Create a new ConfigEditor instance
+                        const configEditor = new ConfigEditor(context);
+
+                        // Set up disposal tracking
+                        configEditor.panel.onDidDispose(() => {
+                            existingConfigEditor = null;
+                        });
+
+                        // Track this instance
+                        existingConfigEditor = configEditor;
                     }
                     return Promise.resolve();
                 },
@@ -739,5 +903,215 @@ export class SharedInit {
         await SettingsConfig.standardizeSettings();
         ZoweLogger.info(vscode.l10n.t(`Zowe Explorer has activated successfully.`));
         Constants.ACTIVATED = true;
+    }
+
+    /**
+     * Resolves the profile name, profile type, and property key at the editor's current cursor
+     * position inside a zowe.config*.json file.
+     *
+     * Scans the text above the cursor line to find:
+     *   - the nearest enclosing "profiles" > "<name>" block  → profileName
+     *   - optionally the "properties" > "<key>" line         → propertyKey
+     * Then reads the parsed JSON for the profile's type.
+     *
+     * @param configPath The fsPath of the config file (used to match the active editor).
+     * @returns `{ profileName, profileType, propertyKey? }` or `undefined` when the cursor
+     *          is not inside a profiles block.
+     */
+    public static resolveZoweConfigCursorContext(
+        configPath: string,
+        capturedEditor?: vscode.TextEditor
+    ): { profileName: string; profileType: string; propertyKey?: string } | undefined {
+        // Find the active text editor regardless of path-separator style.
+        const normalize = (p: string): string => p.replace(/\\/g, "/").toLowerCase();
+        // Prefer the pre-captured editor (passed synchronously at command-invocation time before
+        // focus shifts away). Fall back to visibleTextEditors / activeTextEditor for other callers.
+        const editor =
+            capturedEditor ??
+            vscode.window.visibleTextEditors.find((e) => normalize(e.document.uri.fsPath) === normalize(configPath)) ??
+            vscode.window.activeTextEditor;
+        if (!editor) return undefined;
+        if (normalize(editor.document.uri.fsPath) !== normalize(configPath)) return undefined;
+
+        const text = editor.document.getText();
+        const cursorLine = editor.selection.active.line; // 0-based
+
+        // Parse the full JSON once to look up types.
+        // zowe.config.json files may contain JSONC-style comments and trailing commas —
+        // strip them before parsing so JSON.parse doesn't fail.
+        // The stripping must respect string boundaries so that sequences like "https://..."
+        // inside quoted values are not mistakenly treated as comments.
+        const stripped = ConfigUtils.stripJsoncToJson(text);
+        let json: Record<string, any>;
+        try {
+            json = JSON.parse(stripped);
+        } catch {
+            return undefined;
+        }
+
+        // Split into lines; we scan upward from the cursor to find enclosing keys.
+        const lines = text.split("\n");
+
+        // We track brace depth relative to where we find context keys.
+        // Strategy: scan every line from the cursor upward, tracking brace/bracket balance,
+        // looking for the pattern:   "<key>": {
+        // When we find one at a depth that encloses our cursor, that's our context key.
+
+        // First pass: find all "key": { positions and their char offsets.
+        // We represent each as { line, key, openBraceOffset }.
+        interface KeyEntry {
+            line: number;
+            col: number;
+            key: string;
+        }
+        const keyEntries: KeyEntry[] = [];
+        // Match lines like:    "someKey": {   or   "someKey": [
+        const keyLineRe = /^\s*"([^"\\]*)"\s*:\s*[{[]/;
+        for (let ln = 0; ln < lines.length; ln++) {
+            const m = keyLineRe.exec(lines[ln]);
+            if (m) {
+                keyEntries.push({ line: ln, col: lines[ln].indexOf('"'), key: m[1] });
+            }
+        }
+
+        // Compute char offset of the cursor position.
+        const cursorOffset = editor.document.offsetAt(editor.selection.active);
+
+        // Also detect the property key on the cursor's own line or the line of a "key": value pair.
+        // Pattern:  "someKey": <primitive>   — the cursor sits on this line.
+        const cursorLineText = lines[cursorLine] ?? "";
+        const propLineRe = /^\s*"([^"\\]*)"\s*:/;
+        const propMatch = propLineRe.exec(cursorLineText);
+        const cursorLineKey = propMatch ? propMatch[1] : undefined;
+
+        // To find the enclosing structural keys we need brace counting.
+        // Build a map: charOffset → brace depth.
+        // Then for each key entry, its "scope" is from its open-brace to its matching close-brace.
+        // We find all key entries whose scope contains the cursor offset,
+        // and take the deepest-nested ones in order.
+
+        // Build charOffset → brace depth array (skip characters inside strings).
+        const braceDepthAt: number[] = new Array(text.length + 1).fill(0);
+        // Also record, for each open-brace offset, the offset of its matching close-brace.
+        const closeBraceOf: Map<number, number> = new Map();
+        const openStack: number[] = [];
+        let depth = 0;
+        let inStr = false;
+        let escaped = false;
+        for (let ci = 0; ci < text.length; ci++) {
+            const ch = text[ci];
+            braceDepthAt[ci] = depth;
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (ch === "\\" && inStr) {
+                escaped = true;
+                continue;
+            }
+            if (ch === '"') {
+                inStr = !inStr;
+                continue;
+            }
+            if (inStr) continue;
+            if (ch === "{" || ch === "[") {
+                openStack.push(ci);
+                depth++;
+            } else if (ch === "}" || ch === "]") {
+                depth--;
+                const openPos = openStack.pop();
+                if (openPos !== undefined) {
+                    closeBraceOf.set(openPos, ci);
+                }
+            }
+        }
+        braceDepthAt[text.length] = depth;
+
+        // For each "key": { entry, find the exact open-brace offset.
+        // The key truly encloses the cursor only when:
+        //   openOffset < cursorOffset < closeBraceOffset
+        interface ScopedKey {
+            key: string;
+            depthAtOpen: number;
+            openOffset: number;
+        }
+        const enclosingKeys: ScopedKey[] = [];
+
+        for (const entry of keyEntries) {
+            const entryLineStart = lines.slice(0, entry.line).reduce((sum, l) => sum + l.length + 1, 0);
+            const lineText = lines[entry.line];
+            const openIdx = lineText.search(/[{[]/);
+            if (openIdx === -1) continue;
+            const openOffset = entryLineStart + openIdx;
+
+            // Treat the cursor being anywhere on "key": { line as being inside that block.
+            const lineEnd = entryLineStart + lineText.length;
+            const cursorOnThisLine = cursorOffset >= entryLineStart && cursorOffset <= lineEnd;
+            if (openOffset > cursorOffset && !cursorOnThisLine) continue;
+
+            const closeOffset = closeBraceOf.get(openOffset);
+            if (closeOffset === undefined || (closeOffset < cursorOffset && !cursorOnThisLine)) continue;
+
+            const depthInside = braceDepthAt[openOffset] + 1;
+            enclosingKeys.push({ key: entry.key, depthAtOpen: depthInside, openOffset });
+        }
+
+        // Sort by depth (shallowest first) so we get root → ... → deepest ancestor.
+        enclosingKeys.sort((a, b) => a.depthAtOpen - b.depthAtOpen);
+
+        // Build the logical path: we want entries matching
+        //   profiles > <name1> [> profiles > <name2> > ...] [> properties > <key>]
+        // Extract them from the sorted (shallow-first) enclosing keys to build the full
+        // dot-qualified profile path (e.g. "parent.child") and optional property key.
+
+        const profilesIdx = enclosingKeys.findIndex((k) => k.key === "profiles");
+        if (profilesIdx === -1) return undefined;
+
+        // Walk the enclosing keys from the first "profiles" entry, alternating
+        // "profiles" / <name> pairs to collect all levels of nesting.
+        const profileParts: string[] = [];
+        let i = profilesIdx;
+        while (i < enclosingKeys.length) {
+            if (enclosingKeys[i].key !== "profiles") break;
+            i++; // step past "profiles"
+            if (i >= enclosingKeys.length || enclosingKeys[i].key === "profiles" || enclosingKeys[i].key === "properties") break;
+            profileParts.push(enclosingKeys[i].key); // profile name at this level
+            i++; // step past the name — next should be "profiles" (deeper nesting) or "properties"
+        }
+
+        if (profileParts.length === 0) return undefined;
+
+        // The full dot-qualified profile key as the webview uses it.
+        const profileName = profileParts.join(".");
+
+        // Resolve profile type from parsed JSON by traversing the nested profile structure.
+        let profileData: Record<string, any> | undefined = json?.profiles;
+        for (const part of profileParts) {
+            profileData = profileData?.[part];
+            // Each level except the last is accessed via its .profiles sub-key.
+            if (profileParts.indexOf(part) < profileParts.length - 1) {
+                profileData = (profileData as any)?.profiles;
+            }
+        }
+        const profileType: string = typeof profileData?.type === "string" ? profileData.type : "";
+
+        // Remaining enclosing keys after the last profile name entry.
+        const afterLastName = enclosingKeys.slice(profilesIdx + profileParts.length * 2);
+        const propertiesIdx = afterLastName.findIndex((k) => k.key === "properties");
+
+        let propertyKey: string | undefined;
+        if (propertiesIdx !== -1) {
+            // If there's a deeper enclosing key after "properties", that's a sub-object key.
+            const deeperKey = afterLastName[propertiesIdx + 1];
+            if (deeperKey) {
+                // Cursor is inside a sub-object value — use the sub-object's key name.
+                propertyKey = deeperKey.key;
+            } else if (cursorLineKey && cursorLineKey !== "properties") {
+                // Cursor is directly on a property line inside "properties": { }
+                propertyKey = cursorLineKey;
+            }
+        }
+
+        return { profileName, profileType, propertyKey };
     }
 }

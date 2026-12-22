@@ -48,6 +48,14 @@ export class ZoweLocalStorage {
             ? ZoweLocalStorage.workspaceState.update(key, value)
             : ZoweLocalStorage.globalState.update(key, value);
     }
+
+    /**
+     * Whether a persistence schema key is stored in workspace memento (getValue prefers workspace over global when set).
+     * Writes must use the same scope or changes will not round-trip with reads.
+     */
+    public static isPersistenceKeyInWorkspace(schema: PersistenceSchemaEnum): boolean {
+        return ZoweLocalStorage.workspaceState?.keys().includes(schema) ?? false;
+    }
 }
 
 /**
@@ -68,6 +76,8 @@ export class LocalStorageAccess extends ZoweLocalStorage {
         [Definitions.LocalStorageKey.ENCODING_HISTORY]: StorageAccessLevel.Read | StorageAccessLevel.Write,
         [Definitions.LocalStorageKey.DS_SEARCH_OPTIONS]: StorageAccessLevel.Read | StorageAccessLevel.Write,
         [Definitions.LocalStorageKey.DISPLAY_RELEASE_NOTES_VERSION]: StorageAccessLevel.Read | StorageAccessLevel.Write,
+        [Definitions.LocalStorageKey.CONFIG_EDITOR_SETTINGS]: StorageAccessLevel.Read | StorageAccessLevel.Write,
+        [Definitions.LocalStorageKey.CONFIG_EDITOR_TUTORIAL_SEEN]: StorageAccessLevel.Read | StorageAccessLevel.Write,
         [Definitions.LocalStorageKey.DS_DOWNLOAD_OPTIONS]: StorageAccessLevel.Read | StorageAccessLevel.Write,
         [Definitions.LocalStorageKey.USS_DOWNLOAD_OPTIONS]: StorageAccessLevel.Read | StorageAccessLevel.Write,
         [PersistenceSchemaEnum.Dataset]: StorageAccessLevel.Read | StorageAccessLevel.Write,

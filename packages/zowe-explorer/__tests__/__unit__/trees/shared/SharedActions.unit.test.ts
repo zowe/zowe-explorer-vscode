@@ -42,6 +42,7 @@ import { IconUtils } from "../../../../src/icons/IconUtils";
 import { IconGenerator } from "../../../../src/icons/IconGenerator";
 import { SharedTreeProviders } from "../../../../src/trees/shared/SharedTreeProviders";
 import { ReadOnlyManagement } from "../../../../src/management/ReadOnlyManagement";
+import { ProfileRenameGuard } from "../../../../src/utils/ProfileRenameGuard";
 import { TreeViewUtils } from "../../../../src/utils/TreeViewUtils";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 import { ZoweExplorerExtender } from "../../../../src/extending/ZoweExplorerExtender";
@@ -81,6 +82,7 @@ function createGlobalMocks() {
             return callback(progress, token);
         }),
         configurable: true,
+        writable: true,
     });
 
     Object.defineProperty(Gui, "setStatusBarMessage", {
@@ -88,22 +90,25 @@ function createGlobalMocks() {
             dispose: vi.fn(),
         }),
         configurable: true,
+        writable: true,
     });
     Object.defineProperty(vscode.window, "createTreeView", {
         value: vi.fn().mockReturnValue({ onDidCollapseElement: vi.fn() }),
         configurable: true,
+        writable: true,
     });
-    Object.defineProperty(vscode.workspace, "getConfiguration", { value: vi.fn(), configurable: true });
-    Object.defineProperty(vscode.window, "showInformationMessage", { value: vi.fn(), configurable: true });
-    Object.defineProperty(vscode.window, "showInputBox", { value: vi.fn(), configurable: true });
-    Object.defineProperty(vscode.window, "showErrorMessage", { value: vi.fn(), configurable: true });
-    Object.defineProperty(Gui, "showMessage", { value: vi.fn(), configurable: true });
-    Object.defineProperty(Gui, "resolveQuickPick", { value: vi.fn(), configurable: true });
-    Object.defineProperty(Gui, "createQuickPick", { value: vi.fn(), configurable: true });
-    Object.defineProperty(vscode, "ProgressLocation", { value: globalMocks.ProgressLocation, configurable: true });
+    Object.defineProperty(vscode.workspace, "getConfiguration", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(vscode.window, "showInformationMessage", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(vscode.window, "showInputBox", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(vscode.window, "showErrorMessage", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(Gui, "showMessage", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(Gui, "resolveQuickPick", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(Gui, "createQuickPick", { value: vi.fn(), configurable: true, writable: true });
+    Object.defineProperty(vscode, "ProgressLocation", { value: globalMocks.ProgressLocation, configurable: true, writable: true });
     Object.defineProperty(Profiles, "getInstance", {
         value: vi.fn().mockReturnValue(createInstanceOfProfile(globalMocks.imperativeProfile)),
         configurable: true,
+        writable: true,
     });
     Object.defineProperty(SettingsConfig, "getDirectValue", {
         value: createGetConfigMock({
@@ -111,6 +116,7 @@ function createGlobalMocks() {
             "zowe.jobs.default.sort": Sorting.JobSortOpts.Id,
         }),
         configurable: true,
+        writable: true,
     });
     vi.spyOn(zosfiles.Download, "ussFile").mockResolvedValue({
         success: true,
@@ -148,6 +154,16 @@ describe("Shared Actions Unit Tests - Function searchInAllLoadedItems", () => {
         };
         return newMocks;
     }
+
+    const originalGetInstance = Profiles.getInstance;
+    afterEach(() => {
+        Object.defineProperty(Profiles, "getInstance", {
+            value: originalGetInstance,
+            configurable: true,
+            writable: true,
+        });
+        vi.restoreAllMocks();
+    });
 
     afterAll(() => vi.restoreAllMocks());
 
@@ -747,6 +763,8 @@ describe("Shared Actions Unit Tests - Function resetValidationSettings", () => {
                     checkProfileValidationSetting: blockMocks.mockCheckProfileValidationSetting.mockReturnValue(false),
                 };
             }),
+            configurable: true,
+            writable: true,
         });
         const response = await SharedActions.resetValidationSettings(testNode, false);
         expect(response.contextValue).toContain(`${Constants.VALIDATE_SUFFIX}false`);
@@ -766,6 +784,8 @@ describe("Shared Actions Unit Tests - Function resetValidationSettings", () => {
                     checkProfileValidationSetting: blockMocks.mockCheckProfileValidationSetting.mockReturnValue(true),
                 };
             }),
+            configurable: true,
+            writable: true,
         });
         const response = await SharedActions.resetValidationSettings(testNode, true);
         expect(response.contextValue).toContain(`${Constants.VALIDATE_SUFFIX}true`);
@@ -779,37 +799,48 @@ describe("Shared Actions Unit Tests - Function refreshAll", () => {
 
     it("should refresh all tree providers and update session nodes", async () => {
         createGlobalMocks();
-        vi.spyOn(SharedTreeProviders, "providers", "get").mockReturnValue(createTreeProviders());
-        const removedProfNames = new Set<string>();
+        const providers = createTreeProviders();
+        vi.spyOn(SharedTreeProviders, "providers", "get").mockReturnValue(providers);
+        vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
+            registeredApiTypes: vi.fn().mockReturnValue(["zosmf", "ssh"]),
+        } as any);
+        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined);
         const addedProfTypes = new Set<string>();
-        const removeSessionSpy = vi
-            .spyOn(TreeViewUtils, "removeSession")
-            .mockImplementation((treeProvider, profileName) => removedProfNames.add(profileName) as any);
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
         const addDefaultSessionSpy = vi
             .spyOn(TreeViewUtils, "addDefaultSession")
             .mockImplementation((treeProvider, profileType) => addedProfTypes.add(profileType) as any);
         await SharedActions.refreshAll();
         expect(removeSessionSpy).toHaveBeenCalledTimes(6);
-        expect([...removedProfNames]).toEqual(["zosmf", "zosmf2"]);
+        for (const provider of Object.values(providers)) {
+            expect(removeSessionSpy).toHaveBeenCalledWith(provider, "zosmf");
+            expect(removeSessionSpy).toHaveBeenCalledWith(provider, "zosmf2");
+        }
+        // addDefaultSession called once per registered type per provider: 3 providers × 2 types = 6
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
         expect([...addedProfTypes]).toEqual(["zosmf", "ssh"]);
     });
 
     it("should avoid running the refresh logic twice if a refresh is already in progress", async () => {
         createGlobalMocks();
-        vi.spyOn(SharedTreeProviders, "providers", "get").mockReturnValue(createTreeProviders());
-        const removedProfNames = new Set<string>();
+        const providers = createTreeProviders();
+        vi.spyOn(SharedTreeProviders, "providers", "get").mockReturnValue(providers);
+        vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValue({
+            registeredApiTypes: vi.fn().mockReturnValue(["zosmf", "ssh"]),
+        } as any);
+        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined);
         const addedProfTypes = new Set<string>();
-        const removeSessionSpy = vi
-            .spyOn(TreeViewUtils, "removeSession")
-            .mockImplementation((treeProvider, profileName) => removedProfNames.add(profileName) as any);
         const addDefaultSessionSpy = vi
             .spyOn(TreeViewUtils, "addDefaultSession")
+            .mockClear()
             .mockImplementation((treeProvider, profileType) => addedProfTypes.add(profileType) as any);
-        void SharedActions.refreshAll();
-        await SharedActions.refreshAll();
+        const removeSessionSpy = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
+        // Fire two refreshes concurrently; the second should be a no-op due to the in-progress guard.
+        const firstRefresh = SharedActions.refreshAll();
+        await SharedActions.refreshAll(); // returns immediately (guard)
+        await firstRefresh; // wait for the first run to complete
 
-        // expect same amount of assertions even though refresh was called twice
+        // Work should have happened exactly once (from the first call only).
         expect(removeSessionSpy).toHaveBeenCalledTimes(6);
         expect(addDefaultSessionSpy).toHaveBeenCalledTimes(6);
     });
@@ -938,9 +969,17 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
         expect(updateSessionNodeTooltipsMock).toHaveBeenCalledWith(treeProvider);
         expect(refresh).toHaveBeenCalledTimes(1);
         profilesMock.mockRestore();
+        syncSessionNodeMock.mockRestore();
+        refreshProfilesMock.mockRestore();
+        returnIconStateMock.mockRestore();
+        updateSessionNodeTooltipsMock.mockRestore();
+        registeredApiTypesMock.mockRestore();
+        removeSessionMock.mockRestore();
+        addDefaultSessionMock.mockRestore();
     });
 
     it("removes a session node in the given provider if the profile no longer exists", async () => {
+        const sessionNode = createDatasetSessionNode(createISession(), createIProfile());
         const addDefaultSessionMock = vi.spyOn(TreeViewUtils, "addDefaultSession").mockClear().mockResolvedValueOnce(undefined);
         const removeSessionMock = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValueOnce(undefined);
         const registeredApiTypesMock = vi
@@ -953,7 +992,7 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
         const refresh = vi.fn().mockResolvedValueOnce(undefined);
         const refreshElement = vi.fn().mockResolvedValueOnce(undefined);
         const treeProvider: IZoweTree<IZoweTreeNode> = {
-            mSessionNodes: [createDatasetSessionNode(createISession(), createIProfile())],
+            mSessionNodes: [sessionNode],
             mFavorites: [],
             refresh,
             refreshElement,
@@ -968,9 +1007,8 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
         await SharedActions.refreshProvider(treeProvider, true);
         expect(refreshProfilesMock).toHaveBeenCalledTimes(1);
         expect(registeredApiTypesMock).toHaveBeenCalledTimes(1);
-        expect(syncSessionNodeMock).toHaveBeenCalledTimes(1);
-        expect(removeSessionMock).toHaveBeenCalledTimes(1);
-        expect(removeSessionMock).toHaveBeenCalledWith(treeProvider, "sestest");
+        expect(syncSessionNodeMock).not.toHaveBeenCalled();
+        expect(removeSessionMock).toHaveBeenCalledWith(treeProvider, sessionNode.label.toString().trim());
         expect(refreshElement).not.toHaveBeenCalled();
         expect(addDefaultSessionMock).toHaveBeenCalledTimes(2);
         expect(addDefaultSessionMock).toHaveBeenCalledWith(treeProvider, "zftp");
@@ -978,6 +1016,12 @@ describe("Shared Actions Unit Tests - Function refreshProvider", () => {
         expect(updateSessionNodeTooltipsMock).toHaveBeenCalledWith(treeProvider);
         expect(refresh).toHaveBeenCalledTimes(1);
         profilesMock.mockRestore();
+        syncSessionNodeMock.mockRestore();
+        refreshProfilesMock.mockRestore();
+        updateSessionNodeTooltipsMock.mockRestore();
+        registeredApiTypesMock.mockRestore();
+        removeSessionMock.mockRestore();
+        addDefaultSessionMock.mockRestore();
     });
 
     describe("Shared Actions Unit Tests - Function updateSessionNodeTooltips", () => {
@@ -1132,6 +1176,8 @@ describe("Shared Actions Unit Tests - Function updateSchemaCommand", () => {
                     getConfigLayers: newMocks.mockGetConfigLayers,
                 };
             }),
+            configurable: true,
+            writable: true,
         });
         Object.defineProperty(ProfilesUtils, "setupProfileInfo", {
             value: vi.fn().mockResolvedValue(newMocks.mockProfileInfo),
@@ -1415,5 +1461,32 @@ describe("Shared Actions Unit Tests - Function toggleEditorReadOnly", () => {
         expect(withProgressSpy).not.toHaveBeenCalled();
         expect(dsTree.nodeDataChanged).not.toHaveBeenCalled();
         expect(ussTree.nodeDataChanged).not.toHaveBeenCalled();
+    });
+});
+
+describe("Orphan cleanup during a profile rename", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("protects only the renamed subtree and cleans each deleted profile once", async () => {
+        createGlobalMocks();
+        const tree = createTreeProviders().ds;
+        tree.mFavorites = [tree.mSessionNodes[0], { label: "zosmf.child" }, { label: "other" }, { label: "renamed.child" }];
+        vi.spyOn(ZoweExplorerApiRegister.getInstance(), "registeredApiTypes").mockReturnValue([]);
+        vi.spyOn(SharedActions, "updateSessionNodeTooltips").mockResolvedValue(undefined);
+        const remove = vi.spyOn(TreeViewUtils, "removeSession").mockClear().mockResolvedValue(undefined);
+
+        await ProfileRenameGuard.run([{ originalKey: "zosmf", newKey: "renamed", configPath: "/mock/team.json" }], vi.fn(), async () => {
+            await SharedActions.refreshProvider(tree);
+            expect(remove).toHaveBeenCalledTimes(2);
+            expect(remove).toHaveBeenCalledWith(tree, "zosmf2");
+            expect(remove).toHaveBeenCalledWith(tree, "other");
+        });
+
+        remove.mockClear();
+        await SharedActions.refreshProvider(tree);
+        expect(remove).toHaveBeenCalledTimes(5);
+        expect(remove).toHaveBeenCalledWith(tree, "renamed.child");
+        expect(remove).toHaveBeenCalledWith(tree, "zosmf");
+        expect(remove).toHaveBeenCalledWith(tree, "zosmf.child");
     });
 });

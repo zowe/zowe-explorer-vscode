@@ -6,6 +6,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ### New features and enhancements
 
+- Added the Zowe Configuration Editor to create and edit team configuration profiles, organize them with drag and drop, and set default profiles. [#4685](https://github.com/zowe/zowe-explorer-vscode/pull/4685)
 - Changed the insufficient space warning when deploying `zo` to a modal dialog for improved visibility, and added the profile name to the `zo` deployment message. [#4678](https://github.com/zowe/zowe-explorer-vscode/pull/4678)
 - Added the `zowe.readOnly.rules` setting to define rules for opening data sets and z/OS Unix files in read-only mode. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added the `Make Read-Only` and `Make Writable` commands on profiles, data sets, and z/OS Unix files for overriding the default read-only rules. Resources overriden as read-only or writable only persist for the current session. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
@@ -99,7 +100,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Fixed an issue where creating a new file in a Zowe Explorer virtual workspace would silently fail, causing write operations to fail on that file as a result. [#4426](https://github.com/zowe/zowe-explorer-vscode/pull/4426)
 - Fixed an issue where calling the `AuthUtils.errorHandling` function without a `moreInfo` parameter would cause a runtime error. [#4399](https://github.com/zowe/zowe-explorer-vscode/pull/4399)
 - Fixed Zowe Explorer failing to activate in the VS Code web extension host (`vscode.dev`), which was blocking dependent extensions from activating. [#4389](https://github.com/zowe/zowe-explorer-vscode/issues/4389)
-- Renamed 'Display in Tree' to 'Locate in Tree' in table views to improve clarity. [#3771](https://github.com/zowe/zowe-explorer-vscode/issues/3771)
+- Renamed the 'Display in Tree' option in table views to 'Locate in Tree' to improve clarity. [#3771](https://github.com/zowe/zowe-explorer-vscode/issues/3771)
 - Added error handling for a "Could not list members" error that appears when deleting an expanded PDS using an SSH profile. [#768](https://github.com/zowe/zowex/issues/768)
 - Fixed an issue where valuable details in error messages were truncated, particularly when using SSH profiles. [zowex/#766](https://github.com/zowe/zowex/issues/766)
 - Fixed "Open Selected Data Set" action opening data sets in the z/OSMF tree instead of the originating extender profile's tree when invoked from a spool file. [#4372](https://github.com/zowe/zowe-explorer-vscode/issues/4372)

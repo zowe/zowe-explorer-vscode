@@ -40,6 +40,7 @@ describe("TreeViewUtils Unit Tests", () => {
             configurable: true,
         });
         newMocks.testDatasetTree = createDatasetTree(newMocks.datasetSessionNode, newMocks.treeView);
+        newMocks.testDatasetTree.reloadSessionsFromPersistence = vi.fn();
         newMocks.testDatasetTree.addFileHistory("[profile1]: TEST.NODE");
         Object.defineProperty(ZoweLocalStorage, "globalState", {
             value: createPersistentConfig(),
@@ -58,6 +59,37 @@ describe("TreeViewUtils Unit Tests", () => {
         await TreeViewUtils.removeSession(globalMocks.testDatasetTree, globalMocks.imperativeProfile.name);
         expect(globalMocks.testDatasetTree.mSessionNodes.length).toEqual(originalLength - 1);
     });
+    it("removes saved entries for the deleted profile only, including favorites absent from the tree", async () => {
+        const { testDatasetTree } = createGlobalMocks();
+        vi.spyOn(testDatasetTree, "getTreeType").mockReturnValue(PersistenceSchemaEnum.Dataset);
+        testDatasetTree.mFavorites = [{ label: "dev" }, { label: "beforeRename" }];
+        vi.mocked(ZoweLocalStorage.isPersistenceKeyInWorkspace).mockReturnValueOnce(true);
+        vi.mocked(ZoweLocalStorage.getValue).mockReturnValue({
+            sessions: ["dev", "dev2"],
+            favorites: ["[dev]: TEST", "[dev2]: OTHER", "[afterRename]: SAVED"],
+            migratedFavorites: ["[dev]: ARCHIVE"],
+            memberFavorites: ["[dev]: PDS(MEM)"],
+            vsamFavorites: ["[dev]: VSAM"],
+            fileHistory: ["[DEV]: TEST", "[DEV2]: OTHER"],
+        });
+
+        await TreeViewUtils.removeSession(testDatasetTree, "dev");
+        expect(testDatasetTree.reloadSessionsFromPersistence).toHaveBeenCalledOnce();
+        expect(testDatasetTree.mFavorites).toEqual([{ label: "beforeRename" }]);
+        expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
+            PersistenceSchemaEnum.Dataset,
+            {
+                sessions: ["dev2"],
+                favorites: ["[dev2]: OTHER", "[afterRename]: SAVED"],
+                migratedFavorites: [],
+                memberFavorites: [],
+                vsamFavorites: [],
+                fileHistory: ["[DEV2]: OTHER"],
+            },
+            true
+        );
+    });
+
     it("should not find session in treeView", async () => {
         const globalMocks = createGlobalMocks();
         const originalLength = globalMocks.testDatasetTree.mSessionNodes.length;

@@ -1,0 +1,300 @@
+/**
+ * This program and the accompanying materials are made available under the terms of the
+ * Eclipse Public License v2.0 which accompanies this distribution, and is available at
+ * https://www.eclipse.org/legal/epl-v20.html
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Copyright Contributors to the Zowe Project.
+ *
+ * Styles for Info Icon tooltips and Tutorial Overlay
+ */
+
+/* ========================================
+   Info Icon and Tooltip Styles
+   ======================================== */
+
+.field-info-icon-container {
+    display: inline-flex;
+    position: relative;
+    margin-left: 2px;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.info-icon-button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    margin: 0;
+    color: var(--vscode-foreground);
+    opacity: 0.6;
+    transition:
+        opacity 0.2s ease,
+        transform 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--ce-radius-sm);
+    width: 16px;
+    height: 16px;
+}
+
+.info-icon-button:hover {
+    opacity: 1;
+    background-color: var(--vscode-toolbar-hoverBackground);
+    transform: scale(1.1);
+}
+
+.info-icon-button:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+.info-icon-button .codicon {
+    font-size: 14px;
+}
+
+/* Tooltip Container */
+.field-help-tooltip {
+    position: fixed;
+    z-index: 10000;
+    background-color: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    border-radius: var(--ce-radius-md);
+    padding: 12px 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    width: min(450px, calc(100vw - 32px));
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--vscode-editorHoverWidget-foreground);
+    max-height: 80vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Tooltip Sections */
+.help-section {
+    margin-bottom: 12px;
+}
+
+.help-section:last-child {
+    margin-bottom: 0;
+}
+
+.help-section strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--vscode-textLink-foreground);
+    font-weight: var(--ce-font-weight-emphasis);
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.help-section p {
+    margin: 0;
+    line-height: 1.6;
+    color: var(--vscode-foreground);
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    word-break: break-word;
+}
+
+.help-section p + p {
+    margin-top: 4px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.help-section code {
+    background-color: var(--vscode-textCodeBlock-background);
+    padding: 3px 6px;
+    border-radius: var(--ce-radius-sm);
+    font-family: var(--vscode-editor-font-family);
+    font-size: 12px;
+    color: var(--vscode-textPreformat-foreground);
+    border: 1px solid var(--vscode-panel-border);
+    display: inline-block;
+    margin-top: 4px;
+}
+
+.help-required {
+    margin-top: 12px;
+    padding: 8px 10px;
+    background-color: var(--vscode-inputValidation-warningBackground);
+    border-left: 3px solid var(--vscode-inputValidation-warningBorder);
+    border-radius: var(--ce-radius-sm);
+}
+
+.help-required strong {
+    color: var(--vscode-inputValidation-warningForeground);
+    font-size: 13px;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.field-help-tooltip > vscode-button {
+    margin-top: 8px;
+}
+
+/* ========================================
+   Tutorial Overlay Styles
+   ======================================== */
+
+.tutorial-overlay {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    color: inherit;
+}
+
+.tutorial-overlay,
+.tutorial-overlay::backdrop {
+    background: transparent;
+}
+
+.tutorial-overlay-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.6);
+    z-index: 9998;
+}
+
+.tutorial-overlay-backdrop-segment {
+    position: fixed;
+    background-color: rgba(0, 0, 0, 0.6);
+    z-index: 9998;
+}
+
+.tutorial-spotlight-outline {
+    position: fixed;
+    z-index: 9998;
+    pointer-events: none;
+    border: 2px solid var(--vscode-focusBorder);
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+    transition:
+        top 0.2s ease,
+        left 0.2s ease,
+        width 0.2s ease,
+        height 0.2s ease;
+}
+
+.tutorial-overlay-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    background-color: var(--vscode-editor-background);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    width: 90%;
+    max-width: 600px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    transition:
+        top 0.2s ease,
+        left 0.2s ease;
+}
+
+.tutorial-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.tutorial-header h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: var(--ce-font-weight-emphasis);
+    color: var(--vscode-foreground);
+}
+
+.tutorial-content {
+    padding: 24px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.tutorial-progress-steps {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.tutorial-progress-step {
+    flex: 1;
+    height: 6px;
+    background-color: var(--vscode-panel-border, rgba(128, 128, 128, 0.4));
+    border-radius: var(--ce-radius-sm);
+    transition: background-color 0.2s ease;
+}
+
+.tutorial-progress-step.completed {
+    background-color: var(--vscode-button-background, #0078d4);
+}
+
+.tutorial-progress-text {
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    text-align: center;
+}
+
+.tutorial-description p {
+    margin: 16px 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--vscode-foreground);
+}
+
+.tutorial-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-top: 1px solid var(--vscode-panel-border);
+    gap: 12px;
+}
+
+.tutorial-footer-left,
+.tutorial-footer-right {
+    display: flex;
+    gap: 8px;
+}
+
+.tutorial-overlay-modal .codicon {
+    margin-top: 0 !important;
+}
+
+/* Accessibility */
+.info-icon-button:focus {
+    outline: 2px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+    .field-help-tooltip {
+        max-width: 90vw;
+        min-width: 250px;
+    }
+
+    .tutorial-overlay-modal {
+        width: 95%;
+        max-height: 90vh;
+    }
+}

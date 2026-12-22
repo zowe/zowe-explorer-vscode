@@ -31,6 +31,7 @@ import { SharedContext } from "./SharedContext";
 import { ZoweExplorerApiRegister } from "../../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../../tools/ZoweLogger";
 import { TreeViewUtils } from "../../utils/TreeViewUtils";
+import { ProfileRenameGuard } from "../../utils/ProfileRenameGuard";
 import { FilterItem, FilterDescriptor } from "../../management/FilterManagement";
 import { AuthUtils } from "../../utils/AuthUtils";
 import { SharedTreeProviders } from "./SharedTreeProviders";
@@ -313,9 +314,11 @@ export class SharedActions {
             await SharedActions.refreshProfiles();
         }
 
+        const orphans = new Set<string>();
         for (const sessNode of [...treeProvider.mSessionNodes, ...treeProvider.mFavorites]) {
             const isFavoritesFolder = sessNode.label.toString() === vscode.l10n.t("Favorites");
-            if (isFavoritesFolder || Profiles.getInstance().allProfiles.some((p) => p.name === sessNode.label.toString().trim())) {
+            const name = sessNode.label.toString().trim();
+            if (isFavoritesFolder || Profiles.getInstance().allProfiles.some((p) => p.name === name)) {
                 sessNode.dirty = true;
                 SharedActions.returnIconState(sessNode, treeProvider);
                 if (!isFavoritesFolder) {
@@ -323,7 +326,13 @@ export class SharedActions {
                 }
                 treeProvider.refreshElement(sessNode);
             } else {
-                await TreeViewUtils.removeSession(treeProvider, sessNode.label.toString().trim());
+                orphans.add(name);
+            }
+        }
+        // A profile can appear in both the session list and Favorites.
+        for (const name of orphans) {
+            if (!ProfileRenameGuard.includes(name)) {
+                await TreeViewUtils.removeSession(treeProvider, name);
             }
         }
 
@@ -350,13 +359,14 @@ export class SharedActions {
         }
         SharedActions.refreshInProgress = true;
 
-        await SharedActions.refreshProfiles();
-
-        for (const provider of Object.values(SharedTreeProviders.providers)) {
-            await SharedActions.refreshProvider(provider);
+        try {
+            await SharedActions.refreshProfiles();
+            for (const provider of Object.values(SharedTreeProviders.providers)) {
+                await SharedActions.refreshProvider(provider);
+            }
+        } finally {
+            SharedActions.refreshInProgress = false;
         }
-
-        SharedActions.refreshInProgress = false;
     }
 
     /**

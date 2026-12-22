@@ -1,0 +1,3436 @@
+:root {
+    --ce-radius-sm: 2px;
+    --ce-radius-md: 4px;
+    --ce-font-weight-emphasis: 500;
+    --ce-transition: 120ms ease-out;
+    --ce-font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    --ce-card-heading-inset: 8px;
+    --ce-error-color: var(--vscode-errorForeground);
+    --ce-error-border: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+    --ce-warning-color: var(--vscode-inputValidation-warningForeground, var(--vscode-editorWarning-foreground, #cca700));
+    --ce-warning-border: var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-foreground, #cca700));
+    --ce-field-bg: var(--vscode-input-background);
+    --ce-field-border: var(--vscode-input-border);
+    --ce-field-fg: var(--vscode-input-foreground);
+    --ce-field-dim-opacity: 0.6;
+    --ce-overlay-scrim: rgba(0, 0, 0, 0.4);
+}
+
+vscode-textfield.modal-input,
+vscode-single-select.modal-input {
+    border: none;
+    padding: 0;
+    background-color: transparent;
+}
+
+vscode-textfield.config-input,
+vscode-single-select.config-input {
+    display: block;
+    box-sizing: border-box;
+    padding: 0;
+    background-color: var(--ce-field-bg);
+    border: 1px solid var(--ce-field-border);
+    --vscode-focusBorder: transparent;
+}
+
+vscode-single-select.config-input {
+    --vscode-settings-dropdownBorder: transparent;
+    min-width: 120px;
+}
+
+vscode-textfield.config-input {
+    --vscode-settings-textInputBorder: transparent;
+}
+
+vscode-textfield.modal-input:focus,
+vscode-single-select.modal-input:focus {
+    box-shadow: none;
+}
+
+vscode-textfield.config-input:focus,
+vscode-single-select.config-input:focus {
+    border-color: var(--vscode-button-background);
+}
+
+vscode-single-select,
+vscode-multi-select {
+    --vscode-settings-dropdownBackground: var(--ce-field-bg);
+    --vscode-settings-dropdownBorder: var(--ce-field-border);
+    --vscode-settings-dropdownForeground: var(--ce-field-fg);
+    --vscode-settings-dropdownListBorder: var(--ce-field-border);
+}
+
+vscode-textfield {
+    --vscode-settings-textInputBackground: var(--ce-field-bg);
+    --vscode-settings-textInputBorder: var(--ce-field-border);
+    --vscode-settings-textInputForeground: var(--ce-field-fg);
+}
+
+vscode-toolbar-button[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+@keyframes highlight-blink {
+    0% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+
+.property-highlight-blink,
+.profile-highlight-blink {
+    position: relative;
+}
+
+.property-highlight-blink::after,
+.profile-highlight-blink::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    border-radius: var(--ce-radius-sm);
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+    opacity: 0;
+    animation: highlight-blink 1.4s ease-out forwards;
+}
+
+/* Drag and drop styles */
+body[data-profile-drag],
+body[data-profile-drag] * {
+    cursor: grabbing !important;
+}
+
+body[data-profile-drag="blocked"],
+body[data-profile-drag="blocked"] * {
+    cursor: not-allowed !important;
+}
+
+.profile-drag-label {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    max-width: min(360px, 100vw - 12px);
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+    border: 1px solid var(--vscode-widget-border, var(--vscode-focusBorder));
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 3px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
+}
+
+.profile-drag-label .codicon {
+    color: var(--vscode-textLink-foreground);
+}
+
+.profile-root-drop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px dashed var(--vscode-focusBorder);
+    border-radius: var(--ce-radius-md);
+    background-color: var(--vscode-editor-background);
+}
+
+.profile-root-drop ~ * {
+    visibility: hidden;
+}
+
+.profile-root-drop.drag-over,
+.profile-tree-item.drag-over {
+    background-color: var(--vscode-list-dropBackground, var(--vscode-list-hoverBackground)) !important;
+    border: 1px solid var(--vscode-focusBorder) !important;
+}
+
+.profile-list-item {
+    position: relative;
+    /* Absolute offsets start inside the row's 1px border. */
+    --insertion-offset: calc(-1px - var(--profile-row-margin));
+}
+
+.profile-tree-node,
+.profile-tree-children {
+    /* Keep row margins inside their subtree, including the last expanded child. */
+    display: flow-root;
+}
+
+.profile-tree-node {
+    --insertion-offset: 0px;
+}
+
+.profile-list-item[data-drop-position="before"]::before,
+.profile-tree-node:has(> .profile-tree-item[data-drop-position="before"])::before {
+    content: "";
+    top: var(--insertion-offset);
+    transform: translateY(-50%);
+}
+
+.profile-list-item[data-drop-position="after"]::before,
+.profile-tree-node:has(> .profile-tree-item[data-drop-position="after"])::before {
+    content: "";
+    bottom: var(--insertion-offset);
+    transform: translateY(50%);
+}
+
+.profile-list-item::before,
+.profile-tree-node::before {
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background-color: var(--vscode-focusBorder);
+    pointer-events: none;
+    z-index: 2;
+}
+
+body {
+    font-size: 14px;
+    background-color: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    font-family: var(--ce-font-family);
+}
+
+body.vscode-dark,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+    color-scheme: dark;
+}
+
+body.vscode-light,
+body.vscode-high-contrast-light {
+    color-scheme: light;
+}
+
+/* Shared tree/list rhythm keeps the profile name, type and default aligned in either view. */
+.profile-list-item,
+.profile-tree-item {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 36px;
+    margin: var(--profile-row-margin) 0;
+    padding: 4px 8px;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--ce-radius-md);
+    background-color: transparent;
+    color: var(--vscode-foreground);
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+.profile-list-item.selected,
+.profile-tree-item.selected {
+    background-color: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+    color: var(--vscode-list-inactiveSelectionForeground, var(--vscode-foreground));
+    border-color: var(--vscode-contrastActiveBorder, transparent);
+}
+
+.profile-list-scroll:focus-within :is(.profile-list-item, .profile-tree-item).selected {
+    background-color: var(--vscode-list-activeSelectionBackground, var(--vscode-list-inactiveSelectionBackground));
+    color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+
+.app-container :is(button, [role="treeitem"], [role="option"], [role="button"], .tab):focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+/* Footer styles */
+.footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px 16px 16px;
+    background: var(--vscode-editor-background);
+    flex-shrink: 0;
+    border-top: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
+    margin-top: 16px;
+    margin-left: -12px;
+    margin-right: -12px;
+    margin-bottom: 0;
+}
+
+body.modal-open .footer {
+    background: transparent;
+}
+
+.footer button {
+    transition: background-color 0.2s ease;
+}
+
+.footer button:hover:not(:disabled) {
+    background-color: var(--vscode-button-secondaryHoverBackground) !important;
+}
+
+/* Ensure the main content area takes remaining space */
+.vscode-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow: visible;
+}
+
+.vscode-panel > .panels {
+    overflow: auto;
+    max-height: calc(100vh - 160px);
+}
+
+/* Ensure the webview container takes full height */
+#webviewRoot {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+/* Main app container - fallback for browsers without :has() support */
+.app-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+/* Main app container */
+div:has(> .vscode-panel) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    max-height: 100vh;
+    overflow: hidden;
+    padding-bottom: 0;
+}
+
+.tabs {
+    display: flex;
+    background-color: var(--vscode-editor-background);
+    height: 36px;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 90px;
+    flex-shrink: 0;
+    height: 100%;
+    padding: 0 12px;
+    cursor: pointer;
+    background-color: var(--vscode-tab-inactiveBackground);
+    color: var(--vscode-tab-inactiveForeground, var(--vscode-panelTitle-inactiveForeground, #9d9d9d));
+    border: 1px solid var(--vscode-tab-border);
+    border-bottom: 1px solid var(--vscode-tab-border);
+    font-size: 13px;
+    white-space: nowrap;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+    position: relative;
+    user-select: none;
+    gap: 0 !important;
+}
+
+.tab:hover {
+    background-color: var(--vscode-tab-hoverBackground, var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.1)));
+    color: var(--vscode-tab-hoverForeground, var(--vscode-panelTitle-activeForeground, #cccccc));
+}
+
+.tab.active {
+    background-color: var(--vscode-editor-background);
+    color: var(--vscode-tab-activeForeground, var(--vscode-panelTitle-activeForeground, #cccccc));
+    border-color: var(--vscode-tab-border);
+    border-bottom: none;
+    font-weight: var(--ce-font-weight-emphasis);
+    position: relative;
+    z-index: 1;
+}
+
+.tab.active:hover {
+    background-color: var(--vscode-editor-background);
+}
+
+.tab.active::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--vscode-editor-background);
+}
+
+.tab.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--vscode-tab-activeBorderTop, var(--vscode-panelTitle-activeBorder, #0078d4));
+}
+
+.tab.add-tab {
+    min-width: 32px;
+    max-width: 32px;
+    width: 32px;
+    height: 100%;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-left: none;
+    border-radius: 0;
+    background-color: var(--vscode-tab-inactiveBackground);
+    color: var(--vscode-tab-inactiveForeground);
+    transition: background-color 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tab.add-tab:hover {
+    background-color: var(--vscode-tab-hoverBackground);
+    color: var(--vscode-tab-hoverForeground);
+}
+
+.tab .tab-label {
+    white-space: nowrap;
+}
+
+.panels {
+    border-top: none;
+    background-color: var(--vscode-editor-background);
+    padding: 12px 12px 0 12px;
+    border-radius: 0 0 var(--ce-radius-md) var(--ce-radius-md);
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    border-left: 1px solid var(--vscode-tab-border);
+    border-right: 1px solid var(--vscode-tab-border);
+    border-bottom: 1px solid var(--vscode-tab-border);
+    box-shadow: inset 0 1px 0 0 var(--vscode-tab-border);
+}
+
+.panel {
+    display: none;
+    overflow: visible;
+}
+
+.panel.active {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.panel-content {
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+    overflow: visible;
+    flex: 1;
+    min-height: 0;
+}
+
+.config-section {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    align-self: stretch;
+}
+
+.config-section.profiles-section {
+    flex: 0 0 280px;
+    width: 280px;
+    min-width: 200px;
+    max-width: 70%;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+}
+
+.config-section.profile-details-section {
+    flex: 1;
+    min-width: 200px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+}
+
+.config-section.profile-details-section > div {
+    container: profile-details / inline-size;
+    max-width: 960px;
+    width: 100%;
+    margin: 0;
+    padding: var(--ce-card-heading-inset) 16px 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+}
+
+.profile-details-content {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.config-section.defaults-section {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: visible;
+    margin-top: 16px;
+}
+
+/* Each section gets its own card; padding is per-card because the details section pads its own content wrapper. */
+.section-card {
+    /* Inherited by descendants that need to paint their own opaque surface (sticky rows, footer). */
+    --ce-card-background: var(--vscode-editorWidget-background);
+    background-color: var(--ce-card-background);
+    border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border));
+    border-radius: var(--ce-radius-md);
+    box-sizing: border-box;
+}
+
+.defaults-section.section-card {
+    padding: 8px 12px 12px;
+    /* Never crush below content height (see the .defaults-section rule above for why this matters). */
+    flex-shrink: 0;
+}
+
+.profiles-card {
+    --profile-list-gap: 8px;
+    --profile-row-margin: 2px;
+    --profile-scroll-edge-padding: 1px;
+    padding: 8px 12px 12px;
+    flex-shrink: 0;
+}
+
+@media (min-width: 901px) {
+    .config-section.profiles-section {
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+
+    .profiles-card:has(> .profile-list-container) {
+        flex: 1 1 auto;
+        min-height: 220px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .config-section.profiles-section .profiles-card:has(> .profile-list-container) .profile-list-container {
+        margin-top: 0;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .config-section.profiles-section [data-testid="profile-list"] {
+        max-height: none !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+    }
+}
+
+/* Collapsed sections have no content below the header, so the card is just the header bar. */
+.profiles-card:not(:has(> .profile-list-container)),
+.defaults-section.section-card:not(:has(> .defaults-content)) {
+    padding-bottom: 8px;
+}
+
+.profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
+.defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
+    margin-bottom: -8px;
+}
+
+/* Negative margins let the header span the full card width despite the card's padding. */
+.section-card > .profile-heading-container,
+.section-card > .defaults-heading-container {
+    min-height: 28px;
+    margin: -8px -12px 8px;
+    padding: var(--ce-card-heading-inset) 12px;
+    border-bottom: 1px solid transparent;
+}
+
+/* Only rule off the header when there is content below it to separate. */
+.profiles-card:has(> .profile-list-container) > .profile-heading-container,
+.defaults-section.section-card:has(> .defaults-content) > .defaults-heading-container {
+    margin-bottom: 8px;
+    border-bottom-color: var(--vscode-editorWidget-border, var(--vscode-panel-border));
+}
+
+.profiles-card:has(> .profile-list-container) > .profile-heading-container {
+    margin-bottom: var(--profile-list-gap);
+}
+
+/* Negative margin cancels the header's padding so the hover highlight spans the whole row. */
+.section-card > .profile-heading-container > .profiles-toggle-button,
+.section-card > .defaults-heading-container > .defaults-toggle-button {
+    margin-left: -12px;
+    padding: 4px 12px;
+    align-self: stretch;
+    border-radius: var(--ce-radius-md);
+}
+
+.section-card > .defaults-heading-container > .defaults-toggle-button {
+    margin-right: -12px;
+    flex: 1;
+}
+
+.defaults-toggle-button,
+.profiles-toggle-button {
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+    padding: 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: none;
+    color: var(--vscode-editor-foreground);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: var(--ce-font-weight-emphasis);
+}
+
+.profiles-toggle-button {
+    text-align: left;
+    justify-content: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.profiles-content {
+    margin-top: 16px;
+}
+
+/* The card header's bottom margin now provides this gap. */
+.config-section.profiles-section .profile-list-container {
+    margin-top: 0;
+}
+
+.profile-list-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    flex-shrink: 0;
+    background-color: var(--ce-card-background, var(--vscode-editor-background));
+    /* The first row's margin and the scroll area's edge padding complete the gap. */
+    margin-bottom: calc(var(--profile-list-gap) - var(--profile-row-margin) - var(--profile-scroll-edge-padding));
+}
+
+.profile-list-toolbar .codicon-search {
+    margin-inline: 6px 4px;
+}
+
+.profile-list-scroll {
+    flex: 1;
+    overflow: hidden auto;
+    display: flex;
+    flex-direction: column;
+    /* Leave room for the reorder indicator at the scroll area's edges. */
+    padding-block: var(--profile-scroll-edge-padding);
+}
+
+.defaults-toggle-button:hover,
+.profiles-toggle-button:hover {
+    background-color: var(--vscode-list-hoverBackground) !important;
+    border-radius: var(--ce-radius-md);
+}
+
+.defaults-content {
+    margin-top: 12px;
+    overflow: visible;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Resizable divider styles */
+.resize-divider {
+    width: 2px;
+    background-color: var(--vscode-tab-border);
+    cursor: col-resize;
+    position: relative;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease;
+    margin: 0 8px;
+    height: 100%;
+    align-self: stretch;
+}
+
+.resize-divider:hover {
+    background-color: var(--vscode-focusBorder);
+}
+
+.resize-divider:active {
+    background-color: var(--vscode-focusBorder);
+}
+
+.resize-divider::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -2px;
+    right: -2px;
+    bottom: 0;
+    background-color: transparent;
+    cursor: col-resize;
+}
+
+.resize-divider.dragging {
+    background-color: var(--vscode-button-background);
+}
+
+.resize-divider.dragging::before {
+    background-color: var(--vscode-button-background);
+    opacity: 0.3;
+}
+
+.config-section h2 {
+    margin-top: 0;
+    font-size: 16px;
+    font-weight: var(--ce-font-weight-emphasis);
+    margin-bottom: 8px;
+}
+
+.profiles-toggle-button h2,
+.defaults-toggle-button h2 {
+    margin: 0;
+    line-height: 1.25;
+}
+
+.profile-heading-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 16px;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.profile-heading-container h2 {
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.profile-actions {
+    display: flex;
+    gap: 4px;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+.profile-actions:empty {
+    visibility: hidden;
+}
+
+.defaults-heading-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.config-item {
+    margin: 8px 0;
+}
+
+.config-item.parent {
+    margin-top: 12px;
+}
+
+.config-label {
+    font-weight: var(--ce-font-weight-emphasis);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+    color: var(--vscode-editor-foreground);
+    white-space: nowrap;
+    overflow: hidden;
+    max-width: 100%;
+}
+
+.config-label-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.config-input {
+    flex: 1;
+    padding: 4px 8px;
+    border: 1px solid var(--ce-field-border);
+    border-radius: var(--ce-radius-md);
+    background-color: var(--ce-field-bg);
+    color: var(--ce-field-fg);
+    font-size: 13px;
+    font-family: var(--ce-font-family);
+    min-width: 120px;
+    height: 28px;
+    box-sizing: border-box;
+}
+
+.config-input:focus {
+    outline: none;
+    border-color: var(--vscode-button-background);
+    box-shadow: 0 0 0 1px var(--vscode-button-background);
+}
+
+select:focus,
+vscode-single-select:focus {
+    outline: none;
+    border-color: var(--ce-field-border);
+    box-shadow: 0 0 0 1px var(--vscode-button-background);
+}
+
+.config-input::placeholder {
+    color: var(--ce-field-fg);
+    opacity: 0.7;
+}
+
+/* Inherited (merged) values: an editable field's own face, dimmed as a whole. */
+input.config-input.config-input-inherited {
+    border-color: var(--ce-field-border);
+    background-color: var(--ce-field-bg);
+    color: var(--ce-field-fg);
+    opacity: var(--ce-field-dim-opacity);
+}
+
+/* Same, for the toolkit controls: the face already comes from the repointed tokens above, but their
+   shadow DOM dims `[disabled]` to 0.4 — override it so every merged row shares the one dim. */
+vscode-textfield.config-input-inherited[disabled],
+vscode-single-select.config-input-inherited[disabled] {
+    opacity: var(--ce-field-dim-opacity);
+}
+
+.config-item-container {
+    display: grid;
+    grid-template-columns: 152px minmax(120px, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    max-width: 100%;
+}
+
+/* The divider can narrow the details pane independently of the webview. */
+@container profile-details (max-width: 420px) {
+    .profile-details-section .config-item-container {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 4px;
+    }
+
+    .config-item-container > .config-label,
+    .config-item-container > .config-label + :last-child {
+        grid-column: 1 / -1;
+    }
+
+    .config-item-container .config-input {
+        min-width: 0;
+    }
+}
+
+/* A bare check reads as "save", so the confirm is outlined in the error color to signal a deletion. */
+.delete-confirm-button {
+    color: var(--vscode-errorForeground);
+    border: 1px solid var(--vscode-errorForeground);
+}
+
+.config-item-container.defaults-container {
+    grid-template-columns: minmax(100px, 150px) minmax(150px, 250px);
+    overflow: hidden;
+}
+
+.config-section.defaults-section select,
+.config-section.defaults-section vscode-single-select {
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Prevent disabled options from showing highlight on dropdown open */
+select option:disabled {
+    background-color: transparent !important;
+    color: var(--vscode-input-foreground) !important;
+}
+
+select option:disabled:hover {
+    background-color: transparent !important;
+}
+
+select option:disabled:checked {
+    background-color: transparent !important;
+}
+
+select option:disabled:focus {
+    background-color: transparent !important;
+}
+
+/* Override focus styles for invalid defaults to keep only the error border */
+select.invalid-default:focus,
+vscode-single-select.invalid-default:focus {
+    outline: none !important;
+    border-color: var(--ce-error-border) !important;
+    box-shadow: none !important;
+}
+
+.invalid-default-icon {
+    color: var(--vscode-inputValidation-warningForeground, var(--vscode-editorWarning-foreground));
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-left: 4px;
+    font-size: 14px !important;
+    width: 14px !important;
+    height: 14px !important;
+}
+
+.pending-change-indicator {
+    color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorInfo-foreground));
+    font-size: 8px !important;
+    width: 8px !important;
+    height: 8px !important;
+    margin-left: 4px;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.config-section.defaults-section .config-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.action-button {
+    font-size: 14px;
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+    border: 1px solid var(--vscode-button-border);
+    border-radius: var(--ce-radius-md);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    padding: 4px 8px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.action-button:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* Shared icon-only button. --vscode-foreground, not --vscode-editor-foreground: matches the
+   <vscode-toolbar-button> icons beside it (Tabs.tsx), which themes can color differently. */
+.ce-icon-button {
+    min-width: 28px;
+    min-height: 28px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: var(--ce-radius-md);
+    background-color: transparent;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.ce-icon-button:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.ce-icon-button:focus {
+    outline: none;
+}
+
+a.ce-icon-button {
+    text-decoration: none;
+}
+
+/* Wins over .ce-icon-button above, so it needs the same --vscode-foreground fix. */
+.tabs a.ce-icon-button,
+.tabs a.ce-icon-button:hover,
+.tabs a.ce-icon-button:visited {
+    color: var(--vscode-foreground);
+}
+
+.tabs a.ce-icon-button:hover {
+    background-color: var(--vscode-toolbar-hoverBackground, var(--vscode-button-secondaryHoverBackground));
+}
+
+.header-button {
+    padding: 10px 19px;
+    font-size: 17px;
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    border: none;
+    border-radius: var(--ce-radius-md);
+    font-weight: var(--ce-font-weight-emphasis);
+    align-self: flex-start;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    margin-left: 8px;
+}
+
+.header-button:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+h3 {
+    margin: 6px 0;
+    font-size: 14px;
+    font-weight: var(--ce-font-weight-emphasis);
+}
+
+ul {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.list-item {
+    line-height: 2;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: var(--ce-overlay-scrim);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal,
+.modal-content {
+    background-color: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    padding: 24px;
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 8px 16px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.25));
+    min-width: 300px;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.modal input {
+    padding: 8px;
+    background-color: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border);
+    border-radius: var(--ce-radius-md);
+    width: 100%;
+}
+
+.modal-input {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: var(--vscode-input-foreground);
+    background-color: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border);
+    border-radius: var(--ce-radius-md);
+    box-sizing: border-box;
+}
+
+.modal-input:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+    border-color: var(--vscode-focusBorder);
+}
+
+.defaults-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.defaults-header h2 {
+    margin: 0;
+}
+
+.modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--ce-overlay-scrim);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 999;
+}
+
+/* Full-viewport pointer capture while saving; no tint or inner chrome until the spinner delay elapses */
+.save-modal-blocker {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: transparent;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.save-modal-spinner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 24px;
+    background-color: var(--vscode-editor-background);
+    border: 1px solid var(--vscode-widget-border);
+    border-radius: var(--ce-radius-md);
+    color: var(--vscode-foreground);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.config-complex-value-line {
+    margin-left: 16px;
+    margin-bottom: 4px;
+    font-size: 0.9em;
+}
+
+.config-complex-value-line__label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.config-complex-value-line__value {
+    margin-left: 8px;
+    font-family: monospace;
+}
+
+.config-editor-flex-gap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.config-editor-flex-gap-sm {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.tabs-row-flex {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: stretch;
+    height: 100%;
+}
+
+.tabs-list-scrollable {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+}
+
+.tabs-list-scrollable::-webkit-scrollbar {
+    display: none;
+}
+
+.tabs-collapsed-container {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    min-width: 0;
+    flex: 1;
+}
+
+.tab-dropdown-container {
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    min-width: 0;
+}
+
+.tab.tab-dropdown-trigger {
+    min-width: 120px;
+    max-width: 280px;
+    padding: 0 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    flex-shrink: 1;
+}
+
+.tab.tab-dropdown-trigger .tab-label-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 180px;
+}
+
+.tab.tab-dropdown-trigger:hover {
+    background-color: var(--vscode-tab-hoverBackground, var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.1)));
+}
+
+.tab.tab-dropdown-trigger.active:hover {
+    background-color: var(--vscode-editor-background);
+}
+
+.tab-dropdown-trigger-chevron {
+    font-size: 11px;
+    margin-left: 6px;
+    flex-shrink: 0;
+    opacity: 0.8;
+}
+
+.tab-dropdown-list {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    box-sizing: border-box;
+}
+
+.tab-dropdown-list .tab-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    cursor: pointer;
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.tab-dropdown-list .tab-dropdown-item .sort-dropdown-item-description {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+.tabs-overflow-dropdown {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+}
+
+.tabs-kebab-menu {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+.tabs-kebab-menu .sort-dropdown-item {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.tab-label-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tab-label-text {
+    white-space: nowrap;
+}
+
+.codicon-size-14 {
+    font-size: 14px;
+}
+
+.tab-unsaved-indicator {
+    font-size: 12px;
+    color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-editorInfo-foreground));
+    margin-left: 4px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    transform: translateY(-1px);
+}
+
+.tabs-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 12px;
+    flex-shrink: 0;
+    margin-left: auto;
+    height: 100%;
+}
+
+/* Divides the config-scoped actions (open, export) from the help actions. */
+.tabs-toolbar-separator {
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background-color: var(--vscode-menu-separatorBackground, var(--vscode-widget-border));
+    flex-shrink: 0;
+}
+
+.ce-icon-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.ce-icon-button:disabled:hover {
+    background-color: transparent;
+}
+
+.codicon-size-16 {
+    font-size: 16px;
+}
+
+.tab-context-menu {
+    position: fixed;
+    background-color: var(--vscode-menu-background);
+    border: 1px solid var(--vscode-menu-border);
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.15));
+    z-index: 1000;
+    min-width: 150px;
+}
+
+.tab-context-menu-item {
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--vscode-menu-foreground);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.tab-context-menu-item:hover {
+    background-color: var(--vscode-menu-selectionBackground);
+    color: var(--vscode-menu-selectionForeground);
+}
+
+.codicon-tab-menu-icon {
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+}
+
+/* //TODO License - Scissors icon (Lucide, ISC license) since codicons has no plain cut glyph */
+.codicon-screen-cut::before {
+    content: "" !important;
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: url("./resources/cut.svg") no-repeat 50% 50% / contain;
+    mask: url("./resources/cut.svg") no-repeat 50% 50% / contain;
+}
+
+.config-editor-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: var(--ce-overlay-scrim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.config-editor-modal-overlay--elevated {
+    z-index: 1100;
+}
+
+.config-editor-modal-panel {
+    background-color: var(--vscode-editor-background);
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: var(--ce-radius-md);
+    padding: 20px;
+    max-height: 80vh;
+    overflow: auto;
+}
+
+.config-editor-modal-panel--add-config {
+    min-width: 400px;
+    max-width: 500px;
+}
+
+.config-editor-modal-panel--add-config .config-editor-modal-title {
+    margin-bottom: 16px;
+}
+
+.config-editor-modal-panel--parse-errors {
+    min-width: 420px;
+    max-width: min(560px, 92vw);
+}
+
+.config-editor-modal-title {
+    margin: 0 0 12px 0;
+    font-size: 16px;
+    font-weight: var(--ce-font-weight-emphasis);
+}
+
+.config-editor-modal-description {
+    margin: 0 0 16px 0;
+    font-size: 13px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.config-parse-errors-list {
+    margin: 0 0 16px 0;
+    padding-left: 20px;
+    list-style: disc;
+}
+
+.config-parse-errors-list > li {
+    margin-bottom: 12px;
+}
+
+.config-parse-error-path {
+    font-weight: var(--ce-font-weight-emphasis);
+    font-size: 13px;
+    word-break: break-all;
+}
+
+.config-parse-error-message {
+    font-size: 12px;
+    color: var(--vscode-errorForeground);
+    margin-top: 4px;
+    white-space: pre-wrap;
+}
+
+.config-parse-errors-list vscode-button {
+    margin-top: 8px;
+}
+
+.profile-tree-scroll {
+    width: 100%;
+}
+
+.profile-tree-chevron {
+    font-size: 16px;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.profile-tree-indent-spacer {
+    width: 16px;
+    flex-shrink: 0;
+}
+
+/* VS Code-style indent guides. Lives on the children wrapper, not the row, so its height spans exactly
+   this subtree; deeper levels nest their own guide at a further `left` offset. */
+.profile-tree-children {
+    position: relative;
+}
+
+.profile-tree-indent-guide {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background-color: var(--vscode-tree-indentGuidesStroke, var(--vscode-widget-border));
+    pointer-events: none;
+    /* Descendant rows set `position: relative` and paint an opaque background; without an
+       explicit z-index this line (first in DOM order) would paint underneath them and vanish. */
+    z-index: 1;
+}
+
+.profile-tree-icon-button {
+    background: transparent;
+    border: none;
+    padding: 2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.profile-type-badge,
+.profile-default-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0 4px;
+    border-radius: var(--ce-radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    height: 20px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    font-family: var(--ce-font-family);
+    color: var(--vscode-descriptionForeground);
+    background-color: transparent;
+    border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.profile-type-badge {
+    cursor: pointer;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition);
+}
+
+.profile-type-badge:hover {
+    opacity: 0.8;
+}
+
+.profile-type-badge[aria-pressed="true"] {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
+}
+
+.profile-default-badge {
+    padding: 0 7px;
+    border-radius: 2em;
+    line-height: 20px;
+    height: 22px;
+    color: var(--vscode-badge-foreground);
+    background-color: var(--vscode-badge-background);
+    pointer-events: none;
+}
+
+body.vscode-light .profile-default-badge {
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    height: auto;
+}
+
+.modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modal-error {
+    color: var(--vscode-errorForeground);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.modal-warning {
+    color: var(--ce-warning-color);
+    font-size: 12px;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.modal-hint {
+    color: var(--vscode-descriptionForeground);
+    font-size: 12px;
+    margin-top: 4px;
+    font-style: normal;
+}
+
+.modal-input.error {
+    border-color: var(--vscode-inputValidation-errorBorder);
+}
+
+.modal-input.warning {
+    border-color: var(--ce-warning-border);
+}
+
+.codicon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    background-repeat: no-repeat;
+    background-size: contain;
+    margin-top: 0;
+}
+
+vscode-toolbar-button .codicon {
+    margin-top: 0 !important;
+}
+
+.tab .codicon {
+    background-repeat: no-repeat;
+    background-size: contain;
+    margin-top: 0;
+}
+
+.secure-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.secure-checkbox-label input[type="checkbox"] {
+    accent-color: var(--vscode-button-background);
+}
+
+.dropdown-container {
+    position: relative;
+}
+
+.dropdown-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background-color: var(--vscode-editorWidget-background);
+    border: 1px solid var(--vscode-input-border);
+    border-top: none;
+    max-height: 150px;
+    overflow-y: auto;
+    z-index: 10000;
+    border-radius: 0 0 var(--ce-radius-md) var(--ce-radius-md);
+    margin-top: -1px;
+    list-style: none;
+    list-style-position: inside;
+    padding-left: 0;
+}
+
+.dropdown-item {
+    padding: 8px;
+    cursor: pointer;
+    color: var(--vscode-editor-foreground);
+}
+
+.dropdown-item:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.modal-open {
+    overflow: hidden;
+}
+
+.profile-clear-button {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-75%);
+    background: transparent !important;
+    border: none;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    width: 16px;
+    z-index: 1;
+    color: var(--vscode-button-secondaryForeground) !important;
+}
+
+/* The selected-value text lives in shadow DOM and reads this token, not the host's `color`. */
+.config-input.placeholder-style {
+    --vscode-settings-dropdownForeground: var(--vscode-descriptionForeground);
+}
+
+.config-input.placeholder-style option {
+    color: var(--vscode-input-foreground) !important;
+}
+
+@media (max-width: 1200px) {
+    .panel-content {
+        gap: 0;
+    }
+
+    .config-section.profiles-section {
+        flex: 0 0 256px;
+        width: 256px;
+        min-width: 200px;
+        max-width: 70%;
+    }
+
+    .config-section.profile-details-section {
+        flex: 1;
+        min-width: 300px;
+    }
+
+    .config-item-container.defaults-container {
+        grid-template-columns: 150px minmax(120px, 200px);
+    }
+}
+
+@media (max-width: 900px) {
+    .panel-content {
+        flex-direction: column;
+        gap: 1rem;
+        min-height: 0;
+        flex: 0 0 auto;
+    }
+
+    .config-section.profiles-section {
+        flex: 0 0 auto;
+        /* Desktop resizing sets inline widths; stacked panels must fit the webview. */
+        width: 100% !important;
+        min-width: 100%;
+        max-width: 100% !important;
+        order: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: visible;
+    }
+
+    .config-section.profiles-section [data-testid="profile-list"] {
+        max-height: 250px !important;
+        overflow-y: auto;
+    }
+
+    .config-section.profile-details-section {
+        flex: 0 0 auto;
+        width: 100%;
+        min-width: 100%;
+        max-width: 100%;
+        order: 2;
+        height: auto;
+    }
+
+    .profiles-card,
+    .defaults-section.section-card {
+        padding: 8px 16px 16px 16px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)),
+    .defaults-section.section-card:not(:has(> .defaults-content)) {
+        padding-bottom: 8px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
+    .defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
+        margin-bottom: -8px;
+    }
+
+    .section-card > .profile-heading-container,
+    .section-card > .defaults-heading-container {
+        margin: -8px -16px 12px -16px;
+        padding: var(--ce-card-heading-inset) 16px;
+    }
+
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -16px;
+        padding-inline: 16px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -16px;
+    }
+
+    .config-section.defaults-section {
+        display: none !important;
+    }
+
+    .config-section.profile-details-section > div {
+        max-width: none;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .footer {
+        justify-content: center;
+        width: calc(100% + 24px);
+        margin-left: -12px;
+        margin-right: -12px;
+        margin-bottom: 0;
+        margin-top: 24px;
+    }
+
+    .defaults-toggle-button,
+    .profiles-toggle-button {
+        padding: 8px 0;
+        font-size: 14px;
+    }
+
+    .defaults-content {
+        margin-top: 12px;
+        overflow: visible;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .resize-divider {
+        display: none;
+    }
+
+    .config-item-container {
+        grid-template-columns: 120px 1fr auto;
+    }
+
+    .config-item-container.defaults-container {
+        grid-template-columns: 120px minmax(100px, 180px);
+    }
+}
+
+@media (max-width: 600px) {
+    .panel-content {
+        gap: 0.5rem;
+    }
+
+    .profiles-card,
+    .defaults-section.section-card {
+        padding: 8px 12px 12px 12px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)),
+    .defaults-section.section-card:not(:has(> .defaults-content)) {
+        padding-bottom: 8px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
+    .defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
+        margin-bottom: -8px;
+    }
+
+    .section-card > .profile-heading-container,
+    .section-card > .defaults-heading-container {
+        margin: -8px -12px 8px;
+        padding: var(--ce-card-heading-inset) 12px;
+    }
+
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -12px;
+        padding-inline: 12px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -12px;
+    }
+
+    .config-section.profile-details-section > div {
+        padding-inline: 12px;
+        padding-bottom: 12px;
+    }
+
+    .config-item-container {
+        grid-template-columns: 100px 1fr auto;
+        gap: 4px;
+    }
+
+    .config-item-container.defaults-container {
+        grid-template-columns: 100px minmax(80px, 150px);
+    }
+
+    .config-input {
+        min-width: 100px;
+    }
+
+    .config-label {
+        font-size: 12px;
+    }
+
+    .config-section.profiles-section [data-testid="profile-list"] {
+        max-height: 200px !important;
+        overflow-y: auto;
+    }
+
+    .defaults-toggle-button,
+    .profiles-toggle-button {
+        padding: 4px 0;
+        font-size: 14px;
+        gap: 8px;
+    }
+
+    .defaults-content {
+        margin-top: 8px;
+        overflow: visible;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .config-section h2 {
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 400px) {
+    .panel-content {
+        gap: 0.25rem;
+    }
+
+    .profiles-card,
+    .defaults-section.section-card {
+        padding: 8px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)),
+    .defaults-section.section-card:not(:has(> .defaults-content)) {
+        padding-bottom: 8px;
+    }
+
+    .profiles-card:not(:has(> .profile-list-container)) > .profile-heading-container,
+    .defaults-section.section-card:not(:has(> .defaults-content)) > .defaults-heading-container {
+        margin-bottom: -8px;
+    }
+
+    .section-card > .profile-heading-container,
+    .section-card > .defaults-heading-container {
+        margin: -8px -8px 8px;
+        padding: var(--ce-card-heading-inset) 8px;
+    }
+
+    .section-card > .profile-heading-container > .profiles-toggle-button,
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-left: -8px;
+        padding-inline: 8px;
+    }
+
+    .section-card > .defaults-heading-container > .defaults-toggle-button {
+        margin-right: -8px;
+    }
+
+    .config-section.profile-details-section > div {
+        padding-inline: 8px;
+        padding-bottom: 8px;
+    }
+
+    .config-item-container {
+        grid-template-columns: 80px 1fr auto;
+        gap: 2px;
+    }
+
+    .config-item-container.defaults-container {
+        grid-template-columns: 80px minmax(60px, 120px);
+    }
+
+    .config-input {
+        min-width: 80px;
+        font-size: 12px;
+    }
+
+    .config-label {
+        font-size: 12px;
+    }
+
+    .config-section.profiles-section [data-testid="profile-list"] {
+        max-height: 150px !important;
+        overflow-y: auto;
+    }
+
+    .defaults-toggle-button,
+    .profiles-toggle-button {
+        padding: 4px 0;
+        font-size: 13px;
+        gap: 4px;
+    }
+
+    .defaults-content {
+        margin-top: 8px;
+        overflow: visible;
+        flex: 1;
+        min-height: 0;
+    }
+}
+
+/* Additional responsive improvements for very narrow screens */
+@media (max-width: 320px) {
+    .defaults-toggle-button,
+    .profiles-toggle-button {
+        padding: 3px 0;
+        font-size: 12px;
+        gap: 3px;
+    }
+
+    .config-section.profiles-section [data-testid="profile-list"] {
+        max-height: 120px !important;
+        overflow-y: auto;
+    }
+
+    .defaults-content {
+        margin-top: 4px;
+        overflow: visible;
+        flex: 1;
+        min-height: 0;
+    }
+}
+
+/* Touch device improvements */
+@media (hover: none) and (pointer: coarse) {
+    .defaults-toggle-button {
+        padding: 12px 0;
+        min-height: 44px;
+    }
+
+    .defaults-toggle-button:hover {
+        background-color: transparent;
+    }
+}
+
+/* Profile Wizard Modal Styles */
+.wizard-modal {
+    max-width: 900px;
+    width: 900px;
+    max-height: 85vh;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 1;
+}
+
+.wizard-title {
+    margin: 0 0 1rem 0;
+    padding-bottom: 0.5rem;
+}
+
+.wizard-content {
+    flex: 1;
+    display: flex;
+    gap: 1rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+.wizard-content .dropdown-list {
+    position: absolute;
+    z-index: 10001;
+    pointer-events: auto;
+}
+
+.wizard-content .dropdown-container {
+    position: relative;
+    overflow: auto;
+}
+
+.wizard-content {
+    overflow: visible !important;
+}
+
+.wizard-left-column {
+    flex: 0 0 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: relative;
+}
+
+.wizard-right-column {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.wizard-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: var(--ce-font-weight-emphasis);
+    font-size: 0.9em;
+}
+
+/* `display: flex` would collapse the shadow face to the selected text's width. The face is also stuck
+   at 26px with no `::part`, so the host draws the 32px chrome and the face's border is made transparent
+   to disappear into it — only the border token, since the background one is shared with the options panel. */
+vscode-single-select.wizard-select {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 32px;
+    padding: 3px 0;
+    box-sizing: border-box;
+    background-color: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border);
+    border-radius: var(--ce-radius-md);
+    --vscode-settings-dropdownBorder: transparent;
+}
+
+.wizard-select:focus {
+    z-index: 10;
+}
+
+.wizard-select option {
+    background-color: var(--vscode-dropdown-background);
+    color: var(--vscode-dropdown-foreground);
+    padding: 4px 8px;
+    line-height: 1.2;
+}
+
+.wizard-input {
+    width: 100%;
+    height: 32px;
+}
+
+.wizard-parent-profile-container {
+    position: relative;
+    width: 100%;
+}
+
+.wizard-input.error {
+    border-color: var(--ce-error-border);
+}
+
+.wizard-input.warning {
+    border-color: var(--ce-warning-border);
+}
+
+.wizard-error {
+    font-size: 0.8em;
+    color: var(--ce-error-color);
+    margin-top: 2px;
+}
+
+.wizard-warning {
+    font-size: 0.8em;
+    color: var(--ce-warning-color);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.wizard-hint {
+    font-size: 0.8em;
+    color: var(--vscode-descriptionForeground);
+    margin-top: 2px;
+}
+
+.wizard-required-mark {
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+}
+
+.wizard-add-property-section {
+    margin-top: auto;
+}
+
+.wizard-property-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.wizard-property-input-container {
+    position: relative;
+}
+
+.wizard-property-input-container .wizard-error,
+.wizard-property-input-container .wizard-warning {
+    margin-top: 6px;
+    padding: 0 2px 4px;
+}
+
+.wizard-property-value-row {
+    display: flex;
+    gap: 4px;
+}
+
+.wizard-property-value-input {
+    flex: 1;
+    height: 32px;
+}
+
+.wizard-property-buttons {
+    display: flex;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.wizard-property-buttons:empty {
+    display: none;
+}
+
+.wizard-secure-toggle {
+    padding: 0.375rem;
+    height: 32px;
+    width: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--vscode-button-border);
+    border-radius: var(--ce-radius-md);
+    cursor: pointer;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+    font-size: 13px;
+}
+
+.wizard-secure-toggle.active {
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+.wizard-secure-toggle.inactive {
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+}
+
+.wizard-secure-toggle:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* Move lock/unlock icons up by 4px in wizard secure toggle buttons */
+.wizard-secure-toggle .codicon,
+.wizard-property-secure-toggle .codicon,
+.codicon-folder-opened {
+    transform: translateY(-2px);
+}
+
+.wizard-file-picker {
+    padding: 0.375rem !important;
+    height: 32px !important;
+    width: 32px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background-color: var(--vscode-button-secondaryBackground) !important;
+    color: var(--vscode-button-secondaryForeground) !important;
+    border: 1px solid var(--vscode-button-border) !important;
+    border-radius: var(--ce-radius-md) !important;
+    cursor: pointer !important;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition) !important;
+    font-size: 13px !important;
+}
+
+.wizard-file-picker:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground) !important;
+}
+
+.wizard-file-picker:not(:hover) {
+    background-color: var(--vscode-button-secondaryBackground) !important;
+}
+
+.wizard-add-property-button {
+    width: 100%;
+}
+
+.wizard-properties-container {
+    flex: 1;
+    border: 1px solid var(--vscode-input-border);
+    border-radius: var(--ce-radius-md);
+    padding: 0.5rem;
+    overflow: auto;
+    background-color: transparent;
+    min-height: 200px;
+    min-width: 0;
+    max-height: 400px;
+}
+
+.wizard-property-item {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 6px 8px;
+    margin-bottom: 4px;
+    background-color: var(--vscode-input-background);
+    border-radius: var(--ce-radius-md);
+    border: 1px solid var(--vscode-input-border);
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.wizard-property-item.inherited {
+    opacity: 0.6;
+}
+
+.wizard-property-key {
+    font-weight: var(--ce-font-weight-emphasis);
+    flex: 0 0 50%;
+    font-size: 1em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    max-width: 50%;
+    display: block;
+}
+
+.wizard-property-item > .wizard-property-value-container {
+    display: flex;
+    align-items: center;
+    flex: 0 0 50%;
+    min-width: 0;
+    width: 50%;
+}
+
+.wizard-property-actions .wizard-property-value-container {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+}
+
+.wizard-property-value-display {
+    flex: 1;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    background-color: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border);
+    border-radius: var(--ce-radius-sm);
+    font-size: 0.95em;
+    color: var(--vscode-descriptionForeground);
+    cursor: not-allowed;
+    opacity: 0.8;
+}
+
+.wizard-property-actions .wizard-property-value-display,
+.wizard-property-value-container .wizard-property-value-display {
+    flex: 1;
+    min-width: 0;
+}
+
+.wizard-property-value-input-small {
+    height: 28px;
+    font-size: 0.95em;
+    padding: 2px 6px;
+    margin-bottom: 0;
+    flex: 1;
+}
+
+.wizard-property-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex: 0 0 50%;
+    min-width: 0;
+    justify-content: flex-end;
+}
+
+.wizard-property-secure-toggle {
+    padding: 0.25rem;
+    height: 28px;
+    width: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--vscode-button-border);
+    border-radius: var(--ce-radius-md);
+    cursor: pointer;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+.wizard-property-secure-toggle.active {
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+.wizard-property-secure-toggle.inactive {
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+}
+
+.wizard-property-remove {
+    padding: 0.25rem;
+    height: 28px;
+    width: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+    border: 1px solid var(--vscode-button-border);
+    border-radius: var(--ce-radius-md);
+    cursor: pointer;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+.wizard-no-properties {
+    color: var(--vscode-descriptionForeground);
+    font-style: normal;
+    text-align: center;
+    padding: 1rem;
+}
+
+.wizard-actions {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+    width: fit-content;
+    flex-shrink: 0;
+}
+
+.wizard-button {
+    padding: 0.5rem 1rem;
+    min-width: 80px;
+    border-radius: var(--ce-radius-md);
+    border: 1px solid var(--vscode-button-border);
+    cursor: pointer;
+    font-size: 13px;
+    font-family: var(--ce-font-family);
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+.wizard-button.secondary {
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+    border-color: var(--vscode-input-border);
+}
+
+.wizard-button.secondary:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.wizard-button.primary {
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    min-width: 120px;
+}
+
+.wizard-button.primary:hover {
+    background-color: var(--vscode-button-hoverBackground);
+}
+
+.wizard-button.primary:disabled {
+    opacity: 0.5;
+}
+
+/* Add Profile Modal Styles */
+.add-profile-input-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 36px;
+}
+
+.add-profile-input {
+    flex: 1;
+    height: 32px;
+    margin: 0;
+}
+
+.add-profile-buttons {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    height: 32px;
+    min-width: 0;
+}
+
+.add-profile-buttons:empty {
+    display: none;
+}
+
+.add-profile-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-grow: 1;
+}
+
+.add-profile-actions .wizard-button {
+    padding: 0.375rem 0.75rem;
+    min-width: 60px;
+    font-size: 12px;
+}
+
+/* Profile Wizard Responsive Styles */
+@media (max-width: 900px) {
+    .wizard-modal {
+        max-width: 95vw;
+        width: 95vw;
+        max-height: 90vh;
+    }
+
+    .wizard-content {
+        flex-direction: column;
+        gap: 1.5rem;
+        overflow-y: auto;
+        overflow-x: hidden;
+        min-height: 0;
+    }
+
+    .wizard-left-column {
+        flex: none;
+        width: 100%;
+    }
+
+    .wizard-right-column {
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .wizard-property-key {
+        flex: 0 0 120px;
+        font-size: 0.9em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+        max-width: 120px;
+    }
+
+    .wizard-properties-container {
+        min-height: 150px;
+        max-height: 250px;
+        overflow-x: auto;
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .wizard-actions {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--vscode-panel-border);
+        flex-shrink: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .wizard-modal {
+        max-width: 98vw;
+        width: 98vw;
+        max-height: 95vh;
+    }
+
+    .wizard-title {
+        font-size: 1.1em;
+        margin-bottom: 0.75rem;
+    }
+
+    .wizard-content {
+        gap: 1rem;
+        overflow-y: auto;
+        overflow-x: hidden;
+        min-height: 0;
+        flex: 1;
+        max-height: calc(95vh - 200px);
+    }
+
+    .wizard-right-column {
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .wizard-property-key {
+        flex: 0 0 100px;
+        font-size: 0.85em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+        max-width: 100px;
+    }
+
+    .wizard-property-item {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 6px 8px;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+    }
+
+    .wizard-property-value-container {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .wizard-property-actions {
+        justify-content: flex-end;
+        flex-shrink: 0;
+    }
+
+    .wizard-properties-container {
+        min-height: 120px;
+        max-height: 300px;
+        overflow-x: auto;
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .wizard-actions {
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 100%;
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--vscode-panel-border);
+        flex-shrink: 0;
+    }
+
+    .wizard-button {
+        width: 100%;
+        padding: 0.75rem;
+        font-size: 14px;
+    }
+
+    /* Make populate defaults button smaller in narrow views */
+    #populate-defaults-button {
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 2px !important;
+        font-size: 16px !important;
+    }
+
+    /* Make remove property buttons smaller in narrow views */
+    [id^="remove-property-button-"] {
+        min-width: 28px !important;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 2px !important;
+        font-size: 16px !important;
+    }
+
+    /* Adjust the type selection container for narrow views */
+    .wizard-left-column > div:has(#profile-type-select) {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .wizard-left-column > div:has(#profile-type-select) > div {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+    }
+}
+
+@media (max-width: 400px) {
+    .wizard-modal {
+        max-width: 100vw;
+        width: 100vw;
+        max-height: 100vh;
+        border-radius: 0;
+    }
+
+    .wizard-title {
+        font-size: 1em;
+        margin-bottom: 0.5rem;
+    }
+
+    .wizard-property-key {
+        flex: 0 0 80px;
+        font-size: 0.8em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+        max-width: 80px;
+    }
+
+    .wizard-property-item {
+        padding: 6px;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    /* Make populate defaults button even smaller for very narrow views */
+    #populate-defaults-button {
+        min-width: 20px !important;
+        width: 20px !important;
+        height: 24px !important;
+        padding: 1px !important;
+        font-size: 8px !important;
+    }
+
+    /* Make remove property buttons even smaller for very narrow views */
+    [id^="remove-property-button-"] {
+        min-width: 18px !important;
+        width: 18px !important;
+        height: 20px !important;
+        padding: 1px !important;
+        font-size: 8px !important;
+    }
+
+    .wizard-properties-container {
+        min-height: 100px;
+        max-height: 300px;
+        overflow-x: auto;
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .wizard-button {
+        padding: 0.5rem;
+        font-size: 13px;
+    }
+}
+
+/* Auth Order Button Styles */
+.auth-order-buttons {
+    margin-bottom: 1rem;
+    min-height: 3rem;
+}
+
+.auth-order-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+    color: var(--vscode-descriptionForeground);
+}
+
+.auth-order-button-container {
+    display: flex;
+    gap: 0.25rem;
+    /* Sized to fit all four buttons on one line at the wizard's 300px column; wrap is a
+       safety net for the narrower breakpoints below. */
+    flex-wrap: wrap;
+}
+
+.auth-order-button {
+    padding: 0.25rem 0.375rem;
+    border: 1px solid var(--vscode-button-border);
+    border-radius: var(--ce-radius-sm);
+    background-color: var(--vscode-button-secondaryBackground) !important;
+    color: var(--vscode-button-secondaryForeground) !important;
+    cursor: pointer;
+    font-size: 0.75rem;
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+    font-family: var(--ce-font-family);
+    min-width: auto;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.auth-order-button:hover:not(:disabled) {
+    background-color: var(--vscode-button-secondaryHoverBackground) !important;
+    border-color: var(--vscode-button-hoverBorder);
+    color: var(--vscode-button-secondaryForeground) !important;
+}
+
+.auth-order-button:active:not(:disabled) {
+    background-color: var(--vscode-button-secondaryHoverBackground) !important;
+    color: var(--vscode-button-secondaryForeground) !important;
+    border-color: var(--vscode-button-hoverBorder);
+}
+
+/* No font-weight change: `min-width: auto` means bolding on select would widen the button and shift
+   every one after it. The color inversion already reads as "selected". */
+.auth-order-button.selected {
+    background-color: var(--vscode-button-background) !important;
+    color: var(--vscode-button-foreground) !important;
+    border-color: var(--vscode-button-border);
+}
+
+.auth-order-button.selected:hover {
+    background-color: var(--vscode-button-hoverBackground) !important;
+    border-color: var(--vscode-button-hoverBorder);
+    color: var(--vscode-button-foreground) !important;
+}
+
+.auth-order-button.disabled,
+.auth-order-button:disabled {
+    background-color: var(--vscode-button-secondaryBackground);
+    border-color: var(--vscode-button-border);
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.auth-order-button.disabled:hover,
+.auth-order-button:disabled:hover {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+    border-color: var(--vscode-button-border);
+}
+
+.auth-order-error {
+    color: var(--vscode-errorForeground);
+    font-size: 0.7rem;
+    margin-top: 0.25rem;
+    line-height: 1.2;
+    max-height: 1.2rem;
+    overflow: hidden;
+}
+
+/* Common utility classes */
+.flex {
+    display: flex;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+.flex-1 {
+    flex: 1;
+}
+
+.flex-0 {
+    flex: 0;
+}
+
+.items-center {
+    align-items: center;
+}
+
+.justify-between {
+    justify-content: space-between;
+}
+
+.justify-end {
+    justify-content: flex-end;
+}
+
+.gap-1 {
+    gap: 0.25rem;
+}
+
+.gap-2 {
+    gap: 0.5rem;
+}
+
+.gap-4 {
+    gap: 1rem;
+}
+
+.gap-8 {
+    gap: 2rem;
+}
+
+.p-0 {
+    padding: 0;
+}
+
+.p-2 {
+    padding: 0.5rem;
+}
+
+.p-4 {
+    padding: 1rem;
+}
+
+.m-0 {
+    margin: 0;
+}
+
+.mb-2 {
+    margin-bottom: 0.5rem;
+}
+
+.mb-4 {
+    margin-bottom: 1rem;
+}
+
+.mt-auto {
+    margin-top: auto;
+}
+
+.w-full {
+    width: 100%;
+}
+
+.h-8 {
+    height: 2rem;
+}
+
+.h-9 {
+    height: 2.25rem;
+}
+
+.text-sm {
+    font-size: 0.875rem;
+}
+
+.font-bold {
+    font-weight: var(--ce-font-weight-emphasis);
+}
+
+.font-mono {
+    font-family: monospace;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.italic {
+    font-style: normal;
+}
+
+.relative {
+    position: relative;
+}
+
+.absolute {
+    position: absolute;
+}
+
+.z-10 {
+    z-index: 10;
+}
+
+.overflow-hidden {
+    overflow: hidden;
+}
+
+.overflow-auto {
+    overflow: auto;
+}
+
+.whitespace-nowrap {
+    white-space: nowrap;
+}
+
+/* Environment Variable Autocomplete Styles */
+.env-var-autocomplete-container {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.env-var-input {
+    flex: 1;
+    padding: 4px 5px;
+    border: 1px solid var(--ce-field-border);
+    border-radius: var(--ce-radius-md);
+    background-color: var(--ce-field-bg);
+    color: var(--ce-field-fg);
+    font-size: 13px;
+    font-family: var(--ce-font-family);
+    min-width: 120px;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.env-var-input:focus {
+    outline: none;
+    border-color: var(--vscode-button-background);
+    box-shadow: 0 0 0 1px var(--vscode-button-background);
+}
+
+.env-var-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background-color: var(--vscode-dropdown-background);
+    border: 1px solid var(--vscode-dropdown-border);
+    border-radius: var(--ce-radius-md);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2));
+    max-height: 200px;
+    overflow-y: auto;
+    margin-top: 2px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.env-var-suggestion-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    border-bottom: 1px solid var(--vscode-dropdown-border);
+}
+
+.env-var-suggestion-item:last-child {
+    border-bottom: none;
+}
+
+.env-var-suggestion-item:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.env-var-suggestion-item.selected {
+    background-color: var(--vscode-list-activeSelectionBackground);
+    color: var(--vscode-list-activeSelectionForeground);
+}
+
+.env-var-suggestion-item.selected:hover {
+    background-color: var(--vscode-list-activeSelectionBackground);
+}
+
+.env-var-suggestion-name {
+    font-weight: var(--ce-font-weight-emphasis);
+    color: var(--vscode-foreground);
+}
+
+/* Ensure dropdown appears above other elements */
+.env-var-suggestions {
+    z-index: 10000 !important;
+}
+
+/* Responsive adjustments for smaller screens */
+@media (max-width: 600px) {
+    .env-var-suggestions {
+        max-height: 150px;
+    }
+
+    .env-var-suggestion-item {
+        padding: 6px 10px;
+    }
+
+    .env-var-suggestion-name {
+        font-size: 12px;
+    }
+}
+
+.text-ellipsis {
+    text-overflow: ellipsis;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+.cursor-not-allowed {
+    cursor: not-allowed;
+}
+
+.opacity-60 {
+    opacity: 0.6;
+}
+
+.opacity-80 {
+    opacity: 0.8;
+}
+
+.border-radius-4 {
+    border-radius: var(--ce-radius-md);
+}
+
+.border-radius-8 {
+    border-radius: 8px;
+}
+
+.transition-all {
+    transition:
+        color var(--ce-transition),
+        background-color var(--ce-transition),
+        border-color var(--ce-transition),
+        opacity var(--ce-transition);
+}
+
+/* Profile Action Buttons - same size and hover as .ce-icon-button */
+.profile-actions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.profile-action-button {
+    min-width: 28px;
+    min-height: 28px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    box-sizing: border-box;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    border: none;
+    border-radius: var(--ce-radius-md);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    color: var(--vscode-editor-foreground);
+}
+
+.profile-action-button .codicon {
+    display: block;
+    line-height: 1;
+    margin: 0 !important;
+}
+
+.profile-action-button:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+.profile-action-button .codicon-star-full .profile-action-button .codicon-star-empty {
+    color: var(--vscode-descriptionForeground);
+}
+
+/* Clickable header styles for property sorting */
+.header-level-1[style*="cursor: pointer"] {
+    transition: color 0.2s ease;
+}
+
+.header-level-1[style*="cursor: pointer"]:hover {
+    color: var(--vscode-button-foreground);
+}
+
+/* Sort dropdown styles */
+.sort-dropdown-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    z-index: 500;
+}
+
+.sort-dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.sort-dropdown-right {
+    margin-left: auto;
+}
+
+.sort-dropdown-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Native custom elements have their own native focus behavior, so we don't need sort-dropdown-trigger custom hover/focus overrides anymore */
+
+.sort-dropdown-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    background-color: var(--vscode-dropdown-background);
+    border: 1px solid var(--vscode-dropdown-border);
+    border-radius: var(--ce-radius-sm);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.15));
+    z-index: 500;
+    max-height: 200px;
+    overflow-y: auto;
+    min-width: 150px;
+    white-space: nowrap;
+}
+
+.sort-dropdown-list.align-left {
+    left: auto;
+    right: 0;
+}
+
+.sort-dropdown-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--vscode-dropdown-foreground);
+    transition: background-color 0.2s ease;
+}
+
+.sort-dropdown-item-icon {
+    flex-shrink: 0;
+    font-size: 16px;
+    margin-top: 0;
+}
+
+.sort-dropdown-item-content {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.sort-dropdown-group-label {
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: var(--ce-font-weight-emphasis);
+    color: var(--vscode-descriptionForeground);
+}
+
+.sort-dropdown-item:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.sort-dropdown-item.selected {
+    background-color: var(--vscode-list-activeSelectionBackground);
+    color: var(--vscode-list-activeSelectionForeground);
+}
+
+/* Wider, wrapping variant for options that carry an explanatory line; none is tall enough to scroll. */
+.sort-dropdown-list--described {
+    white-space: normal;
+    min-width: 260px;
+    max-width: 320px;
+    max-height: none;
+    overflow-y: visible;
+}
+
+.sort-dropdown-item-label {
+    font-weight: var(--ce-font-weight-emphasis);
+}
+
+.sort-dropdown-item-description {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.3;
+}
+
+.sort-dropdown-item.selected .sort-dropdown-item-description {
+    color: inherit;
+}
+
+.profile-list-item:hover:not(.selected),
+.profile-tree-item:hover:not(.selected):not(.dragging):not(.drag-over) {
+    background-color: var(--vscode-list-hoverBackground) !important;
+    color: var(--vscode-list-hoverForeground, var(--vscode-foreground));
+}
+
+/* Fix context menu background in light theme */
+.monaco-menu .monaco-action-bar.vertical .action-item:hover {
+    background-color: var(--vscode-menu-selectionBackground) !important;
+    color: var(--vscode-menu-selectionForeground) !important;
+}
+
+/* Undo/redo sit alongside the text buttons in the footer, so match their height. */
+.footer-history-button {
+    height: 32px;
+    width: 32px;
+}
+
+/* High contrast themes don't guarantee --vscode-button-background / --vscode-tab-border are visible
+   against their surroundings, so these affordances re-anchor to the dedicated HC tokens. */
+body.vscode-high-contrast .profile-list-item.selected,
+body.vscode-high-contrast .profile-tree-item.selected:not(.drag-over) {
+    border: 2px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)) !important;
+}
+
+body.vscode-high-contrast-light .profile-list-item.selected,
+body.vscode-high-contrast-light .profile-tree-item.selected:not(.drag-over) {
+    border: 3px solid var(--vscode-contrastActiveBorder, #000000) !important;
+}
+
+body.vscode-high-contrast .profile-list-item:not(.selected),
+body.vscode-high-contrast .profile-tree-item:not(.selected):not(.drag-over) {
+    border: 2px solid var(--vscode-contrastBorder, transparent) !important;
+}
+
+body.vscode-high-contrast-light .profile-list-item:not(.selected),
+body.vscode-high-contrast-light .profile-tree-item:not(.selected):not(.drag-over) {
+    border: 1px dashed var(--vscode-contrastBorder, #000000) !important;
+}
+
+body.vscode-high-contrast .tab,
+body.vscode-high-contrast-light .tab {
+    border-color: var(--vscode-contrastBorder, var(--vscode-tab-border));
+}
+
+body.vscode-high-contrast .section-card,
+body.vscode-high-contrast-light .section-card,
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .profiles-card:has(> .profile-list-container) > .profile-heading-container,
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .defaults-section.section-card:has(> .defaults-content) > .defaults-heading-container {
+    border-color: var(--vscode-contrastBorder, var(--vscode-editorWidget-border));
+}
+
+body.vscode-high-contrast .tab.active::before,
+body.vscode-high-contrast-light .tab.active::before {
+    background-color: var(--vscode-contrastActiveBorder, var(--vscode-tab-activeBorderTop));
+}
+
+body.vscode-high-contrast .resize-divider,
+body.vscode-high-contrast-light .resize-divider {
+    background-color: var(--vscode-contrastBorder, var(--vscode-tab-border));
+}
+
+body.vscode-high-contrast .resize-divider:hover,
+body.vscode-high-contrast .resize-divider:active,
+body.vscode-high-contrast .resize-divider.dragging,
+body.vscode-high-contrast-light .resize-divider:hover,
+body.vscode-high-contrast-light .resize-divider:active,
+body.vscode-high-contrast-light .resize-divider.dragging {
+    background-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+    outline: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+
+/* Dimming would undercut the contrast HC themes guarantee; merged rows are still marked by their
+   muted label, "inherited from" indicator and being read-only. */
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+    --ce-field-dim-opacity: 1;
+}
+
+body.vscode-high-contrast .config-input:focus,
+body.vscode-high-contrast select:focus,
+body.vscode-high-contrast vscode-single-select:focus,
+body.vscode-high-contrast-light .config-input:focus,
+body.vscode-high-contrast-light select:focus,
+body.vscode-high-contrast-light vscode-single-select:focus {
+    outline: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+    outline-offset: -1px;
+}
+
+/* Ensure dashed/solid focus and hover outlines on custom interactive buttons that don't have native high-contrast focus/hover outlines */
+body.vscode-high-contrast .ce-icon-button:hover,
+body.vscode-high-contrast .ce-icon-button:focus,
+body.vscode-high-contrast .ce-icon-button:focus-visible,
+body.vscode-high-contrast .action-button:hover,
+body.vscode-high-contrast .action-button:focus,
+body.vscode-high-contrast .action-button:focus-visible,
+body.vscode-high-contrast .profile-action-button:hover,
+body.vscode-high-contrast .profile-action-button:focus,
+body.vscode-high-contrast .profile-action-button:focus-visible,
+body.vscode-high-contrast-light .ce-icon-button:hover,
+body.vscode-high-contrast-light .ce-icon-button:focus,
+body.vscode-high-contrast-light .ce-icon-button:focus-visible,
+body.vscode-high-contrast-light .action-button:hover,
+body.vscode-high-contrast-light .action-button:focus,
+body.vscode-high-contrast-light .action-button:focus-visible,
+body.vscode-high-contrast-light .profile-action-button:hover,
+body.vscode-high-contrast-light .profile-action-button:focus,
+body.vscode-high-contrast-light .profile-action-button:focus-visible {
+    outline: 2px dashed var(--vscode-contrastActiveBorder, var(--vscode-focusBorder)) !important;
+    outline-offset: 1px !important;
+}
+
+/* Prevent gray/custom button highlights from conflicting with native High Contrast borders on hover. */
+body.vscode-high-contrast .ce-icon-button:hover,
+body.vscode-high-contrast .action-button:hover,
+body.vscode-high-contrast .profile-action-button:hover,
+body.vscode-high-contrast-light .ce-icon-button:hover,
+body.vscode-high-contrast-light .action-button:hover,
+body.vscode-high-contrast-light .profile-action-button:hover {
+    background-color: transparent !important;
+    background: none !important;
+}
+
+/* Prevent disabled buttons and elements from being hoverable or focusable (no pointer events) */
+.ce-icon-button:disabled,
+.profile-action-button:disabled,
+.action-button:disabled,
+vscode-toolbar-button[aria-disabled="true"],
+vscode-button[disabled],
+button:disabled {
+    pointer-events: none !important;
+    cursor: not-allowed !important;
+}
+
+.tab-context-menu-item.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    cursor: not-allowed;
+}
+
+/* Keep navigation feedback visible without motion for users who request it. The tiny duration
+   preserves animationend, which clears the temporary navigation highlight classes. */
+@media (prefers-reduced-motion: reduce) {
+    .app-container *,
+    .app-container *::before,
+    .app-container *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .property-highlight-blink::after,
+    .profile-highlight-blink::after {
+        animation-name: highlight-still;
+    }
+}
+
+@keyframes highlight-still {
+    from,
+    to {
+        opacity: 1;
+    }
+}

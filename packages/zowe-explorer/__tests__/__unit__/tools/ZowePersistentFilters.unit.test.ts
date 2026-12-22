@@ -13,6 +13,7 @@ import * as vscode from "vscode";
 import { PersistenceSchemaEnum } from "@zowe/zowe-explorer-api";
 import { ZoweLocalStorage } from "../../../src/tools/ZoweLocalStorage";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
+import { ProfileRenameGuard } from "../../../src/utils/ProfileRenameGuard";
 import { ZowePersistentFilters } from "../../../src/tools/ZowePersistentFilters";
 import { SettingsConfig } from "../../../src/configuration/SettingsConfig";
 import { Constants } from "../../../src/configuration/Constants";
@@ -295,6 +296,39 @@ describe("PersistentFilters Unit Test", () => {
     });
 
     describe("updateFavorites", () => {
+        it("protects only committed renames and still saves unrelated favorites during a rebuild", async () => {
+            const filters = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset);
+            const get = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue({ persistence: true, favorites: [] });
+            const set = vi.spyOn(ZoweLocalStorage, "setValue").mockResolvedValue(undefined);
+            try {
+                await ProfileRenameGuard.run(
+                    [{ originalKey: "old", newKey: "new", configPath: "/mock/team.json" }],
+                    async () => {
+                        filters.updateFavorites({ favorites: ["[old]: TEST{ds}"] });
+                        expect(set).toHaveBeenLastCalledWith(
+                            PersistenceSchemaEnum.Dataset,
+                            expect.objectContaining({ favorites: ["[old]: TEST{ds}"] }),
+                            false
+                        );
+                    },
+                    async () => {
+                        get.mockReturnValue({ persistence: true, favorites: ["[new]: TEST{ds}", "[other]: REMOVE{ds}"] });
+                        filters.updateFavorites({ favorites: ["[old]: STALE{ds}", "[other]: ADDED{ds}"] });
+                        expect(set).toHaveBeenLastCalledWith(
+                            PersistenceSchemaEnum.Dataset,
+                            expect.objectContaining({
+                                favorites: ["[other]: ADDED{ds}", "[new]: TEST{ds}"],
+                            }),
+                            false
+                        );
+                    }
+                );
+            } finally {
+                get.mockRestore();
+                set.mockRestore();
+            }
+        });
+
         it("should update regular, vsam and migrated favorites", () => {
             const pf: ZowePersistentFilters = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset, 1, 1);
             const getSpy = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue({
@@ -304,15 +338,85 @@ describe("PersistentFilters Unit Test", () => {
 
             pf.updateFavorites({ favorites: ["fav1"], vsamFavorites: ["vsamFav1"], migratedFavorites: ["migrFav1"] });
 
-            expect(setSpy).toHaveBeenCalledWith(PersistenceSchemaEnum.Dataset, {
-                persistence: true,
-                favorites: ["fav1"],
-                vsamFavorites: ["vsamFav1"],
-                migratedFavorites: ["migrFav1"],
-            });
+            expect(setSpy).toHaveBeenCalledWith(
+                PersistenceSchemaEnum.Dataset,
+                {
+                    persistence: true,
+                    favorites: ["fav1"],
+                    vsamFavorites: ["vsamFav1"],
+                    migratedFavorites: ["migrFav1"],
+                },
+                false
+            );
 
             getSpy.mockRestore();
             setSpy.mockRestore();
         });
+    });
+});
+
+describe("ZowePersistentFilters.reloadSessionsFromStorage", () => {
+    beforeEach(() => {
+        Object.defineProperty(ZoweLogger, "trace", { value: vi.fn(), configurable: true });
+    });
+
+    it("reloads sessions and recent files after a rename", () => {
+        const stored = { persistence: true, sessions: ["old"], fileHistory: ["[OLD]: TEST"] };
+        const getSpy = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue(stored);
+        const setSpy = vi.spyOn(ZoweLocalStorage, "setValue").mockResolvedValue(undefined);
+        const pf = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset);
+        stored.sessions = ["new"];
+        stored.fileHistory = ["[NEW]: TEST"];
+
+        pf.reloadSessionsFromStorage();
+
+        expect(pf.getSessions()).toEqual(["new"]);
+        expect(pf.getFileHistory()).toEqual(["[NEW]: TEST"]);
+        getSpy.mockRestore();
+        setSpy.mockRestore();
+    });
+
+    it("does not update mSessions when persistence is false", () => {
+        const stored: any = { persistence: false, sessions: ["zosmf"] };
+        const getSpy = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue(stored);
+        const setSpy = vi.spyOn(ZoweLocalStorage, "setValue").mockReturnValue(undefined as any);
+
+        const pf = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset);
+        (pf as any).mSessions = ["existing"];
+
+        pf.reloadSessionsFromStorage();
+
+        expect((pf as any).mSessions).toEqual(["existing"]);
+        getSpy.mockRestore();
+        setSpy.mockRestore();
+    });
+
+    it("sets mSessions to [] when storage sessions is missing", () => {
+        const stored: any = { persistence: true };
+        const getSpy = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue(stored);
+        const setSpy = vi.spyOn(ZoweLocalStorage, "setValue").mockReturnValue(undefined as any);
+
+        const pf = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset);
+        (pf as any).mSessions = ["stale"];
+
+        pf.reloadSessionsFromStorage();
+
+        expect((pf as any).mSessions).toEqual([]);
+        getSpy.mockRestore();
+        setSpy.mockRestore();
+    });
+
+    it("does not update mSessions when storage returns undefined", () => {
+        const getSpy = vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue(undefined as any);
+        const setSpy = vi.spyOn(ZoweLocalStorage, "setValue").mockReturnValue(undefined as any);
+
+        const pf = new ZowePersistentFilters(PersistenceSchemaEnum.Dataset);
+        (pf as any).mSessions = ["original"];
+
+        pf.reloadSessionsFromStorage();
+
+        expect((pf as any).mSessions).toEqual(["original"]);
+        getSpy.mockRestore();
+        setSpy.mockRestore();
     });
 });

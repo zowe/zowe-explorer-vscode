@@ -10,6 +10,7 @@
  */
 
 import * as vscode from "vscode";
+import * as path from "path";
 import * as zosmf from "@zowe/zosmf-for-zowe-sdk";
 import { Logout } from "@zowe/core-for-zowe-sdk";
 import {
@@ -416,7 +417,7 @@ describe("Profiles Unit Tests - Function createZoweSession", () => {
 
         expect(quickPick.title).toBe("Add Profile to Tree");
         expect(quickPick.placeholder).toContain("Create a New Team Configuration File");
-        expect(quickPick.placeholder).toContain("Edit Team Configuration File");
+        expect(quickPick.placeholder).toContain("Edit Team Configuration File in Zowe Configuration Editor");
         expect(quickPick.placeholder).toContain(expectedTreeLabel);
         expect(quickPick.ignoreFocusOut).toBe(true);
         expect(showQuickPick).toHaveBeenCalledTimes(1);
@@ -476,6 +477,177 @@ describe("Profiles Unit Tests - Function createZoweSession", () => {
         vi.spyOn(Profiles, "handleChangeForAllTrees").mockResolvedValueOnce(false);
         await Profiles.getInstance().createZoweSession(blockMocks.testDatasetTree);
         expect(addSessionSpy).toHaveBeenCalledWith({ sessionName: "sestest", addToAllTrees: false });
+    });
+});
+
+describe("Profiles Unit Tests - createZoweSession - Open zowe.config.json option", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("lists JSON first when preferred and still honors an explicit visual editor selection", async () => {
+        const { mockCreateQuickPick, testUSSTree } = createGlobalMocks();
+        vi.spyOn(SettingsConfig, "getDirectValue").mockImplementation(createGetConfigMock({ [Constants.SETTINGS_CONFIG_DEFAULT_EDITOR]: "json" }));
+        const edit = vi.spyOn(Profiles.getInstance(), "editZoweConfigFile").mockResolvedValue(undefined);
+        vi.spyOn(Gui, "resolveQuickPick").mockImplementation(async () => mockCreateQuickPick.items[2]);
+
+        await Profiles.getInstance().createZoweSession(testUSSTree);
+
+        expect(mockCreateQuickPick.items[1].label).toContain("Edit Team Configuration File via JSON");
+        expect(mockCreateQuickPick.placeholder).toContain("Edit Team Configuration File via JSON");
+        expect(edit).toHaveBeenCalledWith(true);
+    });
+
+    it("Tests that createZoweSession includes 'Edit Team Configuration File via JSON' in quick pick items when profiles exist", async () => {
+        createGlobalMocks();
+        const quickPick = {
+            items: [] as vscode.QuickPickItem[],
+            placeholder: "",
+            title: "",
+            show: vi.fn(),
+            hide: vi.fn(),
+            ignoreFocusOut: false,
+        } as any;
+
+        vi.spyOn(Gui, "createQuickPick").mockReturnValue(quickPick);
+        vi.spyOn(Gui, "resolveQuickPick").mockResolvedValueOnce(undefined);
+
+        const treeProvider = {
+            getTreeType: vi.fn().mockReturnValue(PersistenceSchemaEnum.Dataset),
+            mSessionNodes: [],
+            addSession: vi.fn(),
+        } as any;
+
+        await Profiles.getInstance().createZoweSession(treeProvider);
+
+        const labels = quickPick.items.map((item: vscode.QuickPickItem) => item.label);
+        expect(labels.some((l: string) => l.includes("Edit Team Configuration File via JSON"))).toBe(true);
+    });
+
+    it("Tests that createZoweSession includes 'Edit Team Configuration File via JSON' when no profiles exist", async () => {
+        const globalMocks = createGlobalMocks();
+        // Override allProfiles to empty so allProfiles.length === 0
+        Object.defineProperty(globalMocks.mockProfileInstance, "allProfiles", {
+            value: [],
+            configurable: true,
+        });
+
+        const quickPick = {
+            items: [] as vscode.QuickPickItem[],
+            placeholder: "",
+            title: "",
+            show: vi.fn(),
+            hide: vi.fn(),
+            ignoreFocusOut: false,
+        } as any;
+
+        vi.spyOn(Gui, "createQuickPick").mockReturnValue(quickPick);
+        vi.spyOn(Gui, "resolveQuickPick").mockResolvedValueOnce(undefined);
+
+        const treeProvider = {
+            getTreeType: vi.fn().mockReturnValue(PersistenceSchemaEnum.Dataset),
+            mSessionNodes: [],
+            addSession: vi.fn(),
+        } as any;
+
+        await Profiles.getInstance().createZoweSession(treeProvider);
+
+        const labels = quickPick.items.map((item: vscode.QuickPickItem) => item.label);
+        expect(labels.some((l: string) => l.includes("Edit Team Configuration File via JSON"))).toBe(true);
+        // "Edit Team Configuration File in Zowe Configuration Editor" should NOT appear when there are no profiles
+        expect(labels.some((l: string) => l.includes("Edit Team Configuration File in Zowe Configuration Editor"))).toBe(false);
+    });
+
+    it("Tests that selecting 'Edit Team Configuration File via JSON' opens the raw JSON file", async () => {
+        createGlobalMocks();
+        // Mock getConfigLayers so uniqueExistingLayers returns one layer
+        vi.spyOn(Profiles.getInstance(), "getConfigLayers").mockResolvedValue([
+            { path: "/home/user/.zowe/zowe.config.json", exists: true, global: true, user: false, properties: {} as any },
+        ]);
+        const openConfigFileSpy = vi.spyOn(Profiles.getInstance(), "openConfigFile").mockResolvedValue(undefined);
+
+        const quickPick = {
+            items: [] as vscode.QuickPickItem[],
+            placeholder: "",
+            title: "",
+            show: vi.fn(),
+            hide: vi.fn(),
+            ignoreFocusOut: false,
+        } as any;
+
+        vi.spyOn(Gui, "createQuickPick").mockReturnValue(quickPick);
+        vi.spyOn(Gui, "resolveQuickPick").mockImplementation(async () => {
+            return quickPick.items.find((item: vscode.QuickPickItem) => item.label.includes("Edit Team Configuration File via JSON"));
+        });
+
+        const treeProvider = {
+            getTreeType: vi.fn().mockReturnValue(PersistenceSchemaEnum.Dataset),
+            mSessionNodes: [],
+            addSession: vi.fn(),
+        } as any;
+
+        await Profiles.getInstance().createZoweSession(treeProvider);
+
+        expect(openConfigFileSpy).toHaveBeenCalledWith("/home/user/.zowe/zowe.config.json");
+    });
+
+    it("Tests that selecting 'Edit Team Configuration File via JSON' does nothing when no layers exist on disk", async () => {
+        createGlobalMocks();
+        // No existing layers
+        vi.spyOn(Profiles.getInstance(), "getConfigLayers").mockResolvedValue([]);
+        const openConfigFileSpy = vi.spyOn(Profiles.getInstance(), "openConfigFile").mockResolvedValue(undefined);
+
+        const quickPick = {
+            items: [] as vscode.QuickPickItem[],
+            placeholder: "",
+            title: "",
+            show: vi.fn(),
+            hide: vi.fn(),
+            ignoreFocusOut: false,
+        } as any;
+
+        vi.spyOn(Gui, "createQuickPick").mockReturnValue(quickPick);
+        vi.spyOn(Gui, "resolveQuickPick").mockImplementation(async () => {
+            return quickPick.items.find((item: vscode.QuickPickItem) => item.label.includes("Edit Team Configuration File via JSON"));
+        });
+
+        const treeProvider = {
+            getTreeType: vi.fn().mockReturnValue(PersistenceSchemaEnum.Dataset),
+            mSessionNodes: [],
+            addSession: vi.fn(),
+        } as any;
+
+        await Profiles.getInstance().createZoweSession(treeProvider);
+
+        expect(openConfigFileSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe("Profiles Unit Tests - preferred configuration editor", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("opens the selected profile in the visual editor by default", async () => {
+        const { testProfile } = createGlobalMocks();
+        const execute = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+
+        await Profiles.getInstance().editSession(testProfile);
+
+        expect(execute).toHaveBeenCalledWith("zowe.configEditorWithProfile", testProfile.name, path.resolve("location"), testProfile.type);
+    });
+
+    it("opens the selected profile in JSON and uses the text editor for new configurations when preferred", async () => {
+        const { testProfile, testUSSTree } = createGlobalMocks();
+        vi.spyOn(SettingsConfig, "getDirectValue").mockImplementation(createGetConfigMock({ [Constants.SETTINGS_CONFIG_DEFAULT_EDITOR]: "json" }));
+        const open = vi.spyOn(ZoweVsCodeExtension, "openConfigFileWithProfile").mockResolvedValue(undefined);
+        const create = vi.spyOn(ZoweVsCodeExtension, "createTeamConfiguration").mockResolvedValue(undefined);
+
+        await Profiles.getInstance().editSession(testProfile);
+        await Profiles.getInstance().createZoweSchema(testUSSTree);
+
+        expect(open).toHaveBeenCalledWith(path.resolve("location"), testProfile.name);
+        expect(create).toHaveBeenCalledWith(false);
     });
 });
 
@@ -551,6 +723,51 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
         expect(spyOpenFile).toHaveBeenCalledWith("projectPath");
         spyOpenFile.mockClear();
     });
+
+    it("Tests that editZoweConfigFile(openInEditor=true) opens config editor when Global is selected", async () => {
+        const globalMocks = createGlobalMocks();
+        const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
+        spyQuickPick.mockResolvedValueOnce("Global: in the Zowe home directory" as any);
+        vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("file://globalPath/.zowe");
+        const executeCommandSpy = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+        await Profiles.getInstance().editZoweConfigFile(true);
+        expect(spyQuickPick).toHaveBeenCalled();
+        expect(executeCommandSpy).toHaveBeenCalledWith("zowe.configEditorWithProfile", "", "file://globalPath/.zowe/zowe.config.json", "");
+        // Should NOT show the manual edit message when openInEditor=true
+        expect(globalMocks.mockShowInformationMessage).not.toHaveBeenCalled();
+        spyQuickPick.mockClear();
+    });
+
+    it("Tests that editZoweConfigFile(openInEditor=true) opens config editor when Project is selected", async () => {
+        createGlobalMocks();
+        const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
+        spyQuickPick.mockResolvedValueOnce("Project: in the current working directory" as any);
+        const executeCommandSpy = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+        await Profiles.getInstance().editZoweConfigFile(true);
+        expect(spyQuickPick).toHaveBeenCalled();
+        expect(executeCommandSpy).toHaveBeenCalledWith("zowe.configEditorWithProfile", "", "file://projectPath/zowe.config.user.json", "");
+        spyQuickPick.mockClear();
+    });
+
+    it("Tests that editZoweConfigFile(openInEditor=true) opens config editor when only one layer is available", async () => {
+        const globalMocks = createGlobalMocks();
+        globalMocks.mockConfigLoad.load.mockResolvedValueOnce({
+            layers: [
+                {
+                    path: "globalPath",
+                    exists: true,
+                    properties: undefined,
+                    global: true,
+                    user: false,
+                },
+            ],
+        } as any);
+        const executeCommandSpy = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+        await Profiles.getInstance().editZoweConfigFile(true);
+        expect(executeCommandSpy).toHaveBeenCalledWith("zowe.configEditorWithProfile", "", "globalPath", "");
+        // manualEditMsg should NOT be shown
+        expect(globalMocks.mockShowInformationMessage).not.toHaveBeenCalled();
+    });
 });
 
 describe("Profiles Unit Tests - Function createZoweSchema", () => {
@@ -599,7 +816,7 @@ describe("Profiles Unit Tests - Function createZoweSchema", () => {
 
         const zeapiCreateSpy = vi.spyOn(ZoweVsCodeExtension, "createTeamConfiguration");
         await globalMocks.mockProfileInstance.createZoweSchema(blockMocks.testDatasetTree);
-        expect(zeapiCreateSpy).toHaveBeenCalled();
+        expect(zeapiCreateSpy).toHaveBeenCalledWith(true);
         zeapiCreateSpy.mockClear();
     });
     it("Tests that createZoweSchema catches and handles thrown error", async () => {

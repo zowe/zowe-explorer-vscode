@@ -15,6 +15,7 @@ import { IconGenerator } from "../icons/IconGenerator";
 import type { ZoweTreeProvider } from "../trees/ZoweTreeProvider";
 import { ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { ZoweLogger } from "../tools/ZoweLogger";
+import { Definitions } from "../configuration/Definitions";
 import { Profiles } from "../configuration/Profiles";
 import { SharedUtils } from "../trees/shared/SharedUtils";
 import { SharedContext } from "../trees/shared/SharedContext";
@@ -86,6 +87,8 @@ export class TreeViewUtils {
     public static async removeSession(treeProvider: IZoweTree<IZoweTreeNode>, profileName: string): Promise<void> {
         ZoweLogger.trace("SessionUtils.removeSession called.");
         const treeType = treeProvider.getTreeType();
+        // Another profile may have just been renamed in storage while the tree still has the old names.
+        treeProvider.reloadSessionsFromPersistence?.();
         if (treeType !== PersistenceSchemaEnum.Job) {
             // Delete from file history
             const fileHistory: string[] = treeProvider.getFileHistory();
@@ -97,8 +100,9 @@ export class TreeViewUtils {
                     treeProvider.removeFileHistory(file);
                 });
         }
-        // Delete from Favorites
-        await treeProvider.removeFavProfile(profileName, false);
+        // removeFavProfile writes the entire visible tree back, which can undo a concurrent rename.
+        // Remove only this node here and filter the latest saved entries below.
+        treeProvider.mFavorites = treeProvider.mFavorites.filter((node) => node.label.toString().trim() !== profileName);
         // Delete from Tree
         treeProvider.mSessionNodes.forEach((sessNode) => {
             if (sessNode.getProfileName() === profileName) {
@@ -107,19 +111,18 @@ export class TreeViewUtils {
                 treeProvider.refresh();
             }
         });
-        // Delete from Sessions list
-        const setting: any = ZoweLocalStorage.getValue(treeType);
-        let sess: string[] = setting.sessions;
-        let fave: string[] = setting.favorites;
-        sess = sess?.filter((value) => {
-            return value.trim() !== profileName;
-        });
-        fave = fave?.filter((element) => {
-            return element.substring(1, element.indexOf("]")).trim() !== profileName;
-        });
-        setting.sessions = sess;
-        setting.favorites = fave;
-        ZoweLocalStorage.setValue(treeType, setting);
+        // Some saved entries may not have been loaded into the tree.
+        const stored = ZoweLocalStorage.getValue<Definitions.ZowePersistentFilter>(treeType);
+        if (!stored) return;
+        const updated = { ...stored };
+        if (stored.sessions) updated.sessions = stored.sessions.filter((name) => name.trim() !== profileName);
+        for (const field of [...Definitions.favoriteFields, "fileHistory"] as const) {
+            const key = field === "fileHistory" ? profileName.toUpperCase() : profileName;
+            if (stored[field]) {
+                updated[field] = stored[field].filter((entry) => !entry.startsWith("[") || entry.substring(1, entry.indexOf("]")).trim() !== key);
+            }
+        }
+        await ZoweLocalStorage.setValue(treeType, updated, ZoweLocalStorage.isPersistenceKeyInWorkspace(treeType));
     }
 
     public static async addDefaultSession(treeProvider: IZoweTree<IZoweTreeNode>, profileType: string): Promise<void> {

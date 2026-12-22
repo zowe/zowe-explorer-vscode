@@ -12,6 +12,7 @@
 import * as vscode from "vscode";
 import * as imperative from "@zowe/imperative";
 import * as fs from "fs";
+import * as path from "path";
 import { VscSettings } from "../../../src/vscode/doc/VscSettings";
 import { createConfigInstance, createConfigLoad, createTeamConfigMock } from "../../../__mocks__/mockCreators/shared";
 import { FileManagement, Gui, ProfilesCache, ZoweVsCodeExtension } from "../../../src";
@@ -134,6 +135,36 @@ describe("ZoweVsCodeExtension-ext tests with imperative mocked", () => {
     });
 
     describe("createTeamConfiguration", () => {
+        it("opens the saved configuration in the visual editor when requested", async () => {
+            const { testConfig } = createGlobalMocks();
+            vi.spyOn(ZoweVsCodeExtension, "getConfigLayers").mockResolvedValueOnce([]);
+            const execute = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.createTeamConfiguration(true);
+
+            expect(testConfig.save).toHaveBeenCalledBefore(execute);
+            expect(execute).toHaveBeenCalledWith(
+                "zowe.configEditorWithProfile",
+                "",
+                path.join(FileManagement.getZoweDir(), testConfig.configName),
+                ""
+            );
+            expect(ZoweVsCodeExtension.openConfigFile).not.toHaveBeenCalled();
+        });
+
+        it("opens the existing layer in the visual editor without saving when creation is declined", async () => {
+            const { testConfig } = createGlobalMocks();
+            vi.spyOn(ZoweVsCodeExtension, "getConfigLayers").mockResolvedValueOnce(testConfig.layers);
+            vi.spyOn(Gui, "infoMessage").mockResolvedValueOnce(undefined);
+            const execute = vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+
+            await ZoweVsCodeExtension.createTeamConfiguration(true);
+
+            expect(execute).toHaveBeenCalledWith("zowe.configEditorWithProfile", "", testConfig.layers[0].path, "");
+            expect(testConfig.save).not.toHaveBeenCalled();
+            expect(ZoweVsCodeExtension.openConfigFile).not.toHaveBeenCalled();
+        });
+
         it("Test that createTeamConfiguration will throw error if error deals with parsing file", async () => {
             const blockMocks = createGlobalMocks();
             const spyLayers = vi.spyOn(ZoweVsCodeExtension, "getConfigLayers");
