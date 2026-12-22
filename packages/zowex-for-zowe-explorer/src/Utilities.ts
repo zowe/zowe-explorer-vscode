@@ -59,7 +59,7 @@ export class Utilities {
         }
         let deployStatus = false;
         if (!(await ZSshUtils.lacksWriteAccess(sessionHandle, deployDirectory))) {
-            deployStatus = await deployWithProgress(sessionHandle, deployDirectory);
+            deployStatus = await deployWithProgress(sessionHandle, deployDirectory, profile.name);
             if (!deployStatus) {
                 return;
             }

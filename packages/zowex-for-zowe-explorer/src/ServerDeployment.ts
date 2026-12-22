@@ -4,11 +4,11 @@ import * as vscode from "vscode";
 import { SshErrorHandler } from "./SshErrorHandler";
 import { type SessionContext, ZSshUtils } from "@zowe/zowex-for-zowe-sdk";
 
-export function deployWithProgress(session: SshSession | SessionContext, serverPath: string): Thenable<boolean> {
+export function deployWithProgress(session: SshSession | SessionContext, serverPath: string, profileName?: string): Thenable<boolean> {
     return Gui.withProgress(
         {
             location: vscode.ProgressLocation.Notification,
-            title: "Deploying zo server...",
+            title: vscode.l10n.t("Deploying zo server using {0}...", profileName || session.ISshSession.hostname || "host"),
         },
         async (progress) => {
             // Create error callback that uses error correlations
@@ -21,7 +21,6 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                 onError: errorCallback,
                 onInsufficientSpaceWarning: async (remainingMB: number, recommendedMB: number) => {
                     const deployButton = vscode.l10n.t("Deploy");
-                    const cancelButton = vscode.l10n.t("Cancel");
                     let message = "";
 
                     if (remainingMB == -1) {
@@ -33,22 +32,22 @@ export function deployWithProgress(session: SshSession | SessionContext, serverP
                     } else {
                         message = vscode.l10n.t({
                             message:
-                                "The remote directory '{0}' appears to have only {1} MB available," +
+                                "Only {0} MB of available space detected in the '{1}' remote directory," +
                                 " less than the recommended {2} MB of free space. ",
-                            args: [serverPath, remainingMB, recommendedMB],
+                            args: [remainingMB, serverPath, recommendedMB],
                             comment: [
-                                "The user-specified or default server path",
                                 "The available space for the server path",
+                                "The user-specified or default server path",
                                 "The recommended available space in megabytes",
                             ],
                         });
                     }
-                    message += vscode.l10n.t("Would you like to attempt deployment anyway?");
+                    message += vscode.l10n.t("\n\nWould you like to attempt deployment anyway?");
                     imperative.Logger.getAppLogger().info(
                         `Prompting the user to determine whether we should proceed` +
                             ` with the deployment despite the apparent lack of disk space (${remainingMB} vs the recommended ${recommendedMB} MB)`
                     );
-                    const selection = await Gui.showMessage(message, { items: [deployButton, cancelButton] });
+                    const selection = await Gui.showMessage(message, { items: [deployButton], vsCodeOpts: { modal: true } });
                     if (selection === deployButton) {
                         imperative.Logger.getAppLogger().info("User accepted the risk of insufficient disk space");
                         return true;
