@@ -10,14 +10,12 @@
  */
 
 import { vi } from "vitest";
-import { PersistenceSchemaEnum } from "@zowe/zowe-explorer-api";
 import { ConfigEditorPathUtils } from "../../../src/utils/ConfigEditorPathUtils";
 import { FavoritePersistenceUtils } from "../../../src/utils/FavoritePersistenceUtils";
 import { ZoweLocalStorage } from "../../../src/tools/ZoweLocalStorage";
 import { ZoweLogger } from "../../../src/tools/ZoweLogger";
 import { SharedTreeProviders } from "../../../src/trees/shared/SharedTreeProviders";
 import { Profiles } from "../../../src/configuration/Profiles";
-import { ZowePersistentFilters } from "../../../src/tools/ZowePersistentFilters";
 
 vi.mock("../../../src/tools/ZoweLogger");
 vi.mock("../../../src/tools/ZoweLocalStorage", () => ({

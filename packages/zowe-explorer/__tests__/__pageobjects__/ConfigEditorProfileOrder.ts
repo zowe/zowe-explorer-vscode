@@ -32,12 +32,23 @@ class ConfigEditorProfileOrder {
 
     public async hoverEdge(key: string, edge: "top" | "bottom"): Promise<void> {
         const row = this.row(key);
-        await row.execute((element: HTMLElement) => element.scrollIntoView({ block: "nearest" }));
+        // Keep the target away from the list's auto-scroll zone while the pointer is held down.
+        await row.execute((element: HTMLElement) => element.scrollIntoView({ block: "center", inline: "nearest" }));
         const { height } = await row.getSize();
-        const offset = Math.floor(height / 2) - 2;
+        // Aim inside the outer quarter of the row. A two-pixel inset can hit the gap above a nested child.
+        const offset = Math.round((height * 3) / 8);
         await this.pointer()
             .move({ origin: row, y: edge === "top" ? -offset : offset })
             .perform(true);
+    }
+
+    public async hoverAfterLastRoot(): Promise<void> {
+        const keys = await this.visibleRootKeys();
+        await this.hoverEdge(keys[keys.length - 1], "bottom");
+        // In flat view the last root's insertion marker appears on its last visible descendant.
+        await browser.$(`${listSelector} [data-drop-position="after"]`).waitForExist({
+            timeoutMsg: "Expected an insertion line after the last root profile before releasing the drag",
+        });
     }
 
     public async release(): Promise<void> {
@@ -58,7 +69,7 @@ class ConfigEditorProfileOrder {
         await this.pointer().move({ origin: upperRow, y: offset }).up().perform();
     }
 
-    public async visibleRootKeys(): Promise<string[]> {
+    private async visibleRootKeys(): Promise<string[]> {
         return browser.execute(
             (list: string) =>
                 Array.from(document.querySelectorAll<HTMLElement>(`${list} [data-profile-drop-key]`), (row) => row.dataset.profileDropKey).filter(

@@ -56,10 +56,7 @@ Then("one insertion line is centered between profiles {string} and {string}", as
     });
 });
 
-When("the user hovers over the bottom edge of the last root profile", async () => {
-    const keys = await order.visibleRootKeys();
-    await order.hoverEdge(keys[keys.length - 1], "bottom");
-});
+When("the user hovers over the bottom edge of the last root profile", () => order.hoverAfterLastRoot());
 
 Then("{string} is the last root profile in the editor", async function (key: string) {
     const expected = [...this.originalRootKeys.filter((name: string) => name !== key), key];

@@ -71,18 +71,17 @@ export async function robustClick(element: any, attempts = 6, waitMsBetween = 30
     await element.waitForDisplayed({ timeout: 15000 });
     await browser.execute((el: HTMLElement) => el.scrollIntoView({ block: "center" }), element);
 
-    let lastError: any = null;
+    let lastError: unknown = null;
     for (let i = 0; i < attempts; i++) {
         try {
             await element.click();
             return;
-        } catch (err) {
-            lastError = err;
+        } catch {
             try {
                 await browser.execute((el: HTMLElement) => el.click(), element);
                 return;
-            } catch (err2) {
-                lastError = err2;
+            } catch (err) {
+                lastError = err;
             }
         }
         await browser.pause(waitMsBetween);

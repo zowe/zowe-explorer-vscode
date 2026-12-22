@@ -18,7 +18,6 @@ export async function restoreZoweConfig(configDir: string = path.join(__dirname,
     const configPath = path.join(configDir, "zowe.config.json");
 
     try {
-        await fs.access(backupPath);
         const backupContent = await fs.readFile(backupPath, "utf-8");
         JSON.parse(backupContent);
         await fs.writeFile(configPath, backupContent, "utf-8");

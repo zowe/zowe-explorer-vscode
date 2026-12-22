@@ -11,6 +11,11 @@
 
 import { ConfigEditorMessageHandlers } from "../../../../src/utils/ConfigEditorMessageHandlers";
 import { Mock, vi } from "vitest";
+import * as vscode from "vscode";
+import { ProfileInfo, ProfileCredentials } from "@zowe/imperative";
+import { Gui } from "@zowe/zowe-explorer-api";
+import { LocalStorageAccess } from "../../../../src/tools/ZoweLocalStorage";
+import { Profiles } from "../../../../src/configuration/Profiles";
 
 // Mock vscode module
 vi.mock("vscode", () => ({
@@ -77,12 +82,6 @@ vi.mock("../../../../src/configuration/Definitions", () => ({
         },
     },
 }));
-
-import * as vscode from "vscode";
-import { ProfileInfo, ProfileCredentials } from "@zowe/imperative";
-import { Gui, ZoweVsCodeExtension } from "@zowe/zowe-explorer-api";
-import { LocalStorageAccess } from "../../../../src/tools/ZoweLocalStorage";
-import { Profiles } from "../../../../src/configuration/Profiles";
 
 describe("ConfigEditorMessageHandlers", () => {
     let messageHandlers: ConfigEditorMessageHandlers;

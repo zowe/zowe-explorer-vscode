@@ -16,15 +16,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { restoreZoweConfig } from "../../features/config-editor/utils";
 import { verifyProfiles, robustClick, dismissTutorialOverlay, waitForSaveToComplete } from "./profileListHelpers";
-import {
-    getControlValueOn,
-    getTextValue,
-    isVscodeElement,
-    setSelectValue,
-    setSelectValueOn,
-    setTextValue,
-    textInputOf,
-} from "./vscodeElementHelpers";
+import { getControlValueOn, getTextValue, setSelectValue, setSelectValueOn, setTextValue, textInputOf } from "./vscodeElementHelpers";
 
 declare const browser: any;
 
@@ -78,6 +70,7 @@ After({ tags: "@profile-default-refresh" }, async () => {
     // Restoring the fixture changes its revision; refresh before later scenarios try to save.
     await browser.executeAsync((done: () => void) => {
         const onConfigurations = (event: MessageEvent) => {
+            if (event.origin !== window.origin || event.origin === "null") return;
             if (event.data?.command !== "CONFIGURATIONS") return;
             window.removeEventListener("message", onConfigurations);
             done();

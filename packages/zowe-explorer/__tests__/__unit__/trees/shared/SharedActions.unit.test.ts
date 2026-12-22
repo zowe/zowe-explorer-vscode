@@ -1487,7 +1487,7 @@ describe("Shared Actions Unit Tests - refreshProvider: isFavProfile branch", () 
         const sessionNode = createDatasetSessionNode(createISession(), createIProfile());
         const refreshFavorites = vi.fn().mockResolvedValue(undefined);
         const deleteSession = vi.fn();
-        const addDefaultSessionMock = vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValueOnce(undefined);
+        vi.spyOn(TreeViewUtils, "addDefaultSession").mockResolvedValueOnce(undefined);
         vi.spyOn(ZoweExplorerApiRegister, "getInstance").mockReturnValueOnce({
             registeredApiTypes: vi.fn().mockReturnValue([]),
         } as any);

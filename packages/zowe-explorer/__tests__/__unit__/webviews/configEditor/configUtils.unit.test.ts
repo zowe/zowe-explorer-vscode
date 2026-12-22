@@ -10,7 +10,6 @@
  */
 
 import { ConfigUtils, LayerModifications } from "../../../../src/utils/ConfigUtils";
-import { ChangeEntry } from "../../../../src/utils/ConfigChangeHandlers";
 import { schemaValidation } from "../../../../src/utils/ConfigSchemaHelpers";
 import type { ConfigParseError } from "../../../../src/webviews/src/config-editor/types";
 import { vi } from "vitest";

@@ -75,6 +75,7 @@ When("the user refreshes the Config Editor from disk", async () => {
         const app = document.querySelector("[data-testid='config-editor-app']");
         app?.removeAttribute("data-test-refresh-complete");
         const onConfigurations = (event: MessageEvent) => {
+            if (event.origin !== window.origin || event.origin === "null") return;
             if (event.data?.command !== "CONFIGURATIONS") return;
             app?.setAttribute("data-test-refresh-complete", "true");
             window.removeEventListener("message", onConfigurations);

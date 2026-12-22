@@ -480,17 +480,6 @@ describe("Profiles Unit Tests - Function createZoweSession", () => {
 });
 
 describe("Profiles Unit Tests - createZoweSession - Open zowe.config.json option", () => {
-    function createBlockMocks(globalMocks) {
-        const newMocks = {
-            treeView: createTreeView(),
-            testDatasetSessionNode: null as any as ZoweDatasetNode,
-            testDatasetTree: null as any as IZoweTree<IZoweTreeNode>,
-        };
-        newMocks.testDatasetSessionNode = createDatasetSessionNode(newMocks.session ?? createISession(), globalMocks.mockProfileInstance);
-        newMocks.testDatasetTree = createDatasetTree(newMocks.testDatasetSessionNode, newMocks.treeView);
-        return newMocks;
-    }
-
     beforeEach(() => {
         vi.restoreAllMocks();
     });
