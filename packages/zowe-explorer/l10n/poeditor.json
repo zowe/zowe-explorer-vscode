@@ -2273,6 +2273,7 @@
   "Updated UI/UX method calls to use standalone Gui module for better usability and maintainability. <a>#1967</a>": "",
   "Updated USS and data set file system providers to generate notifications based on remote system changes rather than local file system cache updates. <a>#4162</a>": "",
   "Updated Zowe Explorer API dependency to 3.0.0 for Zowe V3 support. Check the <a>list</a> of APIs that were removed.": "",
+  "Updated Zowe SDKs for technical currency. <a>#4690</a>": "",
   "Updated Zowe SDKs to 8.10.4 for technical currency. <a>#3306</a>": "",
   "Updated Zowe SDKs to 8.16.0 to include the latest enhancements from Imperative and the z/OS Files SDK. <a>#3526</a>": "",
   "Updated Zowe SDKs to 8.21.0 for technical currency. <a>#3668</a>": "",
