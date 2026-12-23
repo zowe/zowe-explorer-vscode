@@ -12,6 +12,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Added support for opening data sets and USS files in read-only mode by adding the `readonly=true` query parameter to their resource URI. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - The "Override File Extension" download option no longer shows the last used extension in its description. [#4259](https://github.com/zowe/zowe-explorer-vscode/issues/4259)
 - Add a magnifying glass emoji 🔎 to the "Use the search button..." signpost under an unfiltered profile tree to make it clearer which button is the search button. [#4601](https://github.com/zowe/zowe-explorer-vscode/issues/4601)
+- Added the "Use Global Profile Validation Setting" action to the profile actions menu so an individual profile can go back to following the `zowe.automaticProfileValidation` setting. [#4513](https://github.com/zowe/zowe-explorer-vscode/issues/4513)
 
 ### Bug fixes
 
@@ -23,6 +24,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 - Fixed incorrect profile validation results for profiles that use certificates or set the `authOrder` property. [#4617](https://github.com/zowe/zowe-explorer-vscode/pull/4617)
 - Fixed an issue where authentication was handled incorrectly for extender profiles, such as profiles using basic authentication over Zowe API Mediation Layer or profiles with the `allowedLoginMethod` property set to `direct-basic`. The `allowedLoginMethod` profile property restricts which login method Zowe Explorer offers for a profile (`apiml-basic`, `apiml-cert-pem`, `direct-basic`, `direct-cert-pem`, or `prompt` to choose at login). [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 - Fixed an issue where pasting a data set member onto a profile node in the **Data Sets** view asked for a member name and then failed. Zowe Explorer now shows an error before the paste starts and keeps the copied member on the clipboard. [#3949](https://github.com/zowe/zowe-explorer-vscode/issues/3949)
+- Fixed an issue where the "Disable Profile Validation" choice for an individual profile was not respected. The per-profile choice is now stored in local storage, takes precedence over the `zowe.automaticProfileValidation` setting, and is applied again when the window reloads. [#4513](https://github.com/zowe/zowe-explorer-vscode/issues/4513)
 
 ## `3.7.0`
 

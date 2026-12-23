@@ -54,6 +54,7 @@ import { UssFSProvider } from "../../../src/trees/uss/UssFSProvider";
 import { JobFSProvider } from "../../../src/trees/job/JobFSProvider";
 import { DatasetFSProvider } from "../../../src/trees/dataset/DatasetFSProvider";
 import { Constants } from "../../../src/configuration/Constants";
+import { Definitions } from "../../../src/configuration/Definitions";
 import { AuthUtils } from "../../../src/utils/AuthUtils";
 import { FilterDescriptor, FilterItem } from "../../../src/management/FilterManagement";
 import { ZoweDatasetNode } from "../../../src/trees/dataset/ZoweDatasetNode";
@@ -1037,7 +1038,7 @@ describe("Profiles Unit Tests - function profileHasSecureToken", () => {
             ],
             configurable: true,
         });
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "otherSestest",
@@ -1309,7 +1310,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             ],
             configurable: true,
         });
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "otherSestest",
@@ -1779,7 +1780,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
 
         const expectDisabledValidation = async (): Promise<void> => {
             const profiles = Profiles.getInstance();
-            profiles.profilesValidationSetting = [{ name: testProfile.name, setting: false }];
+            profiles.explicitValidationSettings = [{ name: testProfile.name, setting: false }];
 
             await expect(profiles.checkCurrentProfile(testProfile)).resolves.toEqual({ name: testProfile.name, status: "unverified" });
 
@@ -1925,7 +1926,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
         const globalMocks = createGlobalMocks();
         environmentSetup(globalMocks);
         setupProfilesCheck(globalMocks);
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "sestest",
@@ -2134,7 +2135,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
 describe("Profiles Unit Tests - function getProfileSetting", () => {
     it("should retrive the profile with a status of unverified", async () => {
         const globalMocks = createGlobalMocks();
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "sestest",
@@ -2195,6 +2196,27 @@ describe("Profiles Unit Tests - function disableValidationContext", () => {
         await Profiles.getInstance().disableValidationContext(testNode);
         expect(prevContext).toBe(testNode.contextValue);
     });
+
+    it("should append the noValidate suffix when the node has no validation suffix yet", async () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT);
+        Profiles.getInstance().disableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+    });
+
+    it("should strip a stale validation status from the context value", async () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + "_Active");
+        Profiles.getInstance().disableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+    });
+
+    it("should strip the unverified suffix from the context value", () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + Constants.UNVERIFIED_CONTEXT);
+        Profiles.getInstance().disableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+    });
 });
 
 describe("Profiles Unit Tests - function enableValidationContext", () => {
@@ -2216,6 +2238,13 @@ describe("Profiles Unit Tests - function enableValidationContext", () => {
         const prevContext = testNode.contextValue;
         await Profiles.getInstance().enableValidationContext(testNode);
         expect(prevContext).toBe(testNode.contextValue);
+    });
+
+    it("should strip the unverified suffix from the context value", () => {
+        createGlobalMocks();
+        const testNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + Constants.UNVERIFIED_CONTEXT);
+        Profiles.getInstance().enableValidationContext(testNode);
+        expect(testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
     });
 });
 
@@ -3148,7 +3177,7 @@ describe("Profiles Unit Tests - function updateBaseProfileFileLogout", () => {
 describe("Profiles Unit Tests - function validationArraySetup", () => {
     it("should setup the validation array", () => {
         const globalMocks = createGlobalMocks();
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: globalMocks.testProfile.name,
@@ -3339,7 +3368,13 @@ describe("Profiles Unit Tests - function disableValidation", () => {
         vi.spyOn(SharedTreeProviders, "getSessionForAllTrees").mockReturnValue([globalMocks.testNode]);
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT);
         expect(Profiles.getInstance().disableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
-        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+        expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(false);
+        expect(Profiles.getInstance().getEffectiveValidationSetting("test")).toBe(false);
+        expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
+            Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
+            expect.arrayContaining([{ name: "test", setting: false }])
+        );
     });
 
     it("should disable validation for the profile on the current tree", () => {
@@ -3349,7 +3384,16 @@ describe("Profiles Unit Tests - function disableValidation", () => {
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT);
         expect(Profiles.getInstance().disableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
         expect(disableValidationContextSpy).toHaveBeenCalledTimes(1);
-        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+    });
+
+    it("should disable validation on the clicked node when it is not present in any tree", () => {
+        const globalMocks = createGlobalMocks();
+        vi.spyOn(SharedTreeProviders, "getSessionForAllTrees").mockReturnValue([]);
+        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT);
+        expect(Profiles.getInstance().disableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
+        expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+        expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(false);
     });
 });
 
@@ -3369,6 +3413,12 @@ describe("Profiles Unit Tests - function enableValidation", () => {
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT);
         expect(Profiles.getInstance().enableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+        expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(true);
+        expect(Profiles.getInstance().getEffectiveValidationSetting("test")).toBe(true);
+        expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
+            Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
+            expect.arrayContaining([{ name: "test", setting: true }])
+        );
     });
 
     it("should enable validation for the profile on the current tree", () => {
@@ -3379,6 +3429,135 @@ describe("Profiles Unit Tests - function enableValidation", () => {
         expect(Profiles.getInstance().enableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
         expect(enableValidationContextSpy).toHaveBeenCalledTimes(1);
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+    });
+});
+
+describe("Profiles Unit Tests - explicit validation settings", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("should upsert an explicit validation setting and persist it", () => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        profiles.setExplicitValidationSetting("test", false);
+        profiles.setExplicitValidationSetting("test", false);
+        profiles.setExplicitValidationSetting("test2", true);
+        expect(profiles.explicitValidationSettings).toEqual([
+            { name: "test", setting: false },
+            { name: "test2", setting: true },
+        ]);
+        expect(profiles.getExplicitValidationSetting("test")).toBe(false);
+        expect(profiles.getExplicitValidationSetting("test2")).toBe(true);
+        expect(profiles.getExplicitValidationSetting("unknown")).toBeUndefined();
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
+            { name: "test", setting: false },
+            { name: "test2", setting: true },
+        ]);
+    });
+
+    it("should load persisted settings from local storage", () => {
+        createGlobalMocks();
+        vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue([
+            { name: "test", setting: false },
+            { name: "invalid", setting: "nope" },
+        ] as any);
+        const profiles = Profiles.getInstance();
+        profiles.loadPersistedValidationSettings();
+        expect(profiles.explicitValidationSettings).toEqual([{ name: "test", setting: false }]);
+        expect(profiles.getExplicitValidationSetting("test")).toBe(false);
+    });
+
+    it("should default to empty settings when nothing is persisted", () => {
+        createGlobalMocks();
+        vi.spyOn(ZoweLocalStorage, "getValue").mockReturnValue(undefined as any);
+        const profiles = Profiles.getInstance();
+        profiles.explicitValidationSettings = [{ name: "test", setting: false }];
+        profiles.loadPersistedValidationSettings();
+        expect(profiles.explicitValidationSettings).toEqual([]);
+    });
+
+    it("should clear an explicit validation setting and persist the remaining settings", () => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        profiles.setExplicitValidationSetting("test", false);
+        profiles.setExplicitValidationSetting("test2", true);
+        profiles.clearExplicitValidationSetting("test");
+        expect(profiles.explicitValidationSettings).toEqual([{ name: "test2", setting: true }]);
+        expect(profiles.getExplicitValidationSetting("test")).toBeUndefined();
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
+            { name: "test2", setting: true },
+        ]);
+    });
+
+    it("should reset the validation setting to follow the global setting when global validation is enabled", () => {
+        const globalMocks = createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        profiles.setExplicitValidationSetting("test", false);
+        const otherNode = createMockNode("test", Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+        vi.spyOn(SharedTreeProviders, "getSessionForAllTrees").mockReturnValue([otherNode]);
+        vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(true);
+        const enableValidationContextSpy = vi.spyOn(profiles, "enableValidationContext");
+        const disableValidationContextSpy = vi.spyOn(profiles, "disableValidationContext");
+
+        expect(profiles.resetValidationSetting(globalMocks.testNode)).toBe(globalMocks.testNode);
+        expect(profiles.getExplicitValidationSetting("test")).toBeUndefined();
+        expect(enableValidationContextSpy).toHaveBeenCalledTimes(2);
+        expect(enableValidationContextSpy).toHaveBeenCalledWith(globalMocks.testNode);
+        expect(enableValidationContextSpy).toHaveBeenCalledWith(otherNode);
+        expect(disableValidationContextSpy).not.toHaveBeenCalled();
+        expect(globalMocks.testNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+        expect(otherNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, []);
+    });
+
+    it("should reset the validation setting to follow the global setting when global validation is disabled", () => {
+        const globalMocks = createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        profiles.setExplicitValidationSetting("test", true);
+        vi.spyOn(SharedTreeProviders, "getSessionForAllTrees").mockReturnValue([]);
+        vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(false);
+        const enableValidationContextSpy = vi.spyOn(profiles, "enableValidationContext");
+        const disableValidationContextSpy = vi.spyOn(profiles, "disableValidationContext");
+
+        expect(profiles.resetValidationSetting(globalMocks.testNode)).toBe(globalMocks.testNode);
+        expect(profiles.getExplicitValidationSetting("test")).toBeUndefined();
+        expect(enableValidationContextSpy).not.toHaveBeenCalled();
+        expect(disableValidationContextSpy).toHaveBeenCalledTimes(1);
+        expect(disableValidationContextSpy).toHaveBeenCalledWith(globalMocks.testNode);
+        expect(globalMocks.testNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, []);
+    });
+
+    it("should prune validation settings for profiles that no longer exist when profiles refresh", async () => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        profiles.explicitValidationSettings = [
+            { name: "sestest", setting: false },
+            { name: "deleted", setting: true },
+        ];
+        vi.spyOn(ProfilesCache.prototype, "refresh").mockResolvedValue(undefined);
+
+        await profiles.refresh({} as any);
+
+        expect(profiles.explicitValidationSettings).toEqual([{ name: "sestest", setting: false }]);
+        expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
+            { name: "sestest", setting: false },
+        ]);
+    });
+
+    it("should derive the effective validation setting from the explicit choice or the global setting", () => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(true);
+
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(true);
+
+        profiles.setExplicitValidationSetting("test", false);
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(false);
+
+        profiles.clearExplicitValidationSetting("test");
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(true);
     });
 });
 

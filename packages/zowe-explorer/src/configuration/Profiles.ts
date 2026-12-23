@@ -30,18 +30,24 @@ import {
 } from "@zowe/zowe-explorer-api";
 import { SettingsConfig } from "./SettingsConfig";
 import { Constants } from "./Constants";
+import { Definitions } from "./Definitions";
 import { ZoweExplorerApiRegister } from "../extending/ZoweExplorerApiRegister";
 import { ZoweLogger } from "../tools/ZoweLogger";
+import { LocalStorageAccess, ZoweLocalStorage } from "../tools/ZoweLocalStorage";
 import { SharedTreeProviders } from "../trees/shared/SharedTreeProviders";
+import { SharedContext } from "../trees/shared/SharedContext";
 import { ZoweExplorerExtender } from "../extending/ZoweExplorerExtender";
 import { FilterDescriptor, FilterItem } from "../management/FilterManagement";
 import { AuthUtils } from "../utils/AuthUtils";
+import { IconGenerator } from "../icons/IconGenerator";
+import { IconUtils } from "../icons/IconUtils";
 
 export class Profiles extends ProfilesCache {
     // Processing stops if there are no profiles detected
     public static async createInstance(log: imperative.Logger): Promise<Profiles> {
         Profiles.loader = new Profiles(log, ZoweVsCodeExtension.workspaceRoot?.uri.fsPath);
         Constants.PROFILES_CACHE = Profiles.loader;
+        Profiles.loader.loadPersistedValidationSettings();
         try {
             await Profiles.loader.refresh(ZoweExplorerApiRegister.getInstance());
             await Profiles.getInstance().getProfileInfo();
@@ -60,6 +66,12 @@ export class Profiles extends ProfilesCache {
 
     public loadedProfile: imperative.IProfileLoaded;
     public validProfile: Validation.ValidationType = Validation.ValidationType.UNVERIFIED;
+    /**
+     * Validation settings that were explicitly chosen by the user for individual profiles.
+     * Persisted in local storage and keyed by profile name, so profiles that share a name
+     * across global and project team configs share one validation choice.
+     */
+    public explicitValidationSettings: Validation.IValidationSetting[] = [];
     private mProfileInfo: imperative.ProfileInfo;
     private profilesOpCancelled = vscode.l10n.t(`Operation cancelled`);
     private manualEditMsg = vscode.l10n.t(
@@ -395,126 +407,216 @@ export class Profiles extends ProfilesCache {
 
     public async getProfileSetting(theProfile: imperative.IProfileLoaded): Promise<Validation.IValidationProfile> {
         ZoweLogger.trace("Profiles.getProfileSetting called.");
-        let profileStatus: Validation.IValidationProfile;
-        let found: boolean = false;
-        this.profilesValidationSetting.forEach((instance) => {
-            if (instance.name === theProfile.name && instance.setting === false) {
-                profileStatus = {
-                    status: "unverified",
-                    name: instance.name,
-                };
-                if (this.profilesForValidation.length > 0) {
-                    this.profilesForValidation.forEach((profile) => {
-                        if (profile.name === theProfile.name && profile.status === "unverified") {
-                            found = true;
-                        }
-                        if (profile.name === theProfile.name && profile.status !== "unverified") {
-                            found = true;
-                            const index = this.profilesForValidation.lastIndexOf(profile);
-                            this.profilesForValidation.splice(index, 1, profileStatus);
-                        }
-                    });
-                }
-                if (!found) {
-                    this.profilesForValidation.push(profileStatus);
-                }
+        if (!this.getEffectiveValidationSetting(theProfile.name)) {
+            const profileStatus: Validation.IValidationProfile = {
+                status: "unverified",
+                name: theProfile.name,
+            };
+            const index = this.profilesForValidation.findIndex((profile) => profile.name === theProfile.name);
+            if (index === -1) {
+                this.profilesForValidation.push(profileStatus);
+            } else {
+                this.profilesForValidation.splice(index, 1, profileStatus);
             }
-        });
-        if (profileStatus === undefined) {
-            profileStatus = await this.validateProfiles(theProfile);
+            return profileStatus;
         }
-        return profileStatus;
+        return this.validateProfiles(theProfile);
     }
 
     public disableValidation(node: Types.IZoweNodeType): Types.IZoweNodeType {
         ZoweLogger.trace("Profiles.disableValidation called.");
-        const treeNodes = SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString());
-        treeNodes.forEach((treeNode) => {
-            if (treeNode) {
-                this.disableValidationContext(treeNode);
-            }
+        const nodesToUpdate = new Set<Types.IZoweNodeType>([node, ...SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString())]);
+        nodesToUpdate.forEach((treeNode) => {
+            this.disableValidationContext(treeNode);
+            this.resetValidationDisplay(treeNode);
         });
+        this.setExplicitValidationSetting(this.getProfileNameForNode(node), false);
         return node;
     }
 
     public disableValidationContext(node: Types.IZoweNodeType): Types.IZoweNodeType {
         ZoweLogger.trace("Profiles.disableValidationContext called.");
         const theProfile: imperative.IProfileLoaded = node.getProfile();
-        this.validationArraySetup(theProfile, false);
+        if (theProfile) {
+            this.validationArraySetup(theProfile, false);
+        }
+
+        node.contextValue = node.contextValue.replace(/(?<=.*)(_Active|_Inactive|_Unverified)$/, "");
         if (node.contextValue.includes(Constants.VALIDATE_SUFFIX)) {
             node.contextValue = node.contextValue.replace(Constants.VALIDATE_SUFFIX, Constants.NO_VALIDATE_SUFFIX);
-        } else if (node.contextValue.includes(Constants.NO_VALIDATE_SUFFIX)) {
-            return node;
-        } else {
-            node.contextValue += Constants.VALIDATE_SUFFIX;
+        } else if (!node.contextValue.includes(Constants.NO_VALIDATE_SUFFIX)) {
+            node.contextValue += Constants.NO_VALIDATE_SUFFIX;
         }
         return node;
     }
 
     public enableValidation(node: Types.IZoweNodeType): Types.IZoweNodeType {
         ZoweLogger.trace("Profiles.enableValidation called.");
-        const treeNodes = SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString());
-        treeNodes.forEach((treeNode) => {
-            if (treeNode) {
-                this.enableValidationContext(treeNode);
-            }
+        const nodesToUpdate = new Set<Types.IZoweNodeType>([node, ...SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString())]);
+        nodesToUpdate.forEach((treeNode) => {
+            this.enableValidationContext(treeNode);
+            this.resetValidationDisplay(treeNode);
         });
+        this.setExplicitValidationSetting(this.getProfileNameForNode(node), true);
         return node;
     }
 
     public enableValidationContext(node: Types.IZoweNodeType): Types.IZoweNodeType {
         ZoweLogger.trace("Profiles.enableValidationContext called.");
         const theProfile: imperative.IProfileLoaded = node.getProfile();
-        this.validationArraySetup(theProfile, true);
+        if (theProfile) {
+            this.validationArraySetup(theProfile, true);
+        }
+        node.contextValue = node.contextValue.replace(/(?<=.*)(_Active|_Inactive|_Unverified)$/, "");
         if (node.contextValue.includes(Constants.NO_VALIDATE_SUFFIX)) {
             node.contextValue = node.contextValue.replace(Constants.NO_VALIDATE_SUFFIX, Constants.VALIDATE_SUFFIX);
-        } else if (node.contextValue.includes(Constants.VALIDATE_SUFFIX)) {
-            return node;
-        } else {
+        } else if (!node.contextValue.includes(Constants.VALIDATE_SUFFIX)) {
             node.contextValue += Constants.VALIDATE_SUFFIX;
         }
 
         return node;
     }
 
+    /**
+     * Returns the name of the profile that the given node refers to. Falls back to the node label
+     * for nodes that do not have a profile loaded (e.g. a profile node under Favorites).
+     * @param node The node that was interacted with
+     * @returns The profile name associated with the node
+     */
+    private getProfileNameForNode(node: Types.IZoweNodeType): string {
+        return node.getProfile()?.name ?? node.getLabel().toString();
+    }
+
+    /**
+     * Stores a validation setting that was explicitly chosen by the user for a profile and
+     * persists it so that it can be reapplied after the window or extension is reloaded.
+     * @param profileName The name of the profile that the setting applies to
+     * @param setting Whether profile validation is enabled for the profile
+     */
+    public setExplicitValidationSetting(profileName: string, setting: boolean): void {
+        ZoweLogger.trace("Profiles.setExplicitValidationSetting called.");
+        Profiles.upsertValidationSetting(this.explicitValidationSettings, profileName, setting);
+        this.persistExplicitValidationSettings();
+    }
+
+    /**
+     * Returns the validation setting that the user explicitly chose for the given profile.
+     * @param profileName The name of the profile to look up
+     * @returns The chosen setting, or `undefined` if the user never toggled validation for that profile
+     */
+    public getExplicitValidationSetting(profileName: string): boolean | undefined {
+        return this.explicitValidationSettings.find((instance) => instance.name === profileName)?.setting;
+    }
+
+    /**
+     * Returns the effective validation setting for a profile: the user's explicit choice
+     * when present, otherwise the global `zowe.automaticProfileValidation` setting.
+     * @param profileName The name of the profile to look up
+     * @param globalSetting Optional global default, read from settings when omitted
+     * @returns `true` if validation is enabled for the profile, `false` otherwise
+     */
+    public getEffectiveValidationSetting(profileName: string, globalSetting?: boolean): boolean {
+        const explicitSetting = this.getExplicitValidationSetting(profileName);
+        if (explicitSetting !== undefined) {
+            return explicitSetting;
+        }
+        if (globalSetting !== undefined) {
+            return globalSetting;
+        }
+        return SettingsConfig.getDirectValue<boolean>(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION, true) ?? true;
+    }
+
+    /**
+     * Removes the explicit per-profile validation choice so that the profile follows the
+     * global `zowe.automaticProfileValidation` setting again.
+     * @param profileName The name of the profile whose explicit choice should be cleared
+     */
+    public clearExplicitValidationSetting(profileName: string): void {
+        ZoweLogger.trace("Profiles.clearExplicitValidationSetting called.");
+        this.explicitValidationSettings = this.explicitValidationSettings.filter((instance) => instance.name !== profileName);
+        this.persistExplicitValidationSettings();
+    }
+
+    /**
+     * Clears the explicit validation choice for the node's profile and reapplies the global
+     * `zowe.automaticProfileValidation` setting to the clicked node and all matching tree nodes.
+     * @param node The node that was interacted with
+     * @returns The updated node
+     */
+    public resetValidationSetting(node: Types.IZoweNodeType): Types.IZoweNodeType {
+        ZoweLogger.trace("Profiles.resetValidationSetting called.");
+        const profileName = this.getProfileNameForNode(node);
+        this.clearExplicitValidationSetting(profileName);
+        const globalSetting = Boolean(SettingsConfig.getDirectValue(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION));
+        const nodesToUpdate = new Set<Types.IZoweNodeType>([node, ...SharedTreeProviders.getSessionForAllTrees(node.getLabel().toString())]);
+        nodesToUpdate.forEach((treeNode) => {
+            if (globalSetting) {
+                this.enableValidationContext(treeNode);
+            } else {
+                this.disableValidationContext(treeNode);
+            }
+            this.resetValidationDisplay(treeNode);
+        });
+        return node;
+    }
+
+    /**
+     * Loads the explicit per-profile validation settings from local storage.
+     * Called during extension activation, before any tree provider applies the global validation setting.
+     */
+    public loadPersistedValidationSettings(): void {
+        ZoweLogger.trace("Profiles.loadPersistedValidationSettings called.");
+        let storedSettings: Validation.IValidationSetting[] | undefined;
+        try {
+            storedSettings = LocalStorageAccess.getValue<Validation.IValidationSetting[]>(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS);
+        } catch (err) {
+            ZoweLogger.warn(err);
+        }
+        this.explicitValidationSettings = Array.isArray(storedSettings)
+            ? storedSettings.filter((setting) => setting && typeof setting.name === "string" && typeof setting.setting === "boolean")
+            : [];
+    }
+
+    private persistExplicitValidationSettings(): void {
+        ZoweLocalStorage.setValue<Validation.IValidationSetting[]>(
+            Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
+            this.explicitValidationSettings
+        ).then(undefined, (err) => ZoweLogger.warn(err));
+    }
+
+    private static upsertValidationSetting(settings: Validation.IValidationSetting[], profileName: string, setting: boolean): void {
+        const existingSetting = settings.find((instance) => instance.name === profileName);
+        if (existingSetting) {
+            existingSetting.setting = setting;
+        } else {
+            settings.push({ name: profileName, setting });
+        }
+    }
+
+    /**
+     * Clears the cached validation status of a node after its validation setting was toggled so that
+     * the node does not keep displaying an active/inactive icon for a stale validation result.
+     * @param node The node whose validation display state should be reset
+     */
+    private resetValidationDisplay(node: Types.IZoweNodeType): void {
+        const profileName = this.getProfileNameForNode(node);
+        const cachedStatus = this.profilesForValidation.find((profile) => profile.name === profileName);
+        if (cachedStatus) {
+            cachedStatus.status = "unverified";
+        }
+        if (!SharedContext.isSession(node)) {
+            return;
+        }
+        const iconId = node.collapsibleState === vscode.TreeItemCollapsibleState.Expanded ? IconUtils.IconId.sessionOpen : IconUtils.IconId.session;
+        const icon = IconGenerator.getIconById(iconId);
+        if (icon) {
+            node.iconPath = icon.path;
+        }
+    }
+
     public validationArraySetup(theProfile: imperative.IProfileLoaded, validationSetting: boolean): Validation.IValidationSetting {
         ZoweLogger.trace("Profiles.validationArraySetup called.");
-        let found: boolean = false;
-        let profileSetting: Validation.IValidationSetting;
-        if (this.profilesValidationSetting.length > 0) {
-            this.profilesValidationSetting.forEach((instance) => {
-                if (instance.name === theProfile.name && instance.setting === validationSetting) {
-                    found = true;
-                    profileSetting = {
-                        name: instance.name,
-                        setting: instance.setting,
-                    };
-                }
-                if (instance.name === theProfile.name && instance.setting !== validationSetting) {
-                    found = true;
-                    profileSetting = {
-                        name: instance.name,
-                        setting: validationSetting,
-                    };
-                    const index = this.profilesValidationSetting.lastIndexOf(instance);
-                    this.profilesValidationSetting.splice(index, 1, profileSetting);
-                }
-            });
-            if (!found) {
-                profileSetting = {
-                    name: theProfile.name,
-                    setting: validationSetting,
-                };
-                this.profilesValidationSetting.push(profileSetting);
-            }
-        } else {
-            profileSetting = {
-                name: theProfile.name,
-                setting: validationSetting,
-            };
-            this.profilesValidationSetting.push(profileSetting);
-        }
-        return profileSetting;
+        return { name: theProfile.name, setting: validationSetting };
     }
 
     /**
@@ -1396,7 +1498,24 @@ export class Profiles extends ProfilesCache {
     }
 
     public async refresh(apiRegister?: IRegisterClient): Promise<void> {
-        return super.refresh(apiRegister ?? ZoweExplorerApiRegister.getInstance());
+        await super.refresh(apiRegister ?? ZoweExplorerApiRegister.getInstance());
+        this.pruneExplicitValidationSettings();
+    }
+
+    /**
+     * Removes persisted validation settings for profiles that no longer exist, such as after a
+     * profile is deleted or renamed.
+     */
+    private pruneExplicitValidationSettings(): void {
+        if (!Array.isArray(this.allProfiles)) {
+            return;
+        }
+        const knownProfiles = new Set(this.allProfiles.map((profile) => profile.name));
+        const nextExplicit = this.explicitValidationSettings.filter((instance) => knownProfiles.has(instance.name));
+        if (nextExplicit.length !== this.explicitValidationSettings.length) {
+            this.explicitValidationSettings = nextExplicit;
+            this.persistExplicitValidationSettings();
+        }
     }
 
     public static async handleChangeForAllTrees(nodeName: string, checkPresence: boolean): Promise<boolean> {
