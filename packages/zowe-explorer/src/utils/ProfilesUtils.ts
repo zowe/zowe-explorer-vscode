@@ -248,7 +248,8 @@ export class ProfilesUtils {
 
         const overrideWithEnv: boolean = SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR);
         const profileInfo = new imperative.ProfileInfo("zowe", {
-            overrideWithEnv: overrideWithEnv,
+            overrideWithEnv,
+            lockConfig: ProfilesCache.isConfigLocked(),
             credMgrOverride: defaultCredentialManager,
         });
 
@@ -353,6 +354,7 @@ export class ProfilesUtils {
         ZoweLogger.trace("ProfilesUtils.getProfileInfo called.");
 
         const overrideWithEnv: boolean = SettingsConfig.getDirectValue(Constants.SETTINGS_OVERRIDE_WITH_ENV_VAR);
+        const lockConfig = ProfilesCache.isConfigLocked();
         const hasSecureCredentialManagerEnabled: boolean = ProfilesUtils.checkDefaultCredentialManager();
         if (hasSecureCredentialManagerEnabled) {
             const shouldCheckForCustomCredentialManagers = SettingsConfig.getDirectValue<boolean>(
@@ -372,14 +374,16 @@ export class ProfilesUtils {
             }
             if (credentialManagerMap && isVSCodeCredentialPluginInstalled) {
                 return new imperative.ProfileInfo("zowe", {
-                    overrideWithEnv: overrideWithEnv,
+                    overrideWithEnv,
+                    lockConfig,
                     credMgrOverride: await ProfilesUtils.setupCustomCredentialManager(credentialManagerMap),
                 });
             }
         }
 
         return new imperative.ProfileInfo("zowe", {
-            overrideWithEnv: overrideWithEnv,
+            overrideWithEnv,
+            lockConfig,
             credMgrOverride: hasSecureCredentialManagerEnabled ? await ProfilesUtils.setupDefaultCredentialManager() : undefined,
         });
     }
@@ -426,7 +430,7 @@ export class ProfilesUtils {
         // VS Code registers our updated TreeView IDs. Otherwise, VS Code's "Refresh Extensions" option will break v3 init.
         const ussPersistentSettings = vscode.workspace.getConfiguration("Zowe-USS-Persistent");
         const upgradingFromV1 = ZoweLocalStorage.getValue<Definitions.V1MigrationStatus>(Definitions.LocalStorageKey.V1_MIGRATION_STATUS);
-        if (ProfilesUtils.mProfileInfo == null) {
+        if (ProfilesUtils.mProfileInfo == null || ProfilesCache.isConfigLocked()) {
             return;
         }
 
@@ -447,7 +451,7 @@ export class ProfilesUtils {
      * This aims to help direct new Zowe Explorer users to create a new team configuration.
      */
     public static promptUserWithNoConfigs(): void {
-        if (ProfilesUtils.noConfigDialogShown || ProfilesUtils.mProfileInfo == null) {
+        if (ProfilesUtils.noConfigDialogShown || ProfilesUtils.mProfileInfo == null || ProfilesCache.isConfigLocked()) {
             return;
         }
 

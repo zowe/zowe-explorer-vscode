@@ -227,6 +227,8 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
             vi.spyOn(realFs, "readFileSync").mockImplementation(() => "{}" as any),
         ];
         const imperativeModule = await import("@zowe/imperative");
+        // The synthetic project paths in these tests represent trusted workspaces.
+        fsSpies.push(vi.spyOn(imperativeModule.TrustedConfigManager, "isDirTrusted").mockResolvedValue(true));
         vi.spyOn(imperativeModule.ConfigUtils, "readExtendersJson").mockReturnValue({ profileTypes: {} });
     });
 
@@ -242,10 +244,18 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
         vi.restoreAllMocks();
     });
 
+    it("should apply lockConfig to the loaded team configuration", async () => {
+        const zeApi = await import("@zowe/zowe-explorer-api");
+        vi.spyOn(zeApi.imperative.ProfileCredentials.prototype, "isSecured", "get").mockReturnValue(false);
+        vi.spyOn(zeApi.ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const cache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
+        expect((await cache.getProfileInfo()).getTeamConfig().isLocked()).toBe(true);
+    });
+
     it("should load profiles from both home directory and current directory", async () => {
-        const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
+        const zeApi = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
+        const profilesCache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).toContain(__dirname);
         expect(config.layers[1].path).toContain(__dirname);
@@ -255,9 +265,9 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     });
 
     it("should not load project profiles from same directory as global profiles", async () => {
-        const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
+        const zeApi = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
+        const profilesCache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).not.toContain(zoweDir);
         expect(config.layers[1].path).not.toContain(zoweDir);
@@ -333,8 +343,8 @@ describe("Profiles Unit Test - Function createInstance", () => {
 
         /* eslint-disable-next-line @typescript-eslint/no-var-requires */
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
-        const { FileManagement } = await import("@zowe/zowe-explorer-api");
-        vi.spyOn(FileManagement, "getFullPath").mockImplementation((p) => p);
+        const zeApi = await import("@zowe/zowe-explorer-api");
+        vi.spyOn(zeApi.FileManagement, "getFullPath").mockImplementation((p) => p);
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
         expect(mockWorkspaceFolders).toHaveBeenCalledTimes(1);
@@ -1022,7 +1032,7 @@ describe("Profiles Unit Tests - function deleteProfile", () => {
 describe("Profiles Unit Tests - function profileHasSecureToken", () => {
     const globalMocks = createGlobalMocks();
 
-    const environmentSetup = (globalMocks): void => {
+    const environmentSetup = (): void => {
         globalMocks.testProfile.profile.password = null;
         globalMocks.testProfile.profile.tokenType = "";
         Object.defineProperty(Profiles.getInstance(), "profilesForValidation", {
@@ -1051,7 +1061,7 @@ describe("Profiles Unit Tests - function profileHasSecureToken", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        environmentSetup(globalMocks);
+        environmentSetup();
     });
 
     it("should extract parent profiles", async () => {

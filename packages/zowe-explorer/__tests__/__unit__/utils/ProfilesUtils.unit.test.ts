@@ -921,6 +921,14 @@ describe("ProfilesUtils unit tests", () => {
             checkDefaultCredentialManagerSpy = vi.spyOn(ProfilesUtils, "checkDefaultCredentialManager");
         });
 
+        it("passes the lock to ProfileInfo even when the credential manager is unavailable", async () => {
+            checkDefaultCredentialManagerSpy.mockReturnValue(false);
+            vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValue(true);
+            const constructor = vi.spyOn(imperative, "ProfileInfo");
+            await ProfilesUtils.setupProfileInfo();
+            expect(constructor).toHaveBeenCalledWith("zowe", expect.objectContaining({ lockConfig: true }));
+        });
+
         it("should retrieve the custom credential manager", async () => {
             getDirectValueSpy.mockReturnValueOnce(true);
             fetchRegisteredPluginsSpy.mockImplementation((() => undefined) as any);
@@ -1426,6 +1434,25 @@ describe("ProfilesUtils unit tests", () => {
     });
 
     describe("promptUserWithNoConfigs", () => {
+        it("skips creation and migration prompts when configuration files are locked", async () => {
+            const dialog = new MockedProperty(ProfilesUtils, "noConfigDialogShown", { value: false });
+            const profileInfo = { getTeamConfig: () => ({ exists: false }), onlyV1ProfilesExist: false };
+            const info = new MockedProperty(ProfilesUtils, "mProfileInfo", {
+                value: profileInfo,
+            });
+            const lock = vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValue(true);
+            const show = vi.spyOn(Gui, "showMessage").mockClear();
+            const prompt = vi.spyOn(Gui, "infoMessage").mockClear();
+            ProfilesUtils.promptUserWithNoConfigs();
+            profileInfo.onlyV1ProfilesExist = true;
+            await ProfilesUtils.handleV1MigrationStatus();
+            expect(show).not.toHaveBeenCalled();
+            expect(prompt).not.toHaveBeenCalled();
+            lock.mockRestore();
+            info[Symbol.dispose]();
+            dialog[Symbol.dispose]();
+        });
+
         it("returns early if user was already prompted in this session", () => {
             const noConfigDialogShownMock = new MockedProperty(ProfilesUtils, "noConfigDialogShown", { value: true });
             const profInfoMock = vi.fn();

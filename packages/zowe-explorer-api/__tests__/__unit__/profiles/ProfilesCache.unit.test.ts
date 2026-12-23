@@ -209,8 +209,25 @@ describe("ProfilesCache", () => {
         expect(defaultCredMgrWithKeytarSpy).toHaveBeenCalledTimes(1);
         expect(defaultCredMgrWithKeytarSpy).toHaveBeenCalledWith(ProfilesCache.requireKeyring);
         expect(profInfo).toBeInstanceOf(imperative.ProfileInfo);
-        expect(readProfilesFromDiskSpy).toHaveBeenCalledWith({ homeDir: fakeZoweDir, projectDir: __dirname });
+        expect(readProfilesFromDiskSpy).toHaveBeenCalledWith({ homeDir: fakeZoweDir, projectDir: __dirname, lockConfig: false });
         existsSync.mockRestore();
+    });
+
+    describe("isConfigLocked", () => {
+        it.each([true, false, "true", 1, undefined])("only enables the lock for boolean true (received %j)", (lockConfig) => {
+            vi.spyOn(fs, "existsSync").mockReturnValueOnce(true);
+            vi.spyOn(fs, "readFileSync").mockReturnValueOnce(JSON.stringify({ lockConfig }));
+            expect(ProfilesCache.isConfigLocked()).toBe(lockConfig === true);
+        });
+
+        it("applies the latest setting when reloading a cached ProfileInfo", async () => {
+            const cache = new ProfilesCache(fakeLogger as unknown as imperative.Logger);
+            const lock = vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(false).mockReturnValueOnce(true);
+            const info = await cache.getProfileInfo();
+            expect(await cache.getProfileInfo()).toBe(info);
+            expect(readProfilesFromDiskSpy).toHaveBeenLastCalledWith(expect.objectContaining({ lockConfig: true }));
+            lock.mockRestore();
+        });
     });
 
     describe("getCredentialManagerOptions", () => {
@@ -249,7 +266,7 @@ describe("ProfilesCache", () => {
             const loggerSpy = vi.spyOn(imperative.Logger.prototype, "warn");
             const options = ProfilesCache.getCredentialManagerOptions();
             expect(options).toBeUndefined();
-            expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining("Failed to read credential manager options from imperative.json"));
+            expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining("Failed to read settings from imperative.json"));
         });
     });
 
@@ -696,6 +713,14 @@ describe("ProfilesCache", () => {
     });
 
     describe("convertV1ProfToConfig", () => {
+        it("rejects conversion before creating a locked configuration", async () => {
+            const lock = vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+            const convert = vi.spyOn(imperative.ConvertV1Profiles, "convert");
+            await expect(ProfilesCache.convertV1ProfToConfig(createProfInfoMock([lpar1Profile]))).rejects.toThrow("lockConfig");
+            expect(convert).not.toHaveBeenCalled();
+            lock.mockRestore();
+        });
+
         it("Should convert v1 profiles to config file", async () => {
             const profInfo = createProfInfoMock([lpar1Profile]);
             vi.spyOn(imperative.ConvertV1Profiles, "convert").mockImplementationOnce(() => {
