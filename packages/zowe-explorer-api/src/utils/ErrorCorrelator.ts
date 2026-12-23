@@ -14,6 +14,10 @@ import { commands } from "vscode";
 import Mustache = require("mustache");
 import { ImperativeError } from "@zowe/imperative";
 
+function notificationText(message: string): string {
+    return message.replace(/\]\(/g, "] (");
+}
+
 /**
  * Error match type (substring of error, or regular expression to match against error text)
  */
@@ -325,23 +329,21 @@ export class ErrorCorrelator {
             }
         }
 
-        const userSelection = await Gui.errorMessage(
-            `${opts?.additionalContext ? opts.additionalContext + ": " : ""}${error.message}${errorCodeStr}${
-                additionalDetails ? " " + additionalDetails : ""
-            }`.trim(),
-            {
-                items: [opts?.allowRetry ? "Retry" : undefined, ...(error.correlationFound ? ["More info"] : ["Show log", "Troubleshoot"])].filter(
-                    Boolean
-                ),
-            }
-        );
+        const message = `${opts?.additionalContext ? opts.additionalContext + ": " : ""}${error.message}${errorCodeStr}${
+            additionalDetails ? " " + additionalDetails : ""
+        }`.trim();
+        const userSelection = await Gui.errorMessage(notificationText(message), {
+            items: [opts?.allowRetry ? "Retry" : undefined, ...(error.correlationFound ? ["More info"] : ["Show log", "Troubleshoot"])].filter(
+                Boolean
+            ),
+        });
 
         // If the user selected "More info", show the full error details in a dialog,
         // containing "Show log" and "Troubleshoot" dialog options
         let nextSelection = userSelection;
         if (error.correlationFound && userSelection === "More info") {
             const fullErrorMsg = error.initial instanceof Error ? error.initial.message : error.initial;
-            nextSelection = await Gui.errorMessage(fullErrorMsg, {
+            nextSelection = await Gui.errorMessage(notificationText(fullErrorMsg), {
                 items: ["Show log", "Troubleshoot"],
             });
         }
