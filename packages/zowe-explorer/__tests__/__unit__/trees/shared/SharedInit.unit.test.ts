@@ -34,6 +34,8 @@ import { SharedUtils } from "../../../../src/trees/shared/SharedUtils";
 import { ReleaseNotes } from "../../../../src/utils/ReleaseNotes";
 import { EnvironmentDetails } from "../../../../src/utils/EnvironmentDetails";
 import { JobFSProvider } from "../../../../src/trees/job/JobFSProvider";
+import { DatasetFSProvider } from "../../../../src/trees/dataset/DatasetFSProvider";
+import { UssFSProvider } from "../../../../src/trees/uss/UssFSProvider";
 import { SettingsConfig } from "../../../../src/configuration/SettingsConfig";
 
 vi.mock("../../../../src/utils/LoggerUtils");
@@ -365,11 +367,11 @@ describe("Test src/shared/extension", () => {
             },
             {
                 name: "zowe.readOnly.makeReadOnly",
-                mock: [{ spy: vi.spyOn(SharedActions, "toggleReadOnly"), arg: [test.value, true] }],
+                mock: [{ spy: vi.spyOn(SharedActions, "setReadOnly"), arg: [test.value, true] }],
             },
             {
                 name: "zowe.readOnly.makeReadWrite",
-                mock: [{ spy: vi.spyOn(SharedActions, "toggleReadOnly"), arg: [test.value, false] }],
+                mock: [{ spy: vi.spyOn(SharedActions, "setReadOnly"), arg: [test.value, false] }],
             },
             {
                 name: "zowe.compareWithSelectedReadOnly",
@@ -1178,5 +1180,51 @@ describe("Test src/shared/extension", () => {
             expect(spyLookup).toHaveBeenCalledWith(testUri, false);
             expect(spyIsSpoolEntry).toHaveBeenCalledWith(undefined);
         });
+    });
+});
+
+describe("Test src/shared/extension - refreshReadOnlyEditors", () => {
+    const dsDoc = (path: string): vscode.TextDocument => ({ uri: vscode.Uri.from({ scheme: ZoweScheme.DS, path }) }) as vscode.TextDocument;
+    const ussDoc = (path: string): vscode.TextDocument => ({ uri: vscode.Uri.from({ scheme: ZoweScheme.USS, path }) }) as vscode.TextDocument;
+    const openDocs = [
+        dsDoc("/sestest/IBMUSER.JCL/HELLO.jcl"),
+        dsDoc("/sestest/IBMUSER.JCL/COMPILE.jcl"),
+        dsDoc("/sestest/IBMUSER.SOURCE/HELLO"),
+        ussDoc("/sestest/u/ibmuser/hello.txt"),
+        { uri: vscode.Uri.file("/u/ibmuser/hello.txt") } as vscode.TextDocument,
+    ];
+    let dsFireSoon: MockInstance;
+    let ussFireSoon: MockInstance;
+
+    beforeEach(() => {
+        (vscode.workspace.textDocuments as vscode.TextDocument[]).push(...openDocs);
+        dsFireSoon = vi.spyOn(DatasetFSProvider.instance, "fireSoon").mockReturnValue(undefined);
+        ussFireSoon = vi.spyOn(UssFSProvider.instance, "fireSoon").mockReturnValue(undefined);
+    });
+
+    afterEach(() => {
+        (vscode.workspace.textDocuments as vscode.TextDocument[]).length = 0;
+        vi.restoreAllMocks();
+    });
+
+    const changed = (doc: vscode.TextDocument): vscode.FileChangeEvent => ({ type: vscode.FileChangeType.Changed, uri: doc.uri });
+
+    it("re-checks every open data set and USS editor when the rules change", () => {
+        SharedInit.refreshReadOnlyEditors({ uri: undefined });
+        expect(dsFireSoon).toHaveBeenCalledWith(changed(openDocs[0]), changed(openDocs[1]), changed(openDocs[2]));
+        expect(ussFireSoon).toHaveBeenCalledWith(changed(openDocs[3]));
+    });
+
+    it("only re-checks editors in a changed PDS", () => {
+        SharedInit.refreshReadOnlyEditors({ uri: vscode.Uri.from({ scheme: ZoweScheme.DS, path: "/sestest/IBMUSER.JCL" }) });
+        expect(dsFireSoon).toHaveBeenCalledTimes(1);
+        expect(dsFireSoon).toHaveBeenCalledWith(changed(openDocs[0]), changed(openDocs[1]));
+        expect(ussFireSoon).not.toHaveBeenCalled();
+    });
+
+    it("does not re-check anything for a change with no open editors, such as the old location of a renamed file", () => {
+        SharedInit.refreshReadOnlyEditors({ uri: vscode.Uri.from({ scheme: ZoweScheme.USS, path: "/sestest/u/ibmuser/old.txt" }) });
+        expect(dsFireSoon).not.toHaveBeenCalled();
+        expect(ussFireSoon).not.toHaveBeenCalled();
     });
 });

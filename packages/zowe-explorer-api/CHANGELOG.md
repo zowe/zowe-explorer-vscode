@@ -8,6 +8,8 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 - Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added the static `ProfilesCache.getCommandArgs` method, which builds command arguments from a loaded profile for use with Imperative's `AuthOrder` class. `AuthOrder` manages the order in which authentication methods (such as basic, token, bearer, and certificate) are attempted for a session, based on the profile's `authOrder` property. This allows Zowe Explorer to apply the configured authentication order without depending on the z/OSMF API classes. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
+- Added the `hasReadOnlyQuery` and `throwIfReadOnlyQuery` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. These only check the query parameter, not Zowe Explorer's read-only rules. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
+- Added the optional `isReadOnly` function and `onReadOnlyChanged` event to `IRegisterClient`, along with the `IReadOnlyChangeEvent` interface, so extenders can check whether Zowe Explorer treats a data set, member, or USS resource as read-only and react when that changes. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 
 ### Bug fixes
 

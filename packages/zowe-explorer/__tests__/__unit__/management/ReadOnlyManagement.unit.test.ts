@@ -987,6 +987,8 @@ describe("ReadOnlyManagement - setReadOnly", () => {
             ReadOnlyManagement.setReadOnly(ds("/zosmf/IBMUSER.JCL"), true);
             ReadOnlyManagement.setReadOnly(uss("/zosmf/PROD"), false);
             expect(listener).toHaveBeenCalledTimes(2);
+            expect(listener).toHaveBeenNthCalledWith(1, { uri: ds("/zosmf/IBMUSER.JCL", "") });
+            expect(listener).toHaveBeenNthCalledWith(2, { uri: uss("/zosmf/PROD", "") });
             subscription.dispose();
         });
     });
@@ -1028,6 +1030,7 @@ describe("ReadOnlyManagement - initialize and onDidChange", () => {
         const subscription = ReadOnlyManagement.onDidChange(listener);
         onConfigChange({ affectsConfiguration: (key: string) => key === Constants.SETTINGS_READ_ONLY_RULES });
         expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith({ uri: undefined });
         subscription.dispose();
     });
 
@@ -1045,6 +1048,15 @@ describe("ReadOnlyManagement - initialize and onDidChange", () => {
         const subscription = ReadOnlyManagement.onDidChange(listener);
         ReadOnlyManagement.notifyChanged();
         expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith({ uri: undefined });
+        subscription.dispose();
+    });
+
+    it("passes the changed resource to onDidChange without its query", () => {
+        const listener = vi.fn();
+        const subscription = ReadOnlyManagement.onDidChange(listener);
+        ReadOnlyManagement.notifyChanged(uss("/zosmf/z/ibmuser/hello.txt", "fetch=true"));
+        expect(listener).toHaveBeenCalledWith({ uri: uss("/zosmf/z/ibmuser/hello.txt", "") });
         subscription.dispose();
     });
 });
@@ -1739,7 +1751,7 @@ describe("ReadOnlyManagement - moveOverrides and removeOverrides", () => {
         expect(ReadOnlyManagement.isReadOnly(ds("/zosmf/IBMUSER.JCL.BACKUP"))).toBe(true);
     });
 
-    it("fires onDidChange only when an override was moved", () => {
+    it("fires onDidChange for the old and new location only when an override was moved", () => {
         const listener = vi.fn();
         const subscription = ReadOnlyManagement.onDidChange(listener);
         ReadOnlyManagement.moveOverrides(ds("/zosmf/IBMUSER.JCL/HELLO"), ds("/zosmf/IBMUSER.JCL/GOODBYE"));
@@ -1747,7 +1759,9 @@ describe("ReadOnlyManagement - moveOverrides and removeOverrides", () => {
         ReadOnlyManagement.setReadOnly(ds("/zosmf/IBMUSER.JCL/HELLO"), true);
         listener.mockClear();
         ReadOnlyManagement.moveOverrides(ds("/zosmf/IBMUSER.JCL/HELLO"), ds("/zosmf/IBMUSER.JCL/GOODBYE"));
-        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledTimes(2);
+        expect(listener).toHaveBeenNthCalledWith(1, { uri: ds("/zosmf/IBMUSER.JCL/HELLO", "") });
+        expect(listener).toHaveBeenNthCalledWith(2, { uri: ds("/zosmf/IBMUSER.JCL/GOODBYE", "") });
         subscription.dispose();
     });
 
@@ -1760,8 +1774,51 @@ describe("ReadOnlyManagement - moveOverrides and removeOverrides", () => {
         expect(ReadOnlyManagement.isReadOnly(uss("/zosmf/z/ibmuser/hello.txt"))).toBe(true);
     });
 
+    it("fires onDidChange for the deleted resource only when an override was removed", () => {
+        const listener = vi.fn();
+        const subscription = ReadOnlyManagement.onDidChange(listener);
+        ReadOnlyManagement.removeOverrides(uss("/zosmf/z/ibmuser/hello.txt"));
+        expect(listener).not.toHaveBeenCalled();
+
+        ReadOnlyManagement.setReadOnly(uss("/zosmf/z/ibmuser/cobol/scratch.cbl"), true);
+        listener.mockClear();
+        ReadOnlyManagement.removeOverrides(uss("/zosmf/z/ibmuser/cobol"));
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith({ uri: uss("/zosmf/z/ibmuser/cobol", "") });
+        subscription.dispose();
+    });
+
+    it("returns a writable-overridden file to its rule state when it is deleted", () => {
+        useRules([{ uss: "/z/ibmuser/**" }]);
+        ReadOnlyManagement.setReadOnly(uss("/zosmf/z/ibmuser/hello.txt"), false);
+        expect(ReadOnlyManagement.isReadOnly(uss("/zosmf/z/ibmuser/hello.txt"))).toBe(false);
+        ReadOnlyManagement.removeOverrides(uss("/zosmf/z/ibmuser/hello.txt"));
+        expect(ReadOnlyManagement.isReadOnly(uss("/zosmf/z/ibmuser/hello.txt"))).toBe(true);
+    });
+
     it("ignores URIs outside the data set and USS file systems", () => {
         expect(() => ReadOnlyManagement.moveOverrides(vscode.Uri.file("/a"), vscode.Uri.file("/b"))).not.toThrow();
         expect(() => ReadOnlyManagement.removeOverrides(undefined as any)).not.toThrow();
+    });
+});
+
+describe("ReadOnlyManagement - isAffectedBy", () => {
+    it("is affected by a change with no resource (the rules changed)", () => {
+        expect(ReadOnlyManagement.isAffectedBy(ds("/zosmf/IBMUSER.JCL/HELLO.jcl"), { uri: undefined })).toBe(true);
+    });
+
+    it.each([
+        ["the resource itself", ds("/zosmf/IBMUSER.JCL"), ds("/zosmf/IBMUSER.JCL"), true],
+        ["a member of a changed PDS, with a file extension", ds("/zosmf/IBMUSER.JCL/HELLO.jcl"), ds("/zosmf/IBMUSER.JCL"), true],
+        ["a member opened with a query", ds("/zosmf/IBMUSER.JCL/HELLO.jcl", "fetch=true"), ds("/zosmf/IBMUSER.JCL/HELLO"), true],
+        ["a file in a changed directory", uss("/zosmf/z/ibmuser/cobol/hello.cbl"), uss("/zosmf/z/ibmuser"), true],
+        ["anything in a changed profile", uss("/zosmf/z/ibmuser/hello.txt"), uss("/zosmf"), true],
+        ["a data set that only shares a prefix", ds("/zosmf/IBMUSER.JCL2/HELLO"), ds("/zosmf/IBMUSER.JCL"), false],
+        ["the PDS of a changed member", ds("/zosmf/IBMUSER.JCL"), ds("/zosmf/IBMUSER.JCL/HELLO"), false],
+        ["a file in another profile", uss("/ssh/z/ibmuser/hello.txt"), uss("/zosmf/z/ibmuser"), false],
+        ["a USS file for a data set change", uss("/zosmf/IBMUSER.JCL/HELLO"), ds("/zosmf/IBMUSER.JCL"), false],
+        ["a local file", vscode.Uri.file("/zosmf/IBMUSER.JCL/HELLO"), ds("/zosmf/IBMUSER.JCL"), false],
+    ])("%s: %s", (_desc, uri, changed, expected) => {
+        expect(ReadOnlyManagement.isAffectedBy(uri, { uri: changed })).toBe(expected);
     });
 });
