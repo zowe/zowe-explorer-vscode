@@ -816,6 +816,11 @@
         "category": "Zowe Explorer"
       },
       {
+        "command": "zowe.reportEnvironment",
+        "title": "%zowe.reportEnvironment%",
+        "category": "Zowe Explorer"
+      },
+      {
         "command": "zowe.zowex.connect",
         "title": "%zowe.commands.zowex.connect%",
         "category": "Zowe Explorer"
