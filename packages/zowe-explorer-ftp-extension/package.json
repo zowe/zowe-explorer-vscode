@@ -44,7 +44,7 @@
     "fresh-clone": "pnpm clean && (rimraf node_modules || true)",
     "vscode:prepublish": "webpack --mode production",
     "license": "node ../../scripts/updateLicenses.mjs",
-    "package": "vsce package --no-dependencies && node ../../scripts/mv-pack.js zowe-explorer-ftp-extension vsix"
+    "package": "node ../../scripts/package-vsix.js zowe-explorer-ftp-extension --no-dependencies"
   },
   "engines": {
     "vscode": "^1.101.0"
