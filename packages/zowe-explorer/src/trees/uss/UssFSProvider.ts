@@ -39,6 +39,8 @@ import { AuthUtils } from "../../utils/AuthUtils";
 import { ProfilesUtils } from "../../utils/ProfilesUtils";
 import dayjs = require("dayjs");
 
+const MAX_DOWNLOAD_ATTEMPTS = 3;
+
 export class UssFSProvider extends BaseProvider implements vscode.FileSystemProvider {
     // Event objects for provider
 
@@ -568,8 +570,11 @@ export class UssFSProvider extends BaseProvider implements vscode.FileSystemProv
             let attemptResp: IZosFilesResponse;
             let attemptBuffer: BufferBuilder;
             let invalidationCountBefore: number | undefined;
-            // Download again if the entry was invalidated mid-request, so stale bytes never reach the cache
+            let attempts = 0;
+            // Download again (up to the attempt limit) if the entry was invalidated mid-request, so stale bytes never reach the cache.
+            // Conflict contents are not cached in `data`, so an invalidation does not make them stale.
             do {
+                attempts++;
                 invalidationCountBefore = file.invalidationCount;
                 attemptBuffer = new BufferBuilder();
                 try {
@@ -596,8 +601,8 @@ export class UssFSProvider extends BaseProvider implements vscode.FileSystemProv
                     }
                     throw err;
                 }
-            } while (file.invalidationCount !== invalidationCountBefore);
-            // Only a finished, non-invalidated download reaches the outer variables, so the response and buffer always match
+            } while (!options?.isConflict && file.invalidationCount !== invalidationCountBefore && attempts < MAX_DOWNLOAD_ATTEMPTS);
+            // Only a finished download reaches the outer variables, so the response and buffer always match
             resp = attemptResp;
             bufBuilder = attemptBuffer;
         });

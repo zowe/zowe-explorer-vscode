@@ -686,6 +686,72 @@ describe("DatasetFSProvider", () => {
             expect(fakePo.data).toBe(originalData);
             expect(fakePo.etag).toBe(originalEtag);
         });
+        it("stops downloading again after the maximum number of attempts", async () => {
+            const fakePo = { ...testEntries.ps, invalidationCount: 0 };
+            const getContents = vi.fn().mockImplementation((_dsn, opts) => {
+                opts.stream.write("latest");
+                fakePo.invalidationCount++;
+                return { apiResponse: { etag: "latest-etag" } };
+            });
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockReturnValue(fakePo);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps);
+
+            expect(getContents).toHaveBeenCalledTimes(3);
+            expect(fakePo.data?.toString()).toBe("latest");
+            expect(fakePo.etag).toBe("latest-etag");
+        });
+
+        it("does not download again for a conflict fetch if the entry was invalidated", async () => {
+            const fakePo = { ...testEntries.ps, invalidationCount: 0 };
+            let calls = 0;
+            const getContents = vi.fn().mockImplementation((_dsn, opts) => {
+                opts.stream.write("remote");
+                if (++calls === 1) {
+                    fakePo.invalidationCount++;
+                }
+                return { apiResponse: { etag: "remote-etag" } };
+            });
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockReturnValue(fakePo);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps, { isConflict: true });
+
+            expect(getContents).toHaveBeenCalledTimes(1);
+            expect(fakePo.conflictData?.contents.toString()).toBe("remote");
+            expect(fakePo.conflictData?.etag).toBe("remote-etag");
+        });
+
+        it("downloads again if the entry was created and invalidated while the download was in flight", async () => {
+            const createdEntry = { ...testEntries.ps, invalidationCount: 0 };
+            let created = false;
+            const getContents = vi
+                .fn()
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("old");
+                    created = true;
+                    createdEntry.invalidationCount++;
+                    return { apiResponse: { etag: "old-etag" } };
+                })
+                .mockImplementationOnce((_dsn, opts) => {
+                    opts.stream.write("new");
+                    return { apiResponse: { etag: "new-etag" } };
+                });
+            vi.spyOn(DatasetFSProvider.instance as any, "_lookupAsFile").mockImplementation(() => (created ? createdEntry : undefined));
+            vi.spyOn(DatasetFSProvider.instance as any, "lookupParentDirectory").mockReturnValue({
+                ...testEntries.ps,
+                entries: { set: vi.fn(), get: vi.fn().mockReturnValue(createdEntry) },
+            });
+            vi.spyOn(DatasetFSProvider.instance, "createDirectory").mockImplementation((() => undefined) as any);
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({ getContents } as any);
+
+            await DatasetFSProvider.instance.fetchDatasetAtUri(testUris.ps);
+
+            expect(getContents).toHaveBeenCalledTimes(2);
+            expect(createdEntry.data?.toString()).toBe("new");
+            expect(createdEntry.etag).toBe("new-etag");
+        });
 
         it("returns null if API call fails", async () => {
             const mockMvsApi = {
@@ -2488,6 +2554,33 @@ describe("DatasetFSProvider", () => {
                 profile: testProfile,
             });
             expect(allMembersMock).toHaveBeenCalled();
+        });
+
+        it("keeps the bumped member mtime while the member contents are invalidated and not yet read again", async () => {
+            const bumpedMtime = Date.now() + 100000;
+            vi.spyOn(ZoweExplorerApiRegister, "getMvsApi").mockReturnValue({
+                allMembers: vi.fn().mockResolvedValue({
+                    success: true,
+                    apiResponse: { items: [{ member: "MEM1", m4date: "2024-08-08", mtime: "12", msec: "30" }] },
+                    commandResponse: "",
+                }),
+            } as any);
+            const fakePds = Object.assign(Object.create(Object.getPrototypeOf(testEntries.pds)), testEntries.pds);
+            const invalidatedMember = new DsEntry("MEM1", true);
+            invalidatedMember.metadata = new DsEntryMetadata({ ...fakePds.metadata, path: path.posix.join(fakePds.metadata.path, "MEM1") });
+            invalidatedMember.mtime = bumpedMtime;
+            invalidatedMember.data = null;
+            invalidatedMember.wasAccessed = false;
+            fakePds.entries = new Map([["MEM1", invalidatedMember]]);
+
+            await (DatasetFSProvider.instance as any).fetchEntriesForDataset(fakePds, testUris.pds, {
+                isRoot: false,
+                slashAfterProfilePos: testUris.pds.path.indexOf("/", 1),
+                profileName: "sestest",
+                profile: testProfile,
+            });
+
+            expect((fakePds.entries.get("MEM1") as DsEntry).mtime).toBe(bumpedMtime);
         });
 
         it("does not bump member mtime when m4date is missing (regression: VS Code FILE_MODIFIED_SINCE)", async () => {

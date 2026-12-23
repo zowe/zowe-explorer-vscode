@@ -1516,6 +1516,46 @@ describe("UssFSProvider", () => {
             expect(fileEntry.etag).toBe(originalEtag);
             autoDetectEncodingMock.mockRestore();
         });
+        it("stops downloading again after the maximum number of attempts", async () => {
+            const fileEntry = { ...testEntries.file, invalidationCount: 0 };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            const getContents = vi.fn().mockImplementation((_filePath, opts) => {
+                opts.stream.write("latest");
+                fileEntry.invalidationCount++;
+                return { apiResponse: { etag: "latest-etag" } };
+            });
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValue({ getContents } as any);
+
+            await UssFSProvider.instance.fetchFileAtUri(testUris.file);
+
+            expect(getContents).toHaveBeenCalledTimes(3);
+            expect(fileEntry.data?.toString()).toBe("latest");
+            expect(fileEntry.etag).toBe("latest-etag");
+            autoDetectEncodingMock.mockRestore();
+        });
+        it("does not download again for a conflict fetch if the entry was invalidated", async () => {
+            const fileEntry = { ...testEntries.file, invalidationCount: 0 };
+            vi.spyOn(UssFSProvider.instance as any, "_lookupAsFile").mockReturnValueOnce(fileEntry);
+            const autoDetectEncodingMock = vi.spyOn(UssFSProvider.instance, "autoDetectEncoding").mockImplementation((() => undefined) as any);
+            let calls = 0;
+            const getContents = vi.fn().mockImplementation((_filePath, opts) => {
+                opts.stream.write("remote");
+                if (++calls === 1) {
+                    fileEntry.invalidationCount++;
+                }
+                return { apiResponse: { etag: "remote-etag" } };
+            });
+            vi.spyOn(ZoweExplorerApiRegister, "getUssApi").mockReturnValue({ getContents } as any);
+
+            await UssFSProvider.instance.fetchFileAtUri(testUris.file, { isConflict: true });
+
+            expect(getContents).toHaveBeenCalledTimes(1);
+            expect(fileEntry.conflictData?.contents.toString()).toBe("remote");
+            expect(fileEntry.conflictData?.etag).toBe("remote-etag");
+            autoDetectEncodingMock.mockRestore();
+        });
+
         it("returns early if it failed to fetch contents", async () => {
             const fileEntry = { ...testEntries.file };
             const fireSoonSpy = vi.spyOn(UssFSProvider.instance as any, "fireSoon");

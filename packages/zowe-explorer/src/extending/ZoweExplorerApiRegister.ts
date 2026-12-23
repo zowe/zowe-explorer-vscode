@@ -465,6 +465,7 @@ export class ZoweExplorerApiRegister implements Types.IApiRegisterClient {
         if (provider) {
             if (provider.invalidateFileAtUri(uri)) {
                 const entry = provider.lookup(uri, true);
+                // The first stat after the re-read resets mtime to the server value and causes one extra refetch, which is accepted
                 entry.mtime = Math.max(Date.now(), entry.mtime + 1);
             }
             provider.fireSoon({ type: vscode.FileChangeType.Changed, uri });
