@@ -166,6 +166,32 @@ describe("stat", () => {
             expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
         });
 
+        it("rejects with FileNotFound when SSH cannot locate the requested job", async () => {
+            jesApi.getJob.mockRejectedValue(
+                new imperative.ImperativeError({
+                    msg: "Error: could not view job status for: 'JOB1234' rc: '-1'",
+                    errorCode: "-1",
+                    causeErrors: "  Details: Could not locate job with id 'JOB1234'\n",
+                })
+            );
+            await expect(statAsync(spoolUri)).rejects.toMatchObject({ code: "FileNotFound" });
+            expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+        });
+
+        it.each(["  Details: JES service failed\n", "  Details: Could not locate job with id 'JOB9999'\n"])(
+            "propagates an SSH job status error with unrelated details %j",
+            async (causeErrors) => {
+                const error = new imperative.ImperativeError({
+                    msg: "Error: could not view job status for: 'JOB1234' rc: '-1'",
+                    errorCode: "-1",
+                    causeErrors,
+                });
+                jesApi.getJob.mockRejectedValue(error);
+                await expect(statAsync(spoolUri)).rejects.toBe(error);
+                expect(jesApi.getSpoolFiles).not.toHaveBeenCalled();
+            }
+        );
+
         it("propagates other host errors unchanged", async () => {
             const error = new imperative.ImperativeError({ msg: "Server error", errorCode: "500" });
             jesApi.getJob.mockRejectedValue(error);

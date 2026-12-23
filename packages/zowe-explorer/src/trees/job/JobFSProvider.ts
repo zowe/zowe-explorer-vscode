@@ -442,13 +442,17 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
         };
     }
 
-    /**
-     * Whether a JES API error means that the job does not exist on the host: an HTTP 404, or the empty job list
-     * that the z/OSMF SDK's GetJobs.getJob reports as an ImperativeError with no HTTP status.
-     * @param err The error thrown by a JES API request
-     */
-    private static _isJobNotFoundError(err: { errorCode?: unknown; causeErrors?: unknown } | undefined): boolean {
-        return Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || err?.causeErrors === "Zero jobs were returned.";
+    private static _isJobNotFoundError(err: { errorCode?: unknown; causeErrors?: unknown } | undefined, jobId: string): boolean {
+        const details = err?.causeErrors;
+        // GetJobs.getJob reports an empty z/OSMF result with this cause and no HTTP status.
+        // https://github.com/zowe/zowe-cli/blob/d3808d98c35c5d69ac0654f7bcbe4cfc1e43f81b/packages/zosjobs/src/GetJobs.ts#L125-L131
+        if (Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || details === "Zero jobs were returned.") {
+            return true;
+        }
+
+        // Remote SSH uses a generic failure code and passes this job-specific diagnostic through causeErrors.
+        // https://github.com/zowe/zo/blob/29b0592aa180e5971d6f74d60c616d2900093fb6/native/c/zjb.cpp#L874-L878
+        return typeof details === "string" && details.trim() === `Details: Could not locate job with id '${jobId.toUpperCase()}'`;
     }
 
     /**
@@ -502,7 +506,7 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
                 try {
                     job = await jesApi.getJob(jobId);
                 } catch (err) {
-                    if (JobFSProvider._isJobNotFoundError(err)) {
+                    if (JobFSProvider._isJobNotFoundError(err, jobId)) {
                         throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
                     }
                     throw err;
@@ -531,7 +535,7 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
                     spoolFiles = await jesApi.getSpoolFiles(jobEntry.job.jobname, jobEntry.job.jobid);
                 } catch (err) {
                     // The job can be deleted after it was found and before its spool files are listed
-                    if (JobFSProvider._isJobNotFoundError(err)) {
+                    if (JobFSProvider._isJobNotFoundError(err, jobEntry.job.jobid)) {
                         throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
                     }
                     throw err;
