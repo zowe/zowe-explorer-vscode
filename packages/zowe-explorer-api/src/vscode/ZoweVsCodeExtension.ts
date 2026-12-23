@@ -464,6 +464,12 @@ export class ZoweVsCodeExtension {
      * @returns void
      */
     public static async createTeamConfiguration(): Promise<void> {
+        if (ProfilesCache.isConfigLocked()) {
+            Gui.errorMessage(
+                vscode.l10n.t("Cannot create a team configuration because the 'lockConfig' setting prevents changes to configuration files.")
+            );
+            return;
+        }
         let user = false;
         let global = true;
         let rootPath = FileManagement.getZoweDir();

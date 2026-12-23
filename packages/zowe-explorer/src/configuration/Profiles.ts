@@ -735,35 +735,19 @@ export class Profiles extends ProfilesCache {
 
     public async editZoweConfigFile(): Promise<void> {
         ZoweLogger.trace("Profiles.editZoweConfigFile called.");
-        const existingLayers = await this.uniqueExistingLayers();
-        if (existingLayers.length === 1) {
-            await this.openConfigFile(existingLayers[0].path);
-            Gui.showMessage(this.manualEditMsg);
-        }
-        if (existingLayers && existingLayers.length > 1) {
+        let layers = await this.uniqueExistingLayers();
+        if (layers.length > 1) {
             const choice = await this.getConfigLocationPrompt("edit");
-            switch (choice) {
-                case "project":
-                    for (const file of existingLayers) {
-                        if (!file.global) {
-                            await this.openConfigFile(file.path);
-                        }
-                    }
-                    Gui.showMessage(this.manualEditMsg);
-                    break;
-                case "global":
-                    for (const file of existingLayers) {
-                        if (file.global) {
-                            await this.openConfigFile(file.path);
-                        }
-                    }
-                    Gui.showMessage(this.manualEditMsg);
-                    break;
-                default:
-                    Gui.showMessage(this.profilesOpCancelled);
-                    break;
+            if (!choice) {
+                Gui.showMessage(this.profilesOpCancelled);
+                return;
             }
+            layers = layers.filter((layer) => layer.global === (choice === "global"));
         }
+        await this.openConfigFiles(
+            layers.map((layer) => layer.path),
+            true
+        );
     }
 
     public async promptCredentials(profile: string | imperative.IProfileLoaded, rePrompt?: boolean): Promise<string[]> {
@@ -1311,8 +1295,33 @@ export class Profiles extends ProfilesCache {
 
     public async openConfigFile(filePath: string): Promise<void> {
         ZoweLogger.trace("Profiles.openConfigFile called.");
-        const document = await vscode.workspace.openTextDocument(filePath);
-        await Gui.showTextDocument(document, { preview: false });
+        await this.openConfigFiles([filePath]);
+    }
+
+    private async openConfigFiles(paths: string[], showEditHint = false): Promise<void> {
+        if (!paths.length) {
+            return;
+        }
+        const locked = ProfilesCache.isConfigLocked();
+        for (const filePath of paths) {
+            const document = await vscode.workspace.openTextDocument(filePath);
+            await Gui.showTextDocument(document, { preview: false });
+            if (locked) {
+                // The VS Code command always targets the active editor, even if focus changed.
+                if (vscode.window.activeTextEditor?.document !== document) {
+                    Gui.warningMessage(vscode.l10n.t("Editing is blocked by 'lockConfig'. Focus changed before read-only mode could be applied."));
+                    return;
+                }
+                await vscode.commands.executeCommand("workbench.action.files.setActiveEditorReadonlyInSession");
+            }
+        }
+        if (locked) {
+            Gui.warningMessage(
+                vscode.l10n.t("Opened read-only for this session because the 'lockConfig' setting prevents changes to configuration files.")
+            );
+        } else if (showEditHint) {
+            Gui.showMessage(this.manualEditMsg);
+        }
     }
 
     /**

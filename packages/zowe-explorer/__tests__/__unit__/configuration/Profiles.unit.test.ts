@@ -10,6 +10,7 @@
  */
 
 import * as vscode from "vscode";
+import { MockedProperty } from "../../__mocks__/mockUtils";
 import * as zosmf from "@zowe/zosmf-for-zowe-sdk";
 import { Logout } from "@zowe/core-for-zowe-sdk";
 import {
@@ -227,6 +228,8 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
             vi.spyOn(realFs, "readFileSync").mockImplementation(() => "{}" as any),
         ];
         const imperativeModule = await import("@zowe/imperative");
+        // The synthetic project paths in these tests represent trusted workspaces.
+        fsSpies.push(vi.spyOn(imperativeModule.TrustedConfigManager, "isDirTrusted").mockResolvedValue(true));
         vi.spyOn(imperativeModule.ConfigUtils, "readExtendersJson").mockReturnValue({ profileTypes: {} });
     });
 
@@ -242,10 +245,18 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
         vi.restoreAllMocks();
     });
 
+    it("should apply lockConfig to the loaded team configuration", async () => {
+        const zeApi = await import("@zowe/zowe-explorer-api");
+        vi.spyOn(zeApi.imperative.ProfileCredentials.prototype, "isSecured", "get").mockReturnValue(false);
+        vi.spyOn(zeApi.ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const cache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
+        expect((await cache.getProfileInfo()).getTeamConfig().isLocked()).toBe(true);
+    });
+
     it("should load profiles from both home directory and current directory", async () => {
-        const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
+        const zeApi = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
+        const profilesCache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), __dirname);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).toContain(__dirname);
         expect(config.layers[1].path).toContain(__dirname);
@@ -255,9 +266,9 @@ describe("Profiles Unit Tests - Function getProfileInfo", () => {
     });
 
     it("should not load project profiles from same directory as global profiles", async () => {
-        const { ProfilesCache, ...zeApi } = await import("@zowe/zowe-explorer-api");
+        const zeApi = await import("@zowe/zowe-explorer-api");
         Object.defineProperty(zeApi.imperative.ProfileCredentials.prototype, "isSecured", { get: () => false });
-        const profilesCache = new ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
+        const profilesCache = new zeApi.ProfilesCache(imperative.Logger.getAppLogger(), zoweDir);
         const config = (await profilesCache.getProfileInfo()).getTeamConfig();
         expect(config.layers[0].path).not.toContain(zoweDir);
         expect(config.layers[1].path).not.toContain(zoweDir);
@@ -333,8 +344,8 @@ describe("Profiles Unit Test - Function createInstance", () => {
 
         /* eslint-disable-next-line @typescript-eslint/no-var-requires */
         const { Profiles: testProfiles } = await import("../../../src/configuration/Profiles");
-        const { FileManagement } = await import("@zowe/zowe-explorer-api");
-        vi.spyOn(FileManagement, "getFullPath").mockImplementation((p) => p);
+        const zeApi = await import("@zowe/zowe-explorer-api");
+        vi.spyOn(zeApi.FileManagement, "getFullPath").mockImplementation((p) => p);
         vi.spyOn(testProfiles.prototype, "refresh").mockResolvedValueOnce(undefined);
         const profilesInstance = await testProfiles.createInstance(undefined);
         expect(mockWorkspaceFolders).toHaveBeenCalledTimes(1);
@@ -479,6 +490,88 @@ describe("Profiles Unit Tests - Function createZoweSession", () => {
     });
 });
 
+describe("Opening team configuration files", () => {
+    const readOnlyCommand = "workbench.action.files.setActiveEditorReadonlyInSession";
+    let activeEditor: MockedProperty;
+    let document: vscode.TextDocument;
+
+    beforeEach(() => {
+        document = {} as vscode.TextDocument;
+        activeEditor = new MockedProperty(vscode.window, "activeTextEditor", { get: () => ({ document }), configurable: true });
+        vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        activeEditor[Symbol.dispose]();
+        vi.mocked(vscode.commands.executeCommand).mockRestore();
+    });
+
+    it("opens Edit Profile read-only and explains the lock", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(document);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledTimes(1);
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith("location");
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(readOnlyCommand);
+        expect(vscode.window.showTextDocument).toHaveBeenCalledWith(expect.anything(), { preview: false });
+        expect(warning).toHaveBeenCalledWith(expect.stringMatching(/read-only.*lockConfig/));
+    });
+
+    it("opens both selected team files read-only with one warning and no manual editing hint", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+        vi.mocked(vscode.workspace.openTextDocument).mockResolvedValue(document);
+        mocks.mockConfigLoad.load.mockResolvedValueOnce({
+            layers: [
+                { path: "/project/zowe.config.json", exists: true, global: false },
+                { path: "/project/zowe.config.user.json", exists: true, global: false },
+                { path: "/global/zowe.config.json", exists: true, global: true },
+            ],
+        });
+        mocks.mockShowQuickPick.mockResolvedValueOnce("Project: in the current working directory");
+
+        await Profiles.getInstance().editZoweConfigFile();
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledTimes(2);
+        for (const path of ["/project/zowe.config.json", "/project/zowe.config.user.json"]) {
+            expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(path);
+        }
+        expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).toHaveBeenCalledWith(expect.stringMatching(/read-only.*lockConfig/));
+        expect(mocks.mockShowInformationMessage).not.toHaveBeenCalled();
+    });
+
+    it("leaves the unrelated active editor alone if focus changes", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("Focus changed"));
+    });
+
+    it("opens the original file for Edit Profile when unlocked", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(false);
+        const warning = vi.spyOn(Gui, "warningMessage");
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith("location");
+        expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).not.toHaveBeenCalled();
+    });
+});
+
 describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
     it("Tests that editZoweConfigFile presents correct message when escaping selection of quickpick", async () => {
         const globalMocks = createGlobalMocks();
@@ -491,12 +584,12 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
         spy.mockClear();
     });
     it("Tests that editZoweConfigFile opens correct file when Global is selected", async () => {
-        const globalMocks = createGlobalMocks();
+        createGlobalMocks();
 
         const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
         spyQuickPick.mockResolvedValueOnce("Global: in the Zowe home directory" as any);
         vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("file://globalPath/.zowe");
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyQuickPick).toHaveBeenCalled();
         expect(spyOpenFile).toHaveBeenCalledWith("file://globalPath/.zowe/zowe.config.json");
@@ -516,17 +609,17 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
                 },
             ],
         } as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyOpenFile).toHaveBeenCalledWith("globalPath");
         spyOpenFile.mockClear();
     });
     it("Tests that editZoweConfigFile opens correct file when Project is selected", async () => {
-        const globalMocks = createGlobalMocks();
+        createGlobalMocks();
 
         const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
         spyQuickPick.mockResolvedValueOnce("Project: in the current working directory" as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyQuickPick).toHaveBeenCalled();
         expect(spyOpenFile).toHaveBeenCalledWith("file://projectPath/zowe.config.user.json");
@@ -546,7 +639,7 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
                 },
             ],
         } as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyOpenFile).toHaveBeenCalledWith("projectPath");
         spyOpenFile.mockClear();
@@ -1022,7 +1115,7 @@ describe("Profiles Unit Tests - function deleteProfile", () => {
 describe("Profiles Unit Tests - function profileHasSecureToken", () => {
     const globalMocks = createGlobalMocks();
 
-    const environmentSetup = (globalMocks): void => {
+    const environmentSetup = (): void => {
         globalMocks.testProfile.profile.password = null;
         globalMocks.testProfile.profile.tokenType = "";
         Object.defineProperty(Profiles.getInstance(), "profilesForValidation", {
@@ -1051,7 +1144,7 @@ describe("Profiles Unit Tests - function profileHasSecureToken", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        environmentSetup(globalMocks);
+        environmentSetup();
     });
 
     it("should extract parent profiles", async () => {

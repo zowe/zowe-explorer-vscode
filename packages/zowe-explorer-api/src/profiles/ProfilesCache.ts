@@ -133,31 +133,31 @@ export class ProfilesCache {
         return ProfilesCache.getConfigArray();
     }
 
-    /**
-     * Get the credential manager options from imperative.json
-     * @returns Record<string, any> | undefined the credential manager options, or undefined if not specified
-     */
-    public static getCredentialManagerOptions(): Record<string, any> | undefined {
+    private static getImperativeSettings(): Record<string, unknown> | undefined {
         try {
             const settingsFilePath = path.join(FileManagement.getZoweDir(), "settings", "imperative.json");
-            if (!fs.existsSync(settingsFilePath)) {
-                return undefined;
+            if (fs.existsSync(settingsFilePath)) {
+                return JSON.parse(fs.readFileSync(settingsFilePath, "utf-8")) as Record<string, unknown>;
             }
-            const settingsFile = fs.readFileSync(settingsFilePath, "utf-8");
-            const imperativeConfig = JSON.parse(settingsFile);
-            const credentialManagerOptions = imperativeConfig?.credentialManagerOptions;
-            if (credentialManagerOptions && typeof credentialManagerOptions === "object") {
-                return credentialManagerOptions as Record<string, any>;
-            }
-            return undefined;
         } catch (err) {
-            // Log the error but don't throw - credential manager options are optional
-            imperative.Logger.getAppLogger().warn(`Failed to read credential manager options from imperative.json: ${errorMessage(err)}`);
-            return undefined;
+            imperative.Logger.getAppLogger().warn(`Failed to read settings from imperative.json: ${errorMessage(err)}`);
         }
+        return undefined;
+    }
+
+    /** Whether Imperative blocks changes to team configuration files. */
+    public static isConfigLocked(): boolean {
+        return ProfilesCache.getImperativeSettings()?.lockConfig === true;
+    }
+
+    /** Get the credential manager options from imperative.json, if specified. */
+    public static getCredentialManagerOptions(): Record<string, any> | undefined {
+        const options = ProfilesCache.getImperativeSettings()?.credentialManagerOptions;
+        return options && typeof options === "object" ? (options as Record<string, any>) : undefined;
     }
 
     public async getProfileInfo(_envTheia = false): Promise<imperative.ProfileInfo> {
+        const lockConfig = ProfilesCache.isConfigLocked();
         if (this.profileInfo == null) {
             // Get credential manager options from imperative.json if available
             const credMgrOptions = ProfilesCache.getCredentialManagerOptions();
@@ -170,10 +170,11 @@ export class ProfilesCache {
 
             this.profileInfo = new imperative.ProfileInfo("zowe", {
                 overrideWithEnv: this.overrideWithEnv,
+                lockConfig,
                 credMgrOverride: defaultCredentialManager,
             });
         }
-        await this.profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: this.cwd });
+        await this.profileInfo.readProfilesFromDisk({ homeDir: FileManagement.getZoweDir(), projectDir: this.cwd, lockConfig });
         this.checkForEnvVarAndUpdate();
         return this.profileInfo;
     }
@@ -529,6 +530,9 @@ export class ProfilesCache {
         profileInfo: imperative.ProfileInfo,
         deleteV1Profs: boolean = false
     ): Promise<imperative.IConvertV1ProfResult> {
+        if (ProfilesCache.isConfigLocked()) {
+            throw new Error(vscode.l10n.t("Cannot convert profiles because the 'lockConfig' setting prevents changes to configuration files."));
+        }
         const convertResult = await imperative.ConvertV1Profiles.convert({ deleteV1Profs, profileInfo });
         return convertResult;
     }

@@ -134,6 +134,22 @@ describe("ZoweVsCodeExtension-ext tests with imperative mocked", () => {
     });
 
     describe("createTeamConfiguration", () => {
+        it("explains the lock before prompting for a location or creating any files", async () => {
+            const mocks = createGlobalMocks();
+            mocks.mockWorkspaceFolders.mockReturnValue(mocks.mockWorkpaceFolderLoaded);
+            vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValue(true);
+            const error = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
+            const location = vi.spyOn(Gui, "showQuickPick");
+
+            await ZoweVsCodeExtension.createTeamConfiguration();
+
+            expect(error).toHaveBeenCalledWith(expect.stringContaining("lockConfig"));
+            expect(location).not.toHaveBeenCalled();
+            expect(imperative.Config.load).not.toHaveBeenCalled();
+            expect(imperative.ConfigBuilder.build).not.toHaveBeenCalled();
+            expect(ZoweVsCodeExtension.openConfigFile).not.toHaveBeenCalled();
+        });
+
         it("Test that createTeamConfiguration will throw error if error deals with parsing file", async () => {
             const blockMocks = createGlobalMocks();
             const spyLayers = vi.spyOn(ZoweVsCodeExtension, "getConfigLayers");
