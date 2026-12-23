@@ -252,6 +252,13 @@ export class SharedActions {
         TreeViewUtils.updateNodeIcon(node, treeProvider as unknown as ZoweTreeProvider<IZoweTreeNode>);
     }
 
+    /**
+     * Applies the validation setting for a session node.
+     * @param node The tree node whose validation state should be updated
+     * @param setting The global `zowe.automaticProfileValidation` default. An explicit
+     * per-profile user choice takes precedence over this value.
+     * @returns The updated node
+     */
     public static resetValidationSettings(node: Types.IZoweNodeType, setting: boolean): Types.IZoweNodeType {
         ZoweLogger.trace("shared.actions.resetValidationSettings called.");
         const profileName = node.getProfile()?.name ?? node.getLabel().toString();

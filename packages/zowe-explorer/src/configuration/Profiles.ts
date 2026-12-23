@@ -68,8 +68,8 @@ export class Profiles extends ProfilesCache {
     public validProfile: Validation.ValidationType = Validation.ValidationType.UNVERIFIED;
     /**
      * Validation settings that were explicitly chosen by the user for individual profiles.
-     * Unlike `profilesValidationSetting`, this list only contains user choices (never the global
-     * `zowe.automaticProfileValidation` default) and is persisted in local storage.
+     * Persisted in local storage and keyed by profile name, so profiles that share a name
+     * across global and project team configs share one validation choice.
      */
     public explicitValidationSettings: Validation.IValidationSetting[] = [];
     private mProfileInfo: imperative.ProfileInfo;
@@ -407,35 +407,20 @@ export class Profiles extends ProfilesCache {
 
     public async getProfileSetting(theProfile: imperative.IProfileLoaded): Promise<Validation.IValidationProfile> {
         ZoweLogger.trace("Profiles.getProfileSetting called.");
-        let profileStatus: Validation.IValidationProfile;
-        let found: boolean = false;
-        this.profilesValidationSetting.forEach((instance) => {
-            if (instance.name === theProfile.name && instance.setting === false) {
-                profileStatus = {
-                    status: "unverified",
-                    name: instance.name,
-                };
-                if (this.profilesForValidation.length > 0) {
-                    this.profilesForValidation.forEach((profile) => {
-                        if (profile.name === theProfile.name && profile.status === "unverified") {
-                            found = true;
-                        }
-                        if (profile.name === theProfile.name && profile.status !== "unverified") {
-                            found = true;
-                            const index = this.profilesForValidation.lastIndexOf(profile);
-                            this.profilesForValidation.splice(index, 1, profileStatus);
-                        }
-                    });
-                }
-                if (!found) {
-                    this.profilesForValidation.push(profileStatus);
-                }
+        if (!this.getEffectiveValidationSetting(theProfile.name)) {
+            const profileStatus: Validation.IValidationProfile = {
+                status: "unverified",
+                name: theProfile.name,
+            };
+            const index = this.profilesForValidation.findIndex((profile) => profile.name === theProfile.name);
+            if (index === -1) {
+                this.profilesForValidation.push(profileStatus);
+            } else {
+                this.profilesForValidation.splice(index, 1, profileStatus);
             }
-        });
-        if (profileStatus === undefined) {
-            profileStatus = await this.validateProfiles(theProfile);
+            return profileStatus;
         }
-        return profileStatus;
+        return this.validateProfiles(theProfile);
     }
 
     public disableValidation(node: Types.IZoweNodeType): Types.IZoweNodeType {
@@ -511,7 +496,6 @@ export class Profiles extends ProfilesCache {
     public setExplicitValidationSetting(profileName: string, setting: boolean): void {
         ZoweLogger.trace("Profiles.setExplicitValidationSetting called.");
         Profiles.upsertValidationSetting(this.explicitValidationSettings, profileName, setting);
-        Profiles.upsertValidationSetting(this.profilesValidationSetting, profileName, setting);
         this.persistExplicitValidationSettings();
     }
 
@@ -525,6 +509,24 @@ export class Profiles extends ProfilesCache {
     }
 
     /**
+     * Returns the effective validation setting for a profile: the user's explicit choice
+     * when present, otherwise the global `zowe.automaticProfileValidation` setting.
+     * @param profileName The name of the profile to look up
+     * @param globalSetting Optional global default, read from settings when omitted
+     * @returns `true` if validation is enabled for the profile, `false` otherwise
+     */
+    public getEffectiveValidationSetting(profileName: string, globalSetting?: boolean): boolean {
+        const explicitSetting = this.getExplicitValidationSetting(profileName);
+        if (explicitSetting !== undefined) {
+            return explicitSetting;
+        }
+        if (globalSetting !== undefined) {
+            return globalSetting;
+        }
+        return SettingsConfig.getDirectValue<boolean>(Constants.SETTINGS_AUTOMATIC_PROFILE_VALIDATION, true) ?? true;
+    }
+
+    /**
      * Removes the explicit per-profile validation choice so that the profile follows the
      * global `zowe.automaticProfileValidation` setting again.
      * @param profileName The name of the profile whose explicit choice should be cleared
@@ -532,7 +534,6 @@ export class Profiles extends ProfilesCache {
     public clearExplicitValidationSetting(profileName: string): void {
         ZoweLogger.trace("Profiles.clearExplicitValidationSetting called.");
         this.explicitValidationSettings = this.explicitValidationSettings.filter((instance) => instance.name !== profileName);
-        this.profilesValidationSetting = this.profilesValidationSetting.filter((instance) => instance.name !== profileName);
         this.persistExplicitValidationSettings();
     }
 
@@ -574,8 +575,6 @@ export class Profiles extends ProfilesCache {
         this.explicitValidationSettings = Array.isArray(storedSettings)
             ? storedSettings.filter((setting) => setting && typeof setting.name === "string" && typeof setting.setting === "boolean")
             : [];
-        // Seed the effective settings so that validation is skipped for those profiles from the very first check.
-        this.profilesValidationSetting = this.explicitValidationSettings.map((setting) => ({ ...setting }));
     }
 
     private persistExplicitValidationSettings(): void {
@@ -617,42 +616,7 @@ export class Profiles extends ProfilesCache {
 
     public validationArraySetup(theProfile: imperative.IProfileLoaded, validationSetting: boolean): Validation.IValidationSetting {
         ZoweLogger.trace("Profiles.validationArraySetup called.");
-        let found: boolean = false;
-        let profileSetting: Validation.IValidationSetting;
-        if (this.profilesValidationSetting.length > 0) {
-            this.profilesValidationSetting.forEach((instance) => {
-                if (instance.name === theProfile.name && instance.setting === validationSetting) {
-                    found = true;
-                    profileSetting = {
-                        name: instance.name,
-                        setting: instance.setting,
-                    };
-                }
-                if (instance.name === theProfile.name && instance.setting !== validationSetting) {
-                    found = true;
-                    profileSetting = {
-                        name: instance.name,
-                        setting: validationSetting,
-                    };
-                    const index = this.profilesValidationSetting.lastIndexOf(instance);
-                    this.profilesValidationSetting.splice(index, 1, profileSetting);
-                }
-            });
-            if (!found) {
-                profileSetting = {
-                    name: theProfile.name,
-                    setting: validationSetting,
-                };
-                this.profilesValidationSetting.push(profileSetting);
-            }
-        } else {
-            profileSetting = {
-                name: theProfile.name,
-                setting: validationSetting,
-            };
-            this.profilesValidationSetting.push(profileSetting);
-        }
-        return profileSetting;
+        return { name: theProfile.name, setting: validationSetting };
     }
 
     /**
@@ -1548,11 +1512,8 @@ export class Profiles extends ProfilesCache {
         }
         const knownProfiles = new Set(this.allProfiles.map((profile) => profile.name));
         const nextExplicit = this.explicitValidationSettings.filter((instance) => knownProfiles.has(instance.name));
-        const nextEffective = this.profilesValidationSetting.filter((instance) => knownProfiles.has(instance.name));
-        const explicitChanged = nextExplicit.length !== this.explicitValidationSettings.length;
-        this.explicitValidationSettings = nextExplicit;
-        this.profilesValidationSetting = nextEffective;
-        if (explicitChanged) {
+        if (nextExplicit.length !== this.explicitValidationSettings.length) {
+            this.explicitValidationSettings = nextExplicit;
             this.persistExplicitValidationSettings();
         }
     }

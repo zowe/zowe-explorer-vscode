@@ -1038,7 +1038,7 @@ describe("Profiles Unit Tests - function profileHasSecureToken", () => {
             ],
             configurable: true,
         });
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "otherSestest",
@@ -1310,7 +1310,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
             ],
             configurable: true,
         });
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "otherSestest",
@@ -1780,7 +1780,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
 
         const expectDisabledValidation = async (): Promise<void> => {
             const profiles = Profiles.getInstance();
-            profiles.profilesValidationSetting = [{ name: testProfile.name, setting: false }];
+            profiles.explicitValidationSettings = [{ name: testProfile.name, setting: false }];
 
             await expect(profiles.checkCurrentProfile(testProfile)).resolves.toEqual({ name: testProfile.name, status: "unverified" });
 
@@ -1926,7 +1926,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
         const globalMocks = createGlobalMocks();
         environmentSetup(globalMocks);
         setupProfilesCheck(globalMocks);
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "sestest",
@@ -2135,7 +2135,7 @@ describe("Profiles Unit Tests - function checkCurrentProfile", () => {
 describe("Profiles Unit Tests - function getProfileSetting", () => {
     it("should retrive the profile with a status of unverified", async () => {
         const globalMocks = createGlobalMocks();
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: "sestest",
@@ -3177,7 +3177,7 @@ describe("Profiles Unit Tests - function updateBaseProfileFileLogout", () => {
 describe("Profiles Unit Tests - function validationArraySetup", () => {
     it("should setup the validation array", () => {
         const globalMocks = createGlobalMocks();
-        Object.defineProperty(Profiles.getInstance(), "profilesValidationSetting", {
+        Object.defineProperty(Profiles.getInstance(), "explicitValidationSettings", {
             value: [
                 {
                     name: globalMocks.testProfile.name,
@@ -3370,7 +3370,7 @@ describe("Profiles Unit Tests - function disableValidation", () => {
         expect(Profiles.getInstance().disableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
         expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(false);
-        expect(Profiles.getInstance().profilesValidationSetting).toContainEqual({ name: "test", setting: false });
+        expect(Profiles.getInstance().getEffectiveValidationSetting("test")).toBe(false);
         expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
             Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
             expect.arrayContaining([{ name: "test", setting: false }])
@@ -3414,7 +3414,7 @@ describe("Profiles Unit Tests - function enableValidation", () => {
         expect(Profiles.getInstance().enableValidation(globalMocks.testNode)).toEqual(globalMocks.testNode);
         expect(globalMocks.testNode.contextValue).toEqual(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
         expect(Profiles.getInstance().getExplicitValidationSetting("test")).toBe(true);
-        expect(Profiles.getInstance().profilesValidationSetting).toContainEqual({ name: "test", setting: true });
+        expect(Profiles.getInstance().getEffectiveValidationSetting("test")).toBe(true);
         expect(ZoweLocalStorage.setValue).toHaveBeenCalledWith(
             Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS,
             expect.arrayContaining([{ name: "test", setting: true }])
@@ -3447,10 +3447,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
             { name: "test", setting: false },
             { name: "test2", setting: true },
         ]);
-        expect(profiles.profilesValidationSetting).toEqual([
-            { name: "test", setting: false },
-            { name: "test2", setting: true },
-        ]);
         expect(profiles.getExplicitValidationSetting("test")).toBe(false);
         expect(profiles.getExplicitValidationSetting("test2")).toBe(true);
         expect(profiles.getExplicitValidationSetting("unknown")).toBeUndefined();
@@ -3469,10 +3465,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         const profiles = Profiles.getInstance();
         profiles.loadPersistedValidationSettings();
         expect(profiles.explicitValidationSettings).toEqual([{ name: "test", setting: false }]);
-        expect(profiles.profilesValidationSetting).toEqual([{ name: "test", setting: false }]);
-        expect(profiles.profilesValidationSetting[0]).not.toBe(profiles.explicitValidationSettings[0]);
-        profiles.profilesValidationSetting[0].setting = true;
-        expect(profiles.explicitValidationSettings[0].setting).toBe(false);
         expect(profiles.getExplicitValidationSetting("test")).toBe(false);
     });
 
@@ -3483,7 +3475,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         profiles.explicitValidationSettings = [{ name: "test", setting: false }];
         profiles.loadPersistedValidationSettings();
         expect(profiles.explicitValidationSettings).toEqual([]);
-        expect(profiles.profilesValidationSetting).toEqual([]);
     });
 
     it("should clear an explicit validation setting and persist the remaining settings", () => {
@@ -3493,7 +3484,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         profiles.setExplicitValidationSetting("test2", true);
         profiles.clearExplicitValidationSetting("test");
         expect(profiles.explicitValidationSettings).toEqual([{ name: "test2", setting: true }]);
-        expect(profiles.profilesValidationSetting).toEqual([{ name: "test2", setting: true }]);
         expect(profiles.getExplicitValidationSetting("test")).toBeUndefined();
         expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
             { name: "test2", setting: true },
@@ -3518,7 +3508,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         expect(disableValidationContextSpy).not.toHaveBeenCalled();
         expect(globalMocks.testNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
         expect(otherNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.VALIDATE_SUFFIX);
-        expect(profiles.profilesValidationSetting).toContainEqual({ name: "test", setting: true });
         expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, []);
     });
 
@@ -3537,7 +3526,6 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
         expect(disableValidationContextSpy).toHaveBeenCalledTimes(1);
         expect(disableValidationContextSpy).toHaveBeenCalledWith(globalMocks.testNode);
         expect(globalMocks.testNode.contextValue).toBe(Constants.DS_SESSION_CONTEXT + Constants.NO_VALIDATE_SUFFIX);
-        expect(profiles.profilesValidationSetting).toContainEqual({ name: "test", setting: false });
         expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, []);
     });
 
@@ -3548,23 +3536,28 @@ describe("Profiles Unit Tests - explicit validation settings", () => {
             { name: "sestest", setting: false },
             { name: "deleted", setting: true },
         ];
-        profiles.profilesValidationSetting = [
-            { name: "sestest", setting: false },
-            { name: "deleted", setting: true },
-            { name: "profile1", setting: true },
-        ];
         vi.spyOn(ProfilesCache.prototype, "refresh").mockResolvedValue(undefined);
 
         await profiles.refresh({} as any);
 
         expect(profiles.explicitValidationSettings).toEqual([{ name: "sestest", setting: false }]);
-        expect(profiles.profilesValidationSetting).toEqual([
-            { name: "sestest", setting: false },
-            { name: "profile1", setting: true },
-        ]);
         expect(ZoweLocalStorage.setValue).toHaveBeenLastCalledWith(Definitions.LocalStorageKey.PROFILE_VALIDATION_SETTINGS, [
             { name: "sestest", setting: false },
         ]);
+    });
+
+    it("should derive the effective validation setting from the explicit choice or the global setting", () => {
+        createGlobalMocks();
+        const profiles = Profiles.getInstance();
+        vi.spyOn(SettingsConfig, "getDirectValue").mockReturnValue(true);
+
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(true);
+
+        profiles.setExplicitValidationSetting("test", false);
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(false);
+
+        profiles.clearExplicitValidationSetting("test");
+        expect(profiles.getEffectiveValidationSetting("test")).toBe(true);
     });
 });
 
