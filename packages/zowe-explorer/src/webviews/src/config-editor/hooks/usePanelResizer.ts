@@ -4,7 +4,7 @@ import type { Configuration, ConfigEditorSettings } from "../types";
 
 import { CONFIG_EDITOR_SETTINGS_KEY } from "../store/initialization";
 export { CONFIG_EDITOR_SETTINGS_KEY } from "../store/initialization";
-const DEFAULT_PROFILES_WIDTH_PERCENT = 35;
+const DEFAULT_PROFILES_WIDTH_PERCENT = 28;
 
 interface UsePanelResizerProps {
     profilesWidthPercent: number;

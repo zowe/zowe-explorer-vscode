@@ -17,7 +17,7 @@ export function createDefaultEditorSettings(): ConfigEditorSettings {
         viewMode: "tree",
         propertySortOrder: "alphabetical",
         profileSortOrder: "natural",
-        profilesWidthPercent: 35,
+        profilesWidthPercent: 28,
         defaultsCollapsed: true,
         profilesCollapsed: false,
     };
@@ -122,5 +122,6 @@ export function createEditorData(): EditorData {
         tutorialSeen: false,
         highlightPropertyKey: null,
         highlightProfileCard: false,
+        openProfileInEditMode: false,
     };
 }

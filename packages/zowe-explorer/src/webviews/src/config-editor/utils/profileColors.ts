@@ -39,10 +39,18 @@ export const PROFILE_TYPE_COLORS: string[] = [
 ];
 
 export const coreTypeColors: { [key: string]: string } = {
-    zosmf: "#DE0D2E",
-    tso: "#00F407",
-    ssh: "#FF8735",
-    base: "#0079FA",
+    zosmf: "#1d4ed8",
+    tso: "#15803d",
+    ssh: "#6b21a8",
+    base: "#854d0e",
+    rse: "#0e7490",
+};
+
+export const getProfileTypeIcon = (profileType: string | null, isParent: boolean = false): string => {
+    if (isParent || profileType?.toLowerCase() === "base") {
+        return "codicon-type-hierarchy-super";
+    }
+    return "codicon-account";
 };
 
 export const coreColors = new Set(Object.values(coreTypeColors));
@@ -82,97 +90,31 @@ export const getColorForProfileType = (profileType: string): string => {
     return profileTypeColorMap.get(profileType)!;
 };
 
-// Determine light-theme text color based on background luminance (WCAG relative luminance).
-const getTextColor = (hex: string): string => {
-    const cleanHex = hex.replace("#", "");
-    const r = parseInt(cleanHex.substring(0, 2), 16);
-    const g = parseInt(cleanHex.substring(2, 4), 16);
-    const b = parseInt(cleanHex.substring(4, 6), 16);
-
-    // Convert to 0-1 range and apply gamma correction
-    const rsRGB = r / 255;
-    const gsRGB = g / 255;
-    const bsRGB = b / 255;
-
-    const rLinear = rsRGB <= 0.03928 ? rsRGB / 12.92 : Math.pow((rsRGB + 0.055) / 1.055, 2.4);
-    const gLinear = gsRGB <= 0.03928 ? gsRGB / 12.92 : Math.pow((gsRGB + 0.055) / 1.055, 2.4);
-    const bLinear = bsRGB <= 0.03928 ? bsRGB / 12.92 : Math.pow((bsRGB + 0.055) / 1.055, 2.4);
-
-    // Calculate relative luminance
-    const luminance = 0.2126 * rLinear + 0.7152 * gLinear + 0.0722 * bLinear;
-
-    return luminance <= 0.22 ? "white" : "black";
-};
-
-// For dark theme, lighten or darken the text color based on the original color's brightness.
-const adjustColorForDarkTheme = (color: string): string => {
-    const hex = color.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-
-    // Calculate relative luminance
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-    if (luminance > 0.7) {
-        // Darken bright colors by 30%
-        return `rgb(${Math.round(r * 0.7)}, ${Math.round(g * 0.7)}, ${Math.round(b * 0.7)})`;
-    } else if (luminance < 0.3) {
-        // Lighten dark colors by adding 40%
-        return `rgb(${Math.min(255, Math.round(r + (255 - r) * 0.4))}, ${Math.min(255, Math.round(g + (255 - g) * 0.4))}, ${Math.min(
-            255,
-            Math.round(b + (255 - b) * 0.4)
-        )})`;
-    }
-    // Medium colors are fine as-is
-    return color;
-};
 
 /**
  * The inline style for a profile-type badge/pill, matching the current VS Code theme.
  * Shared by the tree and flat profile lists so the badge looks identical in both.
  */
-export function getProfileTypeBadgeStyle(profileType: string, isLightTheme: boolean): CSSProperties {
+export function getProfileTypeBadgeStyle(profileType: string, _isLightTheme?: boolean): CSSProperties {
     const bgColor = getColorForProfileType(profileType);
 
-    if (isLightTheme) {
-        return {
-            fontSize: "11px",
-            color: getTextColor(bgColor),
-            backgroundColor: bgColor,
-            border: `1px solid ${bgColor}`,
-            padding: "2px 6px",
-            borderRadius: "10px",
-            fontWeight: "600",
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-            cursor: "pointer",
-            transition: "opacity 0.2s ease",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            lineHeight: "1",
-        };
-    }
-
-    const textColor = adjustColorForDarkTheme(bgColor);
-
     return {
-        fontSize: "12px",
-        color: textColor,
-        backgroundColor: `${bgColor}22`,
-        border: `1px solid ${bgColor}66`,
-        padding: "0 7px",
-        borderRadius: "2em",
-        fontWeight: "500",
+        fontSize: "10px",
+        color: "#ffffff",
+        backgroundColor: bgColor,
+        border: "none",
+        padding: "2px 8px",
+        borderRadius: "10px",
+        fontWeight: "700",
+        textTransform: "uppercase",
         whiteSpace: "nowrap",
         flexShrink: 0,
         cursor: "pointer",
-        transition: "background-color 0.2s ease, border-color 0.2s ease",
+        transition: "opacity 0.2s ease",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        lineHeight: "20px",
-        height: "22px",
+        lineHeight: "1.2",
+        letterSpacing: "0.5px",
     };
 }

@@ -11,7 +11,6 @@
 
 import * as l10n from "@vscode/l10n";
 import { VscodeToolbarButton } from "@vscode-elements/react-elements";
-import { stringifyValueByType } from "../../utils";
 import { isFileProperty } from "../../utils/propertyUtils";
 import type { RenderConfigCtx } from "./context";
 import { ConfirmableDeleteButton } from "../ConfirmableDeleteButton";
@@ -24,14 +23,27 @@ interface PropertyActionButtonsProps {
   pendingValue: any;
   isFromMergedProps: boolean;
   mergedProps: any;
+  /** Toggles the inline auth-order editor in the property card (only used for `authOrder`). */
+  onToggleAuthOrderEditor?: () => void;
+  isAuthOrderEditorOpen?: boolean;
 }
 
 /**
  * The trailing action buttons for an editable property: make-secure, file-picker, edit
- * auth-order, delete (with inline confirm) and overwrite-merged. Renders nothing when the
+ * auth-order (toggles the inline editor), delete (with inline confirm) and overwrite-merged. Renders nothing when the
  * property is a non-`properties` `type` field or when no actions apply.
  */
-export function PropertyActionButtons({ ctx, displayKey, path, fullKey, pendingValue, isFromMergedProps, mergedProps }: PropertyActionButtonsProps) {
+export function PropertyActionButtons({
+  ctx,
+  displayKey,
+  path,
+  fullKey,
+  pendingValue,
+  isFromMergedProps,
+  mergedProps,
+  onToggleAuthOrderEditor,
+  isAuthOrderEditorOpen,
+}: PropertyActionButtonsProps) {
   const {
     isPropertySecure,
     canPropertyBeSecure,
@@ -40,7 +52,6 @@ export function PropertyActionButtons({ ctx, displayKey, path, fullKey, pendingV
     vscodeApi,
     configurations,
     selectedTab,
-    openAddProfileModalAtPath,
     handleToggleSecure,
     confirmDeleteProperty,
     setPendingPropertyDeletion,
@@ -62,7 +73,7 @@ export function PropertyActionButtons({ ctx, displayKey, path, fullKey, pendingV
   const showDeleteButton = !isFromMergedProps;
   const showUnlinkButton = isFromMergedProps && !isDeletedMergedProperty;
   const showFilePickerButton = !isFromMergedProps && isFileProperty(displayKey) && pendingPropertyDeletion !== fullKey;
-  const showAuthOrderButton = !isFromMergedProps && displayKey === "authOrder" && pendingPropertyDeletion !== fullKey;
+  const showAuthOrderButton = !isFromMergedProps && displayKey === "authOrder" && !!onToggleAuthOrderEditor && pendingPropertyDeletion !== fullKey;
 
   // Only show the flex container if there are buttons to display
   if (showSecureButton || showDeleteButton || showUnlinkButton || showFilePickerButton || showAuthOrderButton) {
@@ -84,12 +95,7 @@ export function PropertyActionButtons({ ctx, displayKey, path, fullKey, pendingV
           </VscodeToolbarButton>
         )}
         {showAuthOrderButton && (
-          <VscodeToolbarButton
-            onClick={() => {
-              openAddProfileModalAtPath(path, displayKey, stringifyValueByType(pendingValue));
-            }}
-            title={l10n.t("Edit authentication order")}
-          >
+          <VscodeToolbarButton onClick={onToggleAuthOrderEditor} title={l10n.t("Edit authentication order")} aria-expanded={!!isAuthOrderEditorOpen}>
             <span className="codicon codicon-list-selection"></span>
           </VscodeToolbarButton>
         )}

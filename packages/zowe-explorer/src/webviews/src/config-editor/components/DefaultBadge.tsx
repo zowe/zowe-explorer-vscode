@@ -32,13 +32,13 @@ export function DefaultBadge({ profileKey, profileType, isDefault }: DefaultBadg
   if (!isDefault && !sourceConfigPath) return null;
 
   const sourceName = sourceConfigPath?.split(/[\\/]/).pop() ?? sourceConfigPath;
-  let label = l10n.t("Default");
+  let label = l10n.t("DEFAULT");
   let title = l10n.t("Default profile for type '{0}'", profileType);
   if (sourceConfigPath && isDefault) {
-    label = l10n.t("Shared default");
+    label = l10n.t("DEFAULT");
     title = l10n.t("Default profile for type '{0}' at both global and project level (also set in {1})", profileType, sourceName!);
   } else if (sourceConfigPath) {
-    label = l10n.t("Project default");
+    label = l10n.t("DEFAULT");
     title = l10n.t("Default profile for type '{0}' in {1}", profileType, sourceName!);
   }
 

@@ -52,4 +52,6 @@ export type RenderConfigCtx = RenderConfigInputs &
         showMergedProperties: MergedPropertiesVisibility;
         propertySortOrder: PropertySortOrder;
         isUntypedProfile: boolean;
+        /** Length of the profile path at the root of the tree, left out of row keys so a rename doesn't remount the rows. */
+        rootPathLength?: number;
     };

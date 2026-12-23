@@ -9,13 +9,15 @@
  *
  */
 
+import { useState } from "react";
 import * as l10n from "@vscode/l10n";
 import { PropertyValueInput } from "./PropertyValueInput";
 import { PropertyActionButtons } from "./PropertyActionButtons";
 import { getInheritedFromPartsWithRenames } from "./inheritedFrom";
 import { InheritedFromIndicator } from "./InheritedFromIndicator";
 import { InfoIcon } from "../InfoIcon";
-import { getProfileType, extractProfileKeyFromPath } from "../../utils";
+import { AuthOrderControls } from "../AuthOrderControls";
+import { getProfileType, extractProfileKeyFromPath, stringifyValueByType } from "../../utils";
 import type { RenderConfigCtx } from "./context";
 
 interface EditablePropertyRowProps {
@@ -59,7 +61,10 @@ export function EditablePropertyRow({
     selectedProfileKey,
     handleNavigateToSource,
     schemaValidations,
+    handleChange,
   } = ctx;
+
+  const [isAuthOrderEditorOpen, setIsAuthOrderEditorOpen] = useState(false);
 
   const schemaDescription = displayKey ? propertyDescriptions[displayKey] || null : null;
   const profileTypeForDefault = extractProfileKeyFromPath(path)
@@ -147,13 +152,14 @@ export function EditablePropertyRow({
         pendingValue={pendingValue}
         isFromMergedProps={isFromMergedProps}
         mergedProps={mergedProps}
+        onToggleAuthOrderEditor={() => setIsAuthOrderEditorOpen((open) => !open)}
+        isAuthOrderEditorOpen={isAuthOrderEditorOpen}
       />
     </div>
   );
 
   return (
     <div
-      key={fullKey}
       className="config-item property-entry"
       data-testid="profile-property-entry"
       data-property-key={displayKey ?? ""}
@@ -161,6 +167,11 @@ export function EditablePropertyRow({
       style={isFromMergedProps && !isDeletedMergedProperty && jsonLoc ? { cursor: "pointer" } : {}}
     >
       {readOnlyContainer}
+      {displayKey === "authOrder" && !isFromMergedProps && isAuthOrderEditorOpen && (
+        <div className="property-auth-order-inline">
+          <AuthOrderControls value={stringifyValueByType(pendingValue)} onChange={(value) => handleChange(fullKey, value)} />
+        </div>
+      )}
     </div>
   );
 }
