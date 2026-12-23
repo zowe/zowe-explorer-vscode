@@ -38,12 +38,12 @@
     "@zowe/zos-files-for-zowe-sdk": "^8.43.0",
     "@zowe/zos-jobs-for-zowe-sdk": "^8.43.0",
     "@zowe/zos-tso-for-zowe-sdk": "^8.43.0",
-    "@zowe/zos-uss-for-zowe-sdk": "^8.44.0",
+    "@zowe/zos-uss-for-zowe-sdk": "^8.44.2",
     "@zowe/zosmf-for-zowe-sdk": "^8.43.0",
     "async-mutex": "^0.5.0",
     "deep-object-diff": "^1.1.9",
     "mustache": "^4.2.0",
-    "semver": "^7.6.2"
+    "semver": "^7.8.6"
   },
   "scripts": {
     "build": "pnpm check-cli && pnpm copy-secrets && pnpm clean && pnpm license && tsc -p ./ && pnpm madge",
