@@ -10,6 +10,7 @@
  */
 
 import * as vscode from "vscode";
+import { MockedProperty } from "../../__mocks__/mockUtils";
 import * as zosmf from "@zowe/zosmf-for-zowe-sdk";
 import { Logout } from "@zowe/core-for-zowe-sdk";
 import {
@@ -489,6 +490,88 @@ describe("Profiles Unit Tests - Function createZoweSession", () => {
     });
 });
 
+describe("Opening team configuration files", () => {
+    const readOnlyCommand = "workbench.action.files.setActiveEditorReadonlyInSession";
+    let activeEditor: MockedProperty;
+    let document: vscode.TextDocument;
+
+    beforeEach(() => {
+        document = {} as vscode.TextDocument;
+        activeEditor = new MockedProperty(vscode.window, "activeTextEditor", { get: () => ({ document }), configurable: true });
+        vi.spyOn(vscode.commands, "executeCommand").mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        activeEditor[Symbol.dispose]();
+        vi.mocked(vscode.commands.executeCommand).mockRestore();
+    });
+
+    it("opens Edit Profile read-only and explains the lock", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(document);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledTimes(1);
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith("location");
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(readOnlyCommand);
+        expect(vscode.window.showTextDocument).toHaveBeenCalledWith(expect.anything(), { preview: false });
+        expect(warning).toHaveBeenCalledWith(expect.stringMatching(/read-only.*lockConfig/));
+    });
+
+    it("opens both selected team files read-only with one warning and no manual editing hint", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+        vi.mocked(vscode.workspace.openTextDocument).mockResolvedValue(document);
+        mocks.mockConfigLoad.load.mockResolvedValueOnce({
+            layers: [
+                { path: "/project/zowe.config.json", exists: true, global: false },
+                { path: "/project/zowe.config.user.json", exists: true, global: false },
+                { path: "/global/zowe.config.json", exists: true, global: true },
+            ],
+        });
+        mocks.mockShowQuickPick.mockResolvedValueOnce("Project: in the current working directory");
+
+        await Profiles.getInstance().editZoweConfigFile();
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledTimes(2);
+        for (const path of ["/project/zowe.config.json", "/project/zowe.config.user.json"]) {
+            expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith(path);
+        }
+        expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(2);
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).toHaveBeenCalledWith(expect.stringMatching(/read-only.*lockConfig/));
+        expect(mocks.mockShowInformationMessage).not.toHaveBeenCalled();
+    });
+
+    it("leaves the unrelated active editor alone if focus changes", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(true);
+        const warning = vi.spyOn(Gui, "warningMessage").mockResolvedValueOnce(undefined);
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("Focus changed"));
+    });
+
+    it("opens the original file for Edit Profile when unlocked", async () => {
+        const mocks = createGlobalMocks();
+        vi.spyOn(ProfilesCache, "isConfigLocked").mockReturnValueOnce(false);
+        const warning = vi.spyOn(Gui, "warningMessage");
+
+        await Profiles.getInstance().editSession(mocks.testProfile);
+
+        expect(vscode.workspace.openTextDocument).toHaveBeenCalledWith("location");
+        expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith(readOnlyCommand);
+        expect(warning).not.toHaveBeenCalled();
+    });
+});
+
 describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
     it("Tests that editZoweConfigFile presents correct message when escaping selection of quickpick", async () => {
         const globalMocks = createGlobalMocks();
@@ -501,12 +584,12 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
         spy.mockClear();
     });
     it("Tests that editZoweConfigFile opens correct file when Global is selected", async () => {
-        const globalMocks = createGlobalMocks();
+        createGlobalMocks();
 
         const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
         spyQuickPick.mockResolvedValueOnce("Global: in the Zowe home directory" as any);
         vi.spyOn(FileManagement, "getZoweDir").mockReturnValue("file://globalPath/.zowe");
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyQuickPick).toHaveBeenCalled();
         expect(spyOpenFile).toHaveBeenCalledWith("file://globalPath/.zowe/zowe.config.json");
@@ -526,17 +609,17 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
                 },
             ],
         } as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyOpenFile).toHaveBeenCalledWith("globalPath");
         spyOpenFile.mockClear();
     });
     it("Tests that editZoweConfigFile opens correct file when Project is selected", async () => {
-        const globalMocks = createGlobalMocks();
+        createGlobalMocks();
 
         const spyQuickPick = vi.spyOn(Gui, "showQuickPick");
         spyQuickPick.mockResolvedValueOnce("Project: in the current working directory" as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyQuickPick).toHaveBeenCalled();
         expect(spyOpenFile).toHaveBeenCalledWith("file://projectPath/zowe.config.user.json");
@@ -556,7 +639,7 @@ describe("Profiles Unit Tests - Function editZoweConfigFile", () => {
                 },
             ],
         } as any);
-        const spyOpenFile = vi.spyOn(globalMocks.mockProfileInstance, "openConfigFile");
+        const spyOpenFile = vi.mocked(vscode.workspace.openTextDocument);
         await Profiles.getInstance().editZoweConfigFile();
         expect(spyOpenFile).toHaveBeenCalledWith("projectPath");
         spyOpenFile.mockClear();

@@ -6,7 +6,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ### New features and enhancements
 
-- Zowe Explorer now respects the `lockConfig` setting when loading profiles and prevents creating team configurations while locked.
+- Zowe Explorer now respects the `lockConfig` setting when loading profiles and prevents creating team configurations while locked. When locked, **Edit Profile** and **Edit Team Configuration File** open files read-only for the current VS Code session and explain why editing is unavailable.
 - Changed the insufficient space warning when deploying `zo` to a modal dialog for improved visibility, and added the profile name to the `zo` deployment message. [#4678](https://github.com/zowe/zowe-explorer-vscode/pull/4678)
 - Added the `zowe.readOnly.rules` setting to define rules for opening data sets and z/OS Unix files in read-only mode. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
 - Added the `Make Read-Only` and `Make Writable` commands on profiles, data sets, and z/OS Unix files for overriding the default read-only rules. Resources overriden as read-only or writable only persist for the current session. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
