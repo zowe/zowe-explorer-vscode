@@ -47,6 +47,8 @@ import { DatasetUtils } from "./DatasetUtils";
 import { AuthUtils } from "../../utils/AuthUtils";
 import { ProfilesUtils } from "../../utils/ProfilesUtils";
 
+const MAX_DOWNLOAD_ATTEMPTS = 3;
+
 export class DatasetFSProvider extends BaseProvider implements vscode.FileSystemProvider {
     private readonly EXPECTED_MEMBER_LENGTH = 2; // /DATA.SET/MEMBER
     private readonly MEMBER_URI_SEGMENTS = 3; // /PROFILE/DATA.SET/MEMBER
@@ -197,7 +199,8 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
                 if (m4date) {
                     // Handle both formats: separate mtime/msec fields vs combined in m4date
                     const newTime = mtime ? dayjs(`${m4date} ${mtime}:${msec || "00"}`).valueOf() : dayjs(m4date).valueOf();
-                    if (entry.mtime != newTime) {
+                    // An invalidated entry (data === null) keeps the mtime bumped by notifyFileChanged until it is read again
+                    if (entry.data !== null && entry.mtime != newTime) {
                         entry.mtime = newTime;
                         entry.wasAccessed = false;
                     }
@@ -381,7 +384,8 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
 
             if (ds.m4date) {
                 const newTime = ds.mtime ? dayjs(`${ds.m4date} ${ds.mtime}:${ds.msec || "00"}`).valueOf() : dayjs(ds.m4date).valueOf();
-                if (newTime && tempEntry.mtime !== newTime) {
+                // An invalidated member (data === null) keeps the mtime bumped by notifyFileChanged until it is read again
+                if (newTime && tempEntry.data !== null && tempEntry.mtime !== newTime) {
                     tempEntry.mtime = newTime;
                     tempEntry.wasAccessed = false;
                 }
@@ -680,19 +684,31 @@ export class DatasetFSProvider extends BaseProvider implements vscode.FileSystem
             await AuthHandler.waitForAuthFlow(profile);
 
             let resp;
+            // Look the entry up each time, since it can be created while the download is running
+            const currentInvalidationCount = (): number | undefined =>
+                (this._lookupAsFile(uri, { silent: true }) as DsEntry | undefined)?.invalidationCount;
 
             await ProfilesUtils.awaitExtenderType(uri, Profiles.getInstance());
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const bufBuilder = new BufferBuilder();
-                const isRecordEncoding = dsEntry?.encoding?.kind === "other" && dsEntry?.encoding.codepage?.toLowerCase() === "record";
-                resp = await ZoweExplorerApiRegister.getMvsApi(profile).getContents(metadata.dsName, {
-                    binary: dsEntry?.encoding?.kind === "binary",
-                    record: isRecordEncoding,
-                    encoding: dsEntry?.encoding?.kind === "other" && !isRecordEncoding ? dsEntry?.encoding.codepage : profileEncoding,
-                    responseTimeout: profile.profile?.responseTimeout,
-                    returnEtag: true,
-                    stream: bufBuilder,
-                });
+                let bufBuilder: BufferBuilder;
+                let invalidationCountBefore: number | undefined;
+                let attempts = 0;
+                // Download again (up to the attempt limit) if the entry was invalidated mid-request, so stale bytes never reach the cache.
+                // Conflict contents are not cached in `data`, so an invalidation does not make them stale.
+                do {
+                    attempts++;
+                    invalidationCountBefore = currentInvalidationCount();
+                    bufBuilder = new BufferBuilder();
+                    const isRecordEncoding = dsEntry?.encoding?.kind === "other" && dsEntry?.encoding.codepage?.toLowerCase() === "record";
+                    resp = await ZoweExplorerApiRegister.getMvsApi(profile).getContents(metadata.dsName, {
+                        binary: dsEntry?.encoding?.kind === "binary",
+                        record: isRecordEncoding,
+                        encoding: dsEntry?.encoding?.kind === "other" && !isRecordEncoding ? dsEntry?.encoding.codepage : profileEncoding,
+                        responseTimeout: profile.profile?.responseTimeout,
+                        returnEtag: true,
+                        stream: bufBuilder,
+                    });
+                } while (!options?.isConflict && currentInvalidationCount() !== invalidationCountBefore && attempts < MAX_DOWNLOAD_ATTEMPTS);
 
                 const data: Uint8Array = bufBuilder.read() ?? new Uint8Array();
                 //if an entry does not exist for the dataset, create it
