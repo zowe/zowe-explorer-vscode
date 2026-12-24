@@ -18,6 +18,7 @@ import {
     EntryMetadata,
     FilterEntry,
     Gui,
+    IFileSystemEntry,
     IZoweJobTreeNode,
     JobEntry,
     JobFilter,
@@ -27,6 +28,7 @@ import {
     FsAbstractUtils,
     ZoweExplorerApiType,
     AuthHandler,
+    imperative,
 } from "@zowe/zowe-explorer-api";
 import { IDownloadSpoolContentParms, IJob, IJobFile } from "@zowe/zos-jobs-for-zowe-sdk";
 import { Profiles } from "../../configuration/Profiles";
@@ -88,11 +90,21 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
 
     /**
      * Returns file statistics about a given URI.
-     * @param uri A URI that must exist as an entry in the provider
+     * If the URI is not in the provider yet (for example, a spool file opened before its job was expanded
+     * in the Jobs tree), the job and spool entries are created from the URI first, as `readFile` does.
+     * @param uri A URI for a profile, job or spool file
      * @returns A structure containing file type, time, size and other metrics
      */
     public stat(uri: vscode.Uri): vscode.FileStat | Thenable<vscode.FileStat> {
-        const entry = this.lookup(uri, false);
+        const entry = this.lookup(uri, true);
+        if (entry == null) {
+            return this._createEntriesFromUri(uri).then(() => this._statForEntry(this.lookup(uri, false)));
+        }
+
+        return this._statForEntry(entry);
+    }
+
+    private _statForEntry(entry: IFileSystemEntry): vscode.FileStat {
         if (FsJobsUtils.isSpoolEntry(entry)) {
             return { ...entry, permissions: vscode.FilePermission.Readonly };
         }
@@ -129,6 +141,11 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
                     if (!fsEntry.entries.has(job.jobid)) {
                         const newJob = new JobEntry(job.jobid);
                         newJob.job = job;
+                        // Give listed jobs the same metadata as createDirectory, so a spool entry can be written under them later
+                        newJob.metadata = {
+                            profile: fsEntry.metadata?.profile ?? uriInfo.profile,
+                            path: path.posix.join(fsEntry.metadata?.path ?? "/", job.jobid),
+                        };
                         fsEntry.entries.set(job.jobid, newJob);
                     }
                 }
@@ -425,19 +442,40 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
         };
     }
 
+    private static _isJobNotFoundError(err: { errorCode?: unknown; causeErrors?: unknown } | undefined, jobId: string): boolean {
+        const details = err?.causeErrors;
+        // GetJobs.getJob reports an empty z/OSMF result with this cause and no HTTP status.
+        // https://github.com/zowe/zowe-cli/blob/d3808d98c35c5d69ac0654f7bcbe4cfc1e43f81b/packages/zosjobs/src/GetJobs.ts#L125-L131
+        if (Number(err?.errorCode) === imperative.RestConstants.HTTP_STATUS_404 || details === "Zero jobs were returned.") {
+            return true;
+        }
+
+        // Remote SSH uses a generic failure code and passes this job-specific diagnostic through causeErrors.
+        // https://github.com/zowe/zo/blob/29b0592aa180e5971d6f74d60c616d2900093fb6/native/c/zjb.cpp#L874-L878
+        return typeof details === "string" && details.trim() === `Details: Could not locate job with id '${jobId.toUpperCase()}'`;
+    }
+
     /**
      * Creates the necessary directory and file entries in the FileSystem from a URI.
      * This is used when a URI is opened programmatically without going through the tree.
      * @param uri The URI to create entries for (format: zowe-jobs:/profileName/jobId/spoolName)
      */
     private async _createEntriesFromUri(uri: vscode.Uri): Promise<void> {
-        const metadata = this._getInfoFromUri(uri);
-        const pathParts = metadata.path.split("/").filter(Boolean);
-
-        // URI format: /jobId/spoolName
-        if (pathParts.length < 2) {
+        // URI format: /profileName/jobId/spoolName. Check it before resolving the profile.
+        const [, , spoolSegment] = uri.path.split("/").filter(Boolean);
+        if (spoolSegment == null) {
             throw vscode.FileSystemError.FileNotFound(uri);
         }
+
+        // An unknown profile name makes the profiles cache throw a generic error. Callers of `stat` and `readFile`
+        // get FileNotFound for it, as they did before this fallback existed.
+        let metadata: EntryMetadata;
+        try {
+            metadata = this._getInfoFromUri(uri);
+        } catch {
+            throw vscode.FileSystemError.FileNotFound(uri);
+        }
+        const pathParts = metadata.path.split("/").filter(Boolean);
 
         const jobId = pathParts[0];
         const spoolName = pathParts[1];
@@ -461,18 +499,27 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
             AuthUtils.ensureAuthNotCancelled(metadata.profile);
             await AuthHandler.waitForUnlock(metadata.profile);
 
-            // Get job by job ID
+            // Get the job by its ID. Not every JES API honors a `jobid` filter in getJobsByParameters (FTP and SSH ignore it),
+            // so ask for the job itself and check that the host returned the requested job before caching anything.
             let job: IJob;
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const jobs = await jesApi.getJobsByParameters({ jobid: jobId });
-                if (!jobs || jobs.length === 0) {
-                    throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+                try {
+                    job = await jesApi.getJob(jobId);
+                } catch (err) {
+                    if (JobFSProvider._isJobNotFoundError(err, jobId)) {
+                        throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+                    }
+                    throw err;
                 }
-                job = jobs[0];
             });
+            if (job?.jobid == null || job.jobid.toUpperCase() !== jobId.toUpperCase()) {
+                throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+            }
             this.createDirectory(jobUri, { job });
         }
         const jobEntry = this._lookupAsDirectory(jobUri, false) as JobEntry;
+        // A job entry listed before its metadata was tracked needs it before spool entries are written under it
+        jobEntry.metadata ??= { profile: metadata.profile, path: `/${jobId}` };
 
         // Fetch spool files for the job if not already loaded
         if (jobEntry.entries.size === 0) {
@@ -483,7 +530,16 @@ export class JobFSProvider extends BaseProvider implements vscode.FileSystemProv
             });
 
             await AuthUtils.retryRequest(metadata.profile, async () => {
-                const spoolFiles = await jesApi.getSpoolFiles(jobEntry.job.jobname, jobEntry.job.jobid);
+                let spoolFiles: IJobFile[];
+                try {
+                    spoolFiles = await jesApi.getSpoolFiles(jobEntry.job.jobname, jobEntry.job.jobid);
+                } catch (err) {
+                    // The job can be deleted after it was found and before its spool files are listed
+                    if (JobFSProvider._isJobNotFoundError(err, jobEntry.job.jobid)) {
+                        throw vscode.FileSystemError.FileNotFound(vscode.l10n.t("Job not found: {0}", jobId));
+                    }
+                    throw err;
+                }
                 for (const spool of spoolFiles) {
                     const uniqueSpoolName = FsJobsUtils.buildUniqueSpoolName(spool);
                     if (!jobEntry.entries.has(uniqueSpoolName)) {
