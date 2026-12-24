@@ -12,6 +12,7 @@
 import { useState, useRef, useEffect } from "react";
 import * as l10n from "@vscode/l10n";
 import { useEditorFields } from "../../context/EditorStoreContext";
+import { useUtilityHelpers } from "../../hooks/useUtilityHelpers";
 import {
   fetchAllPropertyKeys,
   fetchExistingPropertyKeys,
@@ -31,6 +32,7 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
+  const [isSecure, setIsSecure] = useState(false);
 
   const keyInputRef = useRef<HTMLInputElement>(null);
   const valueInputRef = useRef<HTMLInputElement>(null);
@@ -47,6 +49,8 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
     setDeletions,
     renames,
     mergedProperties,
+    secureValuesAllowed,
+    vscodeApi,
   } = useEditorFields(
     "configurations",
     "selectedTab",
@@ -57,8 +61,11 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
     "deletions",
     "setDeletions",
     "renames",
-    "mergedProperties"
+    "mergedProperties",
+    "secureValuesAllowed",
+    "vscodeApi"
   );
+  const utilityHelpers = useUtilityHelpers();
 
   useEffect(() => {
     keyInputRef.current?.focus();
@@ -108,6 +115,8 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
     allPropertyKeys: fetchAllPropertyKeys({ path, selectedTab, configurations, schemaValidations, pendingChanges, renames }),
   });
 
+  const canBeSecure = utilityHelpers.canPropertyBeSecure(key.trim(), path);
+
   const handleAdd = () => {
     if (!key.trim() || selectedTab === null) return;
     const configPath = configurations[selectedTab]?.configPath;
@@ -133,7 +142,7 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
       ...prev,
       [configPath]: {
         ...prev[configPath],
-        [fullKey]: { value: convertedValue, path: fullPath.slice(-1), profile: profileKey, secure: false },
+        [fullKey]: { value: convertedValue, path: fullPath.slice(-1), profile: profileKey, secure: canBeSecure && isSecure },
       },
     }));
 
@@ -230,16 +239,43 @@ export function InlineAddPropertyRow({ path, onClose }: InlineAddPropertyRowProp
         {/* Property Value Input */}
         <div className="inline-add-field">
           <div className="inline-add-label">{l10n.t("Value")}</div>
-          <input
-            ref={valueInputRef}
-            type="text"
-            className="inline-add-val-input"
-            aria-label={l10n.t("Value")}
-            placeholder={l10n.t("Value (e.g. localhost, 443)...")}
-            value={value}
-            onChange={(e: any) => setValue((e.target as HTMLInputElement).value)}
-            onKeyDown={handleValueKeyDown}
-          />
+          <div className="inline-add-val-row">
+            <input
+              ref={valueInputRef}
+              type="text"
+              className="inline-add-val-input"
+              aria-label={l10n.t("Value")}
+              placeholder={l10n.t("Value (e.g. localhost, 443)...")}
+              value={value}
+              onChange={(e: any) => setValue((e.target as HTMLInputElement).value)}
+              onKeyDown={handleValueKeyDown}
+            />
+            {canBeSecure &&
+              (secureValuesAllowed ? (
+                <button
+                  type="button"
+                  className={`wizard-secure-toggle ${isSecure ? "active" : "inactive"}`}
+                  title={isSecure ? l10n.t("Unlock property") : l10n.t("Lock property")}
+                  onClick={() => setIsSecure(!isSecure)}
+                >
+                  <span className={`codicon ${isSecure ? "codicon-lock" : "codicon-unlock"}`} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="wizard-secure-toggle inactive"
+                  title={l10n.t("A credential manager is not available. Click to open VS Code settings to enable secure credentials.")}
+                  onClick={() =>
+                    vscodeApi.postMessage({
+                      command: "OPEN_VSCODE_SETTINGS",
+                      searchText: "Zowe.vscode-extension-for-zowe Secure Credentials Enabled",
+                    })
+                  }
+                >
+                  <span className="codicon codicon-lock" style={{ opacity: 0.5 }} />
+                </button>
+              ))}
+          </div>
         </div>
       </div>
 

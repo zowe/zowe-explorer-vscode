@@ -339,6 +339,7 @@ Then("there should be {int} profile properties", async (expectedCount: number) =
 
     const profileDetailsSection = await browser.$(".profile-details-section");
     await profileDetailsSection.waitForExist({ timeout: 10000 });
+    await ensureEditMode();
     await browser.pause(50);
 
     const propertyEntries = await browser.$$("[data-testid='profile-property-entry']");
@@ -1392,7 +1393,10 @@ When("the user selects {string} as the boolean value", async (value: string) => 
 });
 
 When("the user toggles the secure property option", async () => {
-    let secureToggle = await browser.$(".wizard-secure-toggle");
+    let secureToggle = await browser.$(".inline-add-property-row .wizard-secure-toggle");
+    if (!(await secureToggle.isExisting())) {
+        secureToggle = await browser.$(".wizard-secure-toggle");
+    }
     if (!secureToggle || !(await secureToggle.isExisting())) {
         secureToggle = await browser.$("button[title*='Lock property'], button[title*='Unlock property']");
     }

@@ -153,6 +153,114 @@ describe("ConfigSchemaHelpers", () => {
 
             expect(result.validDefaults).toEqual([]);
         });
+
+        it("should include type descriptions and titles when the schema provides them", () => {
+            const schema = {
+                properties: {
+                    profiles: {
+                        patternProperties: {
+                            "^\\S*$": {
+                                allOf: [
+                                    {
+                                        if: { properties: { type: { const: "zosmf" } } },
+                                        then: {
+                                            properties: {
+                                                properties: {
+                                                    title: "z/OSMF Profile",
+                                                    description: "z/OSMF Profile Type",
+                                                    properties: { host: { type: "string" } },
+                                                },
+                                            },
+                                        },
+                                    },
+                                    {
+                                        if: { properties: { type: { const: "ssh" } } },
+                                        then: { properties: { properties: { properties: { port: { type: "number" } } } } },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                },
+            };
+
+            const result = ConfigSchemaHelpers.generateSchemaValidation(schema);
+
+            expect(result.typeDescriptions).toEqual({ zosmf: "z/OSMF Profile Type" });
+            expect(result.typeTitles).toEqual({ zosmf: "z/OSMF Profile" });
+            expect(Object.keys(result.propertySchema)).toEqual(["zosmf", "ssh"]);
+        });
+
+        it("should omit type descriptions and titles when no rule provides them", () => {
+            const schema = createEditorSchema({ host: { type: "string" } }, []);
+
+            const result = ConfigSchemaHelpers.generateSchemaValidation(schema);
+
+            expect(result).not.toHaveProperty("typeDescriptions");
+            expect(result).not.toHaveProperty("typeTitles");
+        });
+
+        it("should ignore rules that do not name a profile type", () => {
+            const schema = {
+                properties: {
+                    profiles: {
+                        patternProperties: {
+                            "^\\S*$": {
+                                allOf: [
+                                    { then: { properties: { properties: { properties: { host: { type: "string" } } } } } },
+                                    { if: { properties: {} }, then: { properties: { properties: { description: "No type" } } } },
+                                ],
+                            },
+                        },
+                    },
+                },
+            };
+
+            const result = ConfigSchemaHelpers.generateSchemaValidation(schema);
+
+            expect(result).toEqual({ propertySchema: {}, validDefaults: [] });
+        });
+
+        it("should record a profile type that has no properties without adding a property schema for it", () => {
+            const schema = {
+                properties: {
+                    profiles: {
+                        patternProperties: {
+                            "^\\S*$": {
+                                allOf: [
+                                    {
+                                        if: { properties: { type: { const: "base" } } },
+                                        then: { properties: { properties: { description: "Base Profile Type" } } },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                },
+            };
+
+            const result = ConfigSchemaHelpers.generateSchemaValidation(schema);
+
+            expect(result.propertySchema).toEqual({});
+            expect(result.typeDescriptions).toEqual({ base: "Base Profile Type" });
+        });
+
+        it("should leave the type undefined for a property that does not declare one", () => {
+            const schema = createEditorSchema({ anything: { description: "Untyped property" } }, []);
+
+            const result = ConfigSchemaHelpers.generateSchemaValidation(schema);
+
+            expect(result.propertySchema.zosmf.anything).toEqual({
+                type: undefined,
+                description: "Untyped property",
+                default: undefined,
+                secure: false,
+            });
+        });
+
+        it("should return empty results for an undefined schema", () => {
+            expect(ConfigSchemaHelpers.generateSchemaValidation(undefined)).toEqual({ propertySchema: {}, validDefaults: [] });
+        });
     });
 
     describe("getProfileProperties", () => {
@@ -449,6 +557,36 @@ describe("ConfigSchemaHelpers", () => {
             ConfigSchemaHelpers.processSchemaProperties(schema, "", result);
 
             expect(result.size).toBe(0);
+        });
+
+        it("should prefix pattern properties with the current path", () => {
+            const result = new Map();
+
+            ConfigSchemaHelpers.processSchemaProperties(
+                { patternProperties: { "^env_.*$": { type: "number", description: "Env value" } } },
+                "profiles.zosmf",
+                result
+            );
+
+            expect(result.get("^env_.*$")).toEqual({
+                type: "number",
+                path: "profiles.zosmf[^env_.*$]",
+                description: "Env value",
+            });
+        });
+
+        it("should skip allOf conditions that have no then clause", () => {
+            const result = new Map();
+
+            ConfigSchemaHelpers.processSchemaProperties(
+                {
+                    allOf: [{ if: { properties: { type: { const: "zosmf" } } } }, { then: { properties: { port: { type: "number" } } } }],
+                },
+                "",
+                result
+            );
+
+            expect([...result.keys()]).toEqual(["port"]);
         });
     });
 

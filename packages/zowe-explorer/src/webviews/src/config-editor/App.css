@@ -3974,6 +3974,18 @@ body.vscode-high-contrast-light vscode-single-select:focus {
     user-select: none;
 }
 
+.inline-add-val-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.inline-add-val-row .wizard-secure-toggle {
+    flex-shrink: 0;
+    height: 28px;
+    width: 28px;
+}
+
 .inline-add-val-input {
     box-sizing: border-box;
     width: 100%;
