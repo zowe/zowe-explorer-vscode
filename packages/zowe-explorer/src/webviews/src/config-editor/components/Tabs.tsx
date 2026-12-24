@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import * as l10n from "@vscode/l10n";
 import { VscodeToolbarButton } from "@vscode-elements/react-elements";
-import { useEditorFields, useEditorStore } from "../context/EditorStoreContext";
-import { selectHasPendingChanges } from "../store/selectors";
+import { useEditorFields } from "../context/EditorStoreContext";
 import { useElementWidth } from "../hooks/useElementWidth";
 
 export function Tabs() {
@@ -15,10 +14,6 @@ export function Tabs() {
     handleAutostoreToggle: onToggleAutostore,
     handleOpenTutorial: onShowTutorial,
     handleExportRedacted: onExportRedacted,
-    handleRefresh: onClearChanges,
-    handleSave: onSaveAll,
-    undo: onUndo,
-    redo: onRedo,
   } = useEditorFields(
     "handleTabChange",
     "handleOpenConfigFile",
@@ -27,15 +22,8 @@ export function Tabs() {
     "handleAddNewConfig",
     "handleAutostoreToggle",
     "handleOpenTutorial",
-    "handleExportRedacted",
-    "handleRefresh",
-    "handleSave",
-    "undo",
-    "redo"
+    "handleExportRedacted"
   );
-  const hasPendingChanges = useEditorStore(selectHasPendingChanges);
-  const canUndo = useEditorStore((state) => state.undoStack.length > 0);
-  const canRedo = useEditorStore((state) => state.redoStack.length > 0);
 
   const { configurations, selectedTab, pendingChanges, profileOrders, autostoreChanges, renames, deletions, pendingDefaults, defaultsDeletions } =
     useEditorFields(
@@ -364,53 +352,6 @@ export function Tabs() {
           </div>
         ) : (
           <div className="tabs-toolbar">
-            {/* History: Undo / Redo */}
-            <VscodeToolbarButton
-              onClick={canUndo ? onUndo : undefined}
-              aria-disabled={!canUndo}
-              tabIndex={canUndo ? 0 : -1}
-              title={canUndo ? l10n.t("Undo (Ctrl+Z)") : l10n.t("Nothing to undo")}
-              data-testid="undo-change"
-            >
-              <span className="codicon codicon-discard codicon-size-16" style={{ transform: "rotate(90deg)" }}></span>
-            </VscodeToolbarButton>
-            <VscodeToolbarButton
-              onClick={canRedo ? onRedo : undefined}
-              aria-disabled={!canRedo}
-              tabIndex={canRedo ? 0 : -1}
-              title={canRedo ? l10n.t("Redo (Ctrl+Shift+Z)") : l10n.t("Nothing to redo")}
-              data-testid="redo-change"
-            >
-              <span className="codicon codicon-redo codicon-size-16"></span>
-            </VscodeToolbarButton>
-
-            {/* Revert Button */}
-            <button
-              type="button"
-              className="tabs-header-revert-btn"
-              onClick={hasPendingChanges ? onClearChanges : undefined}
-              disabled={!hasPendingChanges}
-              title={hasPendingChanges ? l10n.t("Revert changes") : l10n.t("No changes to revert")}
-              data-testid="revert-changes-button"
-            >
-              <span>{l10n.t("Revert")}</span>
-            </button>
-
-            {/* Save Button */}
-            <button
-              type="button"
-              className={`tabs-header-save-btn ${hasPendingChanges ? "active" : "disabled"}`}
-              onClick={hasPendingChanges ? onSaveAll : undefined}
-              disabled={!hasPendingChanges}
-              title={hasPendingChanges ? l10n.t("Save all changes") : l10n.t("No changes to save")}
-              data-testid="save-all-button"
-            >
-              <span className="codicon codicon-save"></span>
-              <span>{l10n.t("Save")}</span>
-            </button>
-
-            <span className="tabs-toolbar-separator" role="separator" />
-
             <VscodeToolbarButton
               onClick={
                 selectedTab === null
@@ -566,74 +507,6 @@ export function Tabs() {
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          {canUndo && (
-            <div
-              className="sort-dropdown-item"
-              role="menuitem"
-              data-testid="undo-change"
-              onClick={() => {
-                onUndo();
-                setKebabOpen(false);
-              }}
-            >
-              <span className="codicon codicon-discard sort-dropdown-item-icon" style={{ transform: "rotate(90deg)" }}></span>
-              <div className="sort-dropdown-item-content">
-                <div className="sort-dropdown-item-label">{l10n.t("Undo")}</div>
-              </div>
-            </div>
-          )}
-          {canRedo && (
-            <div
-              className="sort-dropdown-item"
-              role="menuitem"
-              data-testid="redo-change"
-              onClick={() => {
-                onRedo();
-                setKebabOpen(false);
-              }}
-            >
-              <span className="codicon codicon-redo sort-dropdown-item-icon"></span>
-              <div className="sort-dropdown-item-content">
-                <div className="sort-dropdown-item-label">{l10n.t("Redo")}</div>
-              </div>
-            </div>
-          )}
-          {hasPendingChanges && (
-            <>
-              <div
-                className="sort-dropdown-item"
-                role="menuitem"
-                data-testid="revert-changes-button"
-                onClick={() => {
-                  onClearChanges();
-                  setKebabOpen(false);
-                }}
-              >
-                <span className="codicon codicon-clear-all sort-dropdown-item-icon"></span>
-                <div className="sort-dropdown-item-content">
-                  <div className="sort-dropdown-item-label">{l10n.t("Revert Changes")}</div>
-                </div>
-              </div>
-              <div
-                className="sort-dropdown-item"
-                role="menuitem"
-                data-testid="save-all-button"
-                onClick={() => {
-                  onSaveAll();
-                  setKebabOpen(false);
-                }}
-              >
-                <span className="codicon codicon-save sort-dropdown-item-icon"></span>
-                <div className="sort-dropdown-item-content">
-                  <div className="sort-dropdown-item-label">{l10n.t("Save Changes")}</div>
-                </div>
-              </div>
-              <div
-                className="header-overflow-divider"
-                style={{ height: "1px", backgroundColor: "var(--vscode-dropdown-border)", margin: "4px 0" }}
-              ></div>
-            </>
-          )}
           <div
             className={`sort-dropdown-item ${selectedTab === null ? "disabled" : ""}`}
             role="menuitem"

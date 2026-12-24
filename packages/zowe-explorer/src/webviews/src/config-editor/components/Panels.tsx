@@ -1,5 +1,6 @@
 import { VscodeToolbarButton } from "@vscode-elements/react-elements";
 import * as l10n from "@vscode/l10n";
+import { Footer } from "./Footer";
 import { RenderProfiles } from "./renderProfiles";
 import { RenderDefaults } from "./renderDefaults";
 import { RenderProfileDetails } from "./RenderProfileDetails";
@@ -107,6 +108,7 @@ export function Panels() {
               )}
             </div>
           </div>
+          {selectedTab === index && <Footer />}
         </div>
       ))}
     </div>

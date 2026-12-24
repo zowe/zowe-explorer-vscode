@@ -63,13 +63,7 @@ function getSteps(): TutorialStep[] {
     {
       title: l10n.t("Saving Changes"),
       description: l10n.t("After editing, click Save to write your changes to disk. Use Revert to discard unsaved changes and reload from the file."),
-      targetSelectors: [
-        '.tabs-toolbar [data-testid="undo-change"]',
-        '.tabs-toolbar [data-testid="redo-change"]',
-        '.tabs-toolbar [data-testid="revert-changes-button"]',
-        '.tabs-toolbar [data-testid="save-all-button"]',
-        '.tabs-toolbar [data-testid="tabs-more-actions"]',
-      ],
+      targetSelectors: ['.panel.active [data-tutorial-id="save-refresh-footer"]'],
     },
     {
       title: l10n.t("You're all set!"),

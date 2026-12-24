@@ -106,6 +106,11 @@ export function ProfileList({
   const { profileClipboard } = clipboardActions;
   useProfileClipboardShortcuts(selectedProfileKey, clipboardActions);
 
+  // Get unique profile types for filter dropdown
+  const availableTypes = Array.from(
+    new Set(sortedProfileKeys.map((key) => getProfileType(key)).filter((type): type is string => type !== null && type.trim() !== ""))
+  ).sort();
+
   // Filter and sort profiles based on search term, type filter, and sort order
   useEffect(() => {
     let filtered = sortedProfileKeys;
@@ -243,7 +248,7 @@ export function ProfileList({
             <span>{l10n.t("Drop here to unnest to Root")}</span>
           </div>
         )}
-        <ProfileSearchFilter />
+        <ProfileSearchFilter availableTypes={availableTypes} />
       </div>
       <div
         ref={scrollContainerRef}

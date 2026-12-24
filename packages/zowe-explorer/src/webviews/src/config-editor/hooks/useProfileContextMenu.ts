@@ -17,30 +17,15 @@ export interface ProfileContextMenuState {
     profileKey: string | null;
 }
 
-export interface ContextMenuTriggerEvent {
-    clientX: number;
-    clientY: number;
-    currentTarget?: EventTarget | null;
-}
-
 export function useProfileContextMenu() {
     const [contextMenu, setContextMenu] = useState<ProfileContextMenuState | null>(null);
     const contextMenuRef = useRef<HTMLDivElement>(null);
 
-    const openContextMenu = (event: ContextMenuTriggerEvent, profileKey: string | null) => {
+    const openContextMenu = (event: Pick<MouseEvent, "clientX" | "clientY">, profileKey: string | null) => {
         const menuWidth = 160;
         const menuHeight = profileKey === null ? 50 : 250;
-        let clientX = event.clientX;
-        let clientY = event.clientY;
-
-        if ("currentTarget" in event && event.currentTarget instanceof HTMLElement) {
-            const rect = event.currentTarget.getBoundingClientRect();
-            clientX = rect.left;
-            clientY = rect.bottom + 2;
-        }
-
-        const x = clientX + menuWidth > window.innerWidth ? Math.max(10, clientX - menuWidth + 24) : clientX;
-        const y = clientY + menuHeight > window.innerHeight ? Math.max(10, clientY - menuHeight - 10) : clientY;
+        const x = event.clientX + menuWidth > window.innerWidth ? window.innerWidth - menuWidth - 10 : event.clientX;
+        const y = event.clientY + menuHeight > window.innerHeight ? window.innerHeight - menuHeight - 10 : event.clientY;
         setContextMenu({ x, y, profileKey });
     };
 

@@ -312,18 +312,6 @@ export function ProfileTree({
                 }}
               />
             )}
-            <button
-              type="button"
-              className="profile-row-kebab-btn"
-              title={l10n.t("More Actions")}
-              onClick={(e) => {
-                e.stopPropagation();
-                onProfileSelect(node.key);
-                openContextMenu(e, node.key);
-              }}
-            >
-              <span className="codicon codicon-kebab-vertical"></span>
-            </button>
           </div>
         </div>
 

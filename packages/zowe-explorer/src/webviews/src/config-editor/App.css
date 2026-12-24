@@ -884,41 +884,6 @@ div:has(> .vscode-panel) {
     margin-left: auto;
 }
 
-.profile-row-kebab-btn {
-    background: transparent;
-    border: none;
-    color: var(--vscode-descriptionForeground, var(--vscode-icon-foreground, #9ca3af));
-    opacity: 0.6;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2px 4px;
-    border-radius: 3px;
-    font-size: 13px;
-    line-height: 1;
-    transition:
-        opacity 0.15s ease,
-        color 0.15s ease,
-        background-color 0.15s ease;
-}
-
-.profile-row-kebab-btn .codicon {
-    font-size: 13px;
-    line-height: 1;
-}
-
-.profile-tree-item:hover .profile-row-kebab-btn {
-    opacity: 0.85;
-    color: var(--vscode-foreground, #cccccc);
-}
-
-.profile-row-kebab-btn:hover {
-    opacity: 1;
-    color: var(--vscode-foreground, #ffffff);
-    background-color: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.1));
-}
-
 .profile-tree-item.selected {
     background-color: #005fb8 !important;
     color: #ffffff !important;
@@ -926,7 +891,6 @@ div:has(> .vscode-panel) {
 
 .profile-tree-item.selected .profile-drag-grip,
 .profile-tree-item.selected .profile-item-type-icon,
-.profile-tree-item.selected .profile-row-kebab-btn,
 .profile-tree-item.selected .profile-tree-chevron {
     color: #ffffff !important;
     opacity: 0.95 !important;

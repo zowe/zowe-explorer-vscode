@@ -1,10 +1,20 @@
 import * as l10n from "@vscode/l10n";
-import { VscodeTextfield } from "@vscode-elements/react-elements";
+import { VscodeTextfield, VscodeOption, VscodeSingleSelect } from "@vscode-elements/react-elements";
 import { useEditorStore } from "../context/EditorStoreContext";
 
-export function ProfileSearchFilter() {
+interface ProfileSearchFilterProps {
+  availableTypes: string[];
+}
+
+export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps) {
   const searchTerm = useEditorStore((state) => state.profileSearchTerm);
+  const filterType = useEditorStore((state) => state.profileFilterType);
   const onSearchChange = useEditorStore((state) => state.setProfileSearchTerm);
+  const onFilterChange = useEditorStore((state) => state.setProfileFilterType);
+  const handleFilterChange = (e: any) => {
+    const value = e.target!.value as string;
+    onFilterChange(value === "all" ? null : value);
+  };
 
   const clearSearch = () => {
     onSearchChange("");
@@ -15,8 +25,9 @@ export function ProfileSearchFilter() {
       style={{
         marginBottom: "10px",
         display: "flex",
-        flexDirection: "column",
+        flexDirection: "row",
         gap: "8px",
+        alignItems: "center",
       }}
     >
       {/* Search Bar */}
@@ -28,7 +39,7 @@ export function ProfileSearchFilter() {
         aria-label={l10n.t("Search profiles")}
         value={searchTerm}
         onInput={(e: any) => onSearchChange(e.target!.value as string)}
-        style={{ width: "100%" }}
+        style={{ flex: 1, minWidth: 0 }}
       >
         <span slot="content-before" className="codicon codicon-search" style={{ opacity: 0.7 }}></span>
         {searchTerm && (
@@ -43,6 +54,23 @@ export function ProfileSearchFilter() {
           ></span>
         )}
       </VscodeTextfield>
+
+      {/* Filter Dropdown */}
+      <VscodeSingleSelect
+        className="config-input"
+        value={filterType || "all"}
+        aria-label={l10n.t("Filter by profile type")}
+        onChange={handleFilterChange}
+        data-testid="profile-type-filter"
+        style={{ flex: "none", width: "auto", minWidth: "96px" }}
+      >
+        <VscodeOption value="all">{l10n.t("All types")}</VscodeOption>
+        {availableTypes.map((type) => (
+          <VscodeOption key={type} value={type}>
+            {type}
+          </VscodeOption>
+        ))}
+      </VscodeSingleSelect>
     </div>
   );
 }
