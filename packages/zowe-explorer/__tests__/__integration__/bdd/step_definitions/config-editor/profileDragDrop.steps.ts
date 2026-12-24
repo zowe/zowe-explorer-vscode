@@ -281,8 +281,9 @@ When("the user selects the profile tree item {string}", async (profileKey: strin
 Then("the profile tree selection should be {string}", async (profileKey: string) => {
     const node = await getTreeNodeByProfileKey(profileKey);
     await expect(await node.$(".profile-tree-item")).toHaveAttribute("aria-selected", "true");
-    const heading = await browser.$(".panel.active .profile-details-section .profile-heading-container h2");
-    await expect(heading).toHaveText(profileKey);
+    // The details header only shows the leaf name; the full dotted key is the Hierarchy Path badge.
+    const hierarchyPath = await browser.$(".panel.active .profile-details-section .profile-metadata-card .metadata-code-badge");
+    await expect(hierarchyPath).toHaveText(profileKey);
 });
 
 Given("the drag drop source is profile key {string}", async function (profileKey: string) {

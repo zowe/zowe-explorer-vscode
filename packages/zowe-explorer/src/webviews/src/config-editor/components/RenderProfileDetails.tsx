@@ -335,12 +335,13 @@ export const RenderProfileDetails = () => {
         <div className="profile-details-actions-right">
           {!isEditing ? (
             <>
-              <button type="button" className="profile-panel-btn primary" onClick={() => setIsEditing(true)}>
+              <button type="button" id="edit-profile" className="profile-panel-btn primary" onClick={() => setIsEditing(true)}>
                 <span className="codicon codicon-edit" />
                 <span>{l10n.t("Edit Profile")}</span>
               </button>
               <button
                 type="button"
+                id="set-as-default"
                 className={`profile-panel-btn ${isDefault ? "active-default" : "secondary"}`}
                 onClick={() => handleSetAsDefault(selectedProfileKey)}
               >
@@ -358,6 +359,7 @@ export const RenderProfileDetails = () => {
               </button>
               <button
                 type="button"
+                id="delete-profile"
                 className="profile-panel-btn danger"
                 onClick={() => {
                   if (confirmDeleteProfile) {
@@ -376,6 +378,7 @@ export const RenderProfileDetails = () => {
             <>
               <button
                 type="button"
+                id="set-as-default"
                 className={`profile-panel-btn ${isDefault ? "active-default" : "secondary"}`}
                 onClick={() => handleSetAsDefault(selectedProfileKey)}
               >
