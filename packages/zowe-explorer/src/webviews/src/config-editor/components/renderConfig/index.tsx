@@ -25,12 +25,14 @@ import { ComplexValueProperty } from "./ComplexValueProperty";
 import { SecureArrayProperty } from "./SecureArrayProperty";
 import { MergedPropertyRow } from "./MergedPropertyRow";
 import { EditablePropertyRow } from "./EditablePropertyRow";
+import { InlineAddPropertyRow } from "./InlineAddPropertyRow";
 import { useElementWidth } from "../../hooks/useElementWidth";
 import { useAnchoredDropdown } from "../../hooks/useAnchoredDropdown";
 
 interface PropertiesOverflowMenuProps {
   currentPath: string[];
   openAddProfileModalAtPath: (path: string[]) => void;
+  onOpenInlineAdd?: () => void;
   showMergedProperties?: MergedPropertiesVisibility;
   onShowMergedPropertiesChange?: (val: MergedPropertiesVisibility) => void;
   propertySortOrder: PropertySortOrder;
@@ -41,6 +43,7 @@ interface PropertiesOverflowMenuProps {
 export function PropertiesOverflowMenu({
   currentPath,
   openAddProfileModalAtPath,
+  onOpenInlineAdd,
   showMergedProperties,
   onShowMergedPropertiesChange,
   propertySortOrder,
@@ -73,7 +76,11 @@ export function PropertiesOverflowMenu({
             className="sort-dropdown-item"
             role="menuitem"
             onClick={() => {
-              openAddProfileModalAtPath(currentPath);
+              if (onOpenInlineAdd) {
+                onOpenInlineAdd();
+              } else {
+                openAddProfileModalAtPath(currentPath);
+              }
               setIsOpen(false);
             }}
           >
@@ -207,7 +214,7 @@ function ConfigEntries({ ctx, obj, path = [], mergedProps }: { ctx: RenderConfig
     <>
       {sortedEntries.map(([key, value]) => (
         <ConfigEntry
-          key={[...path, key].join(".")}
+          key={[...path.slice(ctx.rootPathLength ?? 0), key].join(".")}
           ctx={ctx}
           entryKey={key}
           value={value}
@@ -256,6 +263,7 @@ function ConfigEntry({
     setPropertySortOrderWithStorage,
   } = ctx;
 
+  const [isInlineAdding, setIsInlineAdding] = useState(false);
   const currentPath = [...path, key];
   const fullKey = currentPath.join(".");
   const displayKey = key.split(".").pop();
@@ -348,7 +356,7 @@ function ConfigEntry({
   if (isParent) {
     const isPropertiesHeader = displayKey?.toLocaleLowerCase() === "properties";
     return (
-      <div key={fullKey} className="config-item parent">
+      <div className="config-item parent">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }} ref={headerRef}>
           {isPropertiesHeader ? (
             <>
@@ -359,6 +367,7 @@ function ConfigEntry({
                 <PropertiesOverflowMenu
                   currentPath={currentPath}
                   openAddProfileModalAtPath={openAddProfileModalAtPath}
+                  onOpenInlineAdd={() => setIsInlineAdding(true)}
                   showMergedProperties={showMergedProperties}
                   onShowMergedPropertiesChange={setShowMergedPropertiesWithStorage}
                   propertySortOrder={propertySortOrder || "alphabetical"}
@@ -383,7 +392,7 @@ function ConfigEntry({
                   />
                   <VscodeToolbarButton
                     title={l10n.t('Create new property for "{0}"', extractProfileKeyFromPath(currentPath))}
-                    onClick={() => openAddProfileModalAtPath(currentPath)}
+                    onClick={() => setIsInlineAdding(true)}
                     id="add-profile-property-button"
                   >
                     <span className="codicon codicon-add"></span>
@@ -398,6 +407,7 @@ function ConfigEntry({
                 <PropertiesOverflowMenu
                   currentPath={currentPath}
                   openAddProfileModalAtPath={openAddProfileModalAtPath}
+                  onOpenInlineAdd={() => setIsInlineAdding(true)}
                   propertySortOrder={propertySortOrder || "alphabetical"}
                   onPropertySortOrderChange={setPropertySortOrderWithStorage}
                   hasMergedProperties={false}
@@ -412,7 +422,7 @@ function ConfigEntry({
                   />
                   <VscodeToolbarButton
                     title={l10n.t('Create new property for "{0}"', extractProfileKeyFromPath(currentPath))}
-                    onClick={() => openAddProfileModalAtPath(currentPath)}
+                    onClick={() => setIsInlineAdding(true)}
                     id="add-profile-property-button"
                   >
                     <span className="codicon codicon-add"></span>
@@ -423,6 +433,7 @@ function ConfigEntry({
           )}
         </div>
         <div style={{ paddingLeft: isPropertiesHeader ? "16px" : "0px" }}>
+          {isInlineAdding && <InlineAddPropertyRow path={currentPath} onClose={() => setIsInlineAdding(false)} />}
           <ConfigEntries ctx={ctx} obj={entryValue} path={currentPath} mergedProps={mergedProps} />
         </div>
       </div>
@@ -624,6 +635,7 @@ export const RenderConfig = ({ obj, path = [], mergedProps, propertyDescriptions
     setPropertySortOrderWithStorage,
     setShowMergedPropertiesWithStorage,
     isUntypedProfile: isCurrentProfileUntyped(),
+    rootPathLength: path.length,
   };
 
   return <ConfigEntries ctx={ctx} obj={obj} path={path} mergedProps={mergedProps} />;

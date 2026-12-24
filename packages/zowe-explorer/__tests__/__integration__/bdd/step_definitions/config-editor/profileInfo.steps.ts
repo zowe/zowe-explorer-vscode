@@ -26,6 +26,20 @@ async function ensureConfigEditorReady() {
     await dismissTutorialOverlay();
 }
 
+/**
+ * The details panel is read-only until "Edit Profile" is clicked: the property controls (rows, sort and
+ * merged dropdowns, add property) only exist in edit mode, and a save or a new selection leaves it again.
+ */
+async function ensureEditMode() {
+    await ensureConfigEditorReady();
+    const editContainer = await browser.$(".config-section.profile-details-section .profile-edit-mode-container");
+    if (await editContainer.isExisting()) return;
+    const editButton = await browser.$("#edit-profile");
+    await editButton.waitForClickable({ timeout: 10000 });
+    await editButton.click();
+    await editContainer.waitForExist({ timeout: 10000 });
+}
+
 Given("the profile list is set to flat view mode", async function () {
     this.workbench = await browser.getWorkbench();
 
@@ -184,6 +198,7 @@ When("the user clicks the {string} button", async function (buttonText: string) 
             button = await browser.$("#set-as-default");
             break;
         case "hide merged properties":
+            await ensureEditMode();
             const mergedPropsDropdown = await browser.$(
                 ".config-section.profile-details-section .sort-dropdown:first-of-type .sort-dropdown-trigger"
             );
@@ -196,15 +211,22 @@ When("the user clicks the {string} button", async function (buttonText: string) 
             await hideOption.click();
             await browser.pause(100);
             return;
-        case "rename profile":
-            button = await browser.$("#rename-profile");
+        case "rename profile": {
+            // Renaming from the details panel is an inline field in edit mode; the rename modal is opened from the context menu.
+            const selectedRow = await browser.$("[data-testid='profile-list-item'][data-is-selected='true'], .profile-tree-item.selected");
+            await selectedRow.waitForExist({ timeout: 10000 });
+            await selectedRow.click({ button: "right" });
+            const contextMenu = await browser.$(".tab-context-menu");
+            await contextMenu.waitForDisplayed({ timeout: 15000 });
+            button = await contextMenu.$("#context-menu-rename-profile");
             break;
+        }
         case "delete profile":
             button = await browser.$("#delete-profile");
             break;
         case "confirm delete profile":
-            button = await browser.$(".profile-actions [data-testid='confirmable-delete-confirm']");
-            break;
+            // The Delete button in the details header removes the profile without a second confirmation step.
+            return;
         case "rename confirm":
             button = await browser.$("#rename-confirm");
             break;
@@ -317,6 +339,7 @@ Then("there should be {int} profile properties", async (expectedCount: number) =
 
     const profileDetailsSection = await browser.$(".profile-details-section");
     await profileDetailsSection.waitForExist({ timeout: 10000 });
+    await ensureEditMode();
     await browser.pause(50);
 
     const propertyEntries = await browser.$$("[data-testid='profile-property-entry']");
@@ -865,6 +888,7 @@ Then("the profile details section should be displayed", async () => {
 });
 
 When("the user clicks on the property sort dropdown", async () => {
+    await ensureEditMode();
     const propertySortDropdown = await browser.$(".config-section.profile-details-section .sort-dropdown:nth-of-type(2) .sort-dropdown-trigger");
     await propertySortDropdown.waitForExist({ timeout: 10000 });
     await propertySortDropdown.click();
@@ -895,6 +919,7 @@ When("the user selects {string} from the property sort dropdown", async (sortOpt
 });
 
 Then("the property sort dropdown should show {string} as selected", async (expectedSort: string) => {
+    await ensureEditMode();
     const propertySortDropdown = await browser.$(".config-section.profile-details-section .sort-dropdown:nth-of-type(2) .sort-dropdown-trigger");
     await propertySortDropdown.waitForExist({ timeout: 10000 });
 
@@ -907,6 +932,7 @@ Then("the property sort dropdown should show {string} as selected", async (expec
 });
 
 Then("the property sort dropdown should show {string} as selected by default", async (expectedSort: string) => {
+    await ensureEditMode();
     const propertySortDropdown = await browser.$(".config-section.profile-details-section .sort-dropdown:nth-of-type(2) .sort-dropdown-trigger");
     await propertySortDropdown.waitForExist({ timeout: 10000 });
 
@@ -957,6 +983,7 @@ Then("the properties should be displayed according to the sort order", async () 
 });
 
 Then("the property sort dropdown should maintain the current sort order", async () => {
+    await ensureEditMode();
     const propertySortDropdown = await browser.$(".config-section.profile-details-section .sort-dropdown:nth-of-type(2) .sort-dropdown-trigger");
     await propertySortDropdown.waitForExist({ timeout: 10000 });
 
@@ -988,6 +1015,7 @@ async function findPropertyControl(propertyName: string) {
 }
 
 When("the user clicks on the {string} property input field", async function (propertyName: string) {
+    await ensureEditMode();
     const profileDetailsSection = await browser.$(".config-section.profile-details-section");
     await profileDetailsSection.waitForExist({ timeout: 10000 });
     await profileDetailsSection.waitForDisplayed({ timeout: 10000 });
@@ -1203,6 +1231,7 @@ Then("the password property should be in the secure array in the config file", a
 });
 
 When("the user clicks the delete button for the {string} property", async (propertyName: string) => {
+    await ensureEditMode();
     const profileDetailsSection = await browser.$(".config-section.profile-details-section");
     await profileDetailsSection.waitForExist({ timeout: 10000 });
     await profileDetailsSection.waitForDisplayed({ timeout: 10000 });
@@ -1244,6 +1273,7 @@ Then("the {string} property should not exist in the config file", async (propert
 });
 
 When("the user clicks the add property button", async () => {
+    await ensureEditMode();
     let addButton = await browser.$("#add-profile-property-button");
     if (!addButton || !(await addButton.isExisting())) {
         addButton = await browser.$("button[id*='add-profile-property']");
@@ -1266,6 +1296,12 @@ When("the user clicks the add property button", async () => {
 });
 
 Then("the add property modal should be displayed", async () => {
+    // Adding a property is an inline row in the edit view now, not a modal.
+    const inlineRow = await browser.$(".inline-add-property-row");
+    if (await inlineRow.isExisting()) {
+        await inlineRow.waitForDisplayed({ timeout: 10000 });
+        return;
+    }
     let modal = await browser.$(".add-profile-modal");
     if (!modal || !(await modal.isExisting())) {
         modal = await browser.$(".modal");
@@ -1288,7 +1324,9 @@ Then("the add property modal should be displayed", async () => {
 });
 
 When("the user enters {string} as the property key", async (key: string) => {
-    const keyInput = await browser.$("input[placeholder*='key'], input[placeholder*='Key'], input[name='key'], input[name='propertyKey']");
+    const keyInput = await browser.$(
+        ".inline-add-key-input, input[placeholder*='key'], input[placeholder*='Key'], input[name='key'], input[name='propertyKey']"
+    );
     await keyInput.waitForExist({ timeout: 10000 });
     await keyInput.waitForDisplayed({ timeout: 10000 });
     await keyInput.clearValue();
@@ -1297,7 +1335,10 @@ When("the user enters {string} as the property key", async (key: string) => {
 });
 
 When("the user enters {string} as the property value", async (value: string) => {
-    let valueInput = await browser.$(".modal input[placeholder*='Value'], .add-profile-modal input[placeholder*='Value']");
+    let valueInput = await browser.$(".inline-add-val-input");
+    if (!valueInput || !(await valueInput.isExisting())) {
+        valueInput = await browser.$(".modal input[placeholder*='Value'], .add-profile-modal input[placeholder*='Value']");
+    }
     if (!valueInput || !(await valueInput.isExisting())) {
         valueInput = await browser.$(".modal input[placeholder*='value'], .add-profile-modal input[placeholder*='value']");
     }
@@ -1312,7 +1353,11 @@ When("the user enters {string} as the property value", async (value: string) => 
 });
 
 When("the user enters {string} as the number value", async (value: string) => {
-    let numberInput = await browser.$(".modal input[type='number']");
+    // The inline row takes every value as text and converts it using the property's schema type.
+    let numberInput = await browser.$(".inline-add-val-input");
+    if (!numberInput || !(await numberInput.isExisting())) {
+        numberInput = await browser.$(".modal input[type='number']");
+    }
     if (!numberInput || !(await numberInput.isExisting())) {
         numberInput = await browser.$(".add-profile-modal input[type='number']");
     }
@@ -1330,6 +1375,15 @@ When("the user enters {string} as the number value", async (value: string) => {
 });
 
 When("the user selects {string} as the boolean value", async (value: string) => {
+    // The inline row takes every value as text and converts it using the property's schema type.
+    const inlineValueInput = await browser.$(".inline-add-val-input");
+    if (await inlineValueInput.isExisting()) {
+        await inlineValueInput.waitForDisplayed({ timeout: 10000 });
+        await inlineValueInput.clearValue();
+        await inlineValueInput.setValue(value);
+        await browser.pause(50);
+        return;
+    }
     // For a boolean property the modal renders its value control as a `vscode-single-select`.
     const booleanSelect = await browser.$(".modal .add-profile-input");
     await booleanSelect.waitForExist({ timeout: 10000 });
@@ -1339,7 +1393,10 @@ When("the user selects {string} as the boolean value", async (value: string) => 
 });
 
 When("the user toggles the secure property option", async () => {
-    let secureToggle = await browser.$(".wizard-secure-toggle");
+    let secureToggle = await browser.$(".inline-add-property-row .wizard-secure-toggle");
+    if (!(await secureToggle.isExisting())) {
+        secureToggle = await browser.$(".wizard-secure-toggle");
+    }
     if (!secureToggle || !(await secureToggle.isExisting())) {
         secureToggle = await browser.$("button[title*='Lock property'], button[title*='Unlock property']");
     }
@@ -1361,7 +1418,10 @@ When("the user toggles the secure property option", async () => {
 });
 
 When("the user clicks the add property button in the modal", async () => {
-    const addButton = await browser.$("[data-testid='add-property-confirm']");
+    let addButton = await browser.$(".inline-add-property-row .inline-add-btn-primary");
+    if (!(await addButton.isExisting())) {
+        addButton = await browser.$("[data-testid='add-property-confirm']");
+    }
     await addButton.waitForExist({ timeout: 10000 });
     await addButton.waitForDisplayed({ timeout: 10000 });
     await addButton.click();
@@ -1373,6 +1433,14 @@ Then("the property should be added to the profile", async () => {
 });
 
 When("the user closes the modal", async () => {
+    // The inline row closes itself once the property is added; only an unfinished one needs cancelling.
+    const inlineCancel = await browser.$(".inline-add-property-row .inline-add-btn-secondary");
+    if (await inlineCancel.isExisting()) {
+        await inlineCancel.click();
+    }
+    if (!(await (await browser.$(".modal")).isExisting())) {
+        return;
+    }
     const cancelButton = await browser.$("[data-testid='add-property-cancel']");
     if (await cancelButton.isExisting()) {
         await cancelButton.waitForDisplayed({ timeout: 10000 });

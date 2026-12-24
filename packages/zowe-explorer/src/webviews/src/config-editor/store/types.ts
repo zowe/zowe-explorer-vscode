@@ -134,6 +134,8 @@ export interface TutorialState {
     tutorialSeen: boolean;
     highlightPropertyKey: string | null;
     highlightProfileCard: boolean;
+    /** One-shot: open the next selected profile (a just-created one) in edit mode. */
+    openProfileInEditMode: boolean;
 }
 
 export type EditorData = SearchState &

@@ -23,36 +23,56 @@ export class ConfigSchemaHelpers {
      */
     public static generateSchemaValidation(schema: any): SchemaValidation {
         const propertySchema: SchemaValidation["propertySchema"] = {};
-        const allOf = schema.properties.profiles.patternProperties["^\\S*$"].allOf;
+        const typeDescriptions: Record<string, string> = {};
+        const typeTitles: Record<string, string> = {};
+        const allOf = schema?.properties?.profiles?.patternProperties?.["^\\S*$"]?.allOf || [];
 
         for (const rule of allOf) {
             const profileType = rule?.if?.properties?.type?.const;
-            const properties = rule?.then?.properties?.properties?.properties;
+            const propertiesObj = rule?.then?.properties?.properties;
+            const properties = propertiesObj?.properties;
+            const typeDesc = propertiesObj?.description;
+            const typeTitle = propertiesObj?.title;
             const secureProperties = rule?.then?.properties?.secure?.items?.enum || [];
 
-            if (profileType && properties) {
-                propertySchema[profileType] = Object.keys(properties).reduce(
-                    (acc, key) => {
-                        const typeValue = properties[key].type;
-                        const resolvedType = !typeValue ? undefined : Array.isArray(typeValue) ? typeValue[0] : typeValue;
+            if (profileType) {
+                if (typeDesc) {
+                    typeDescriptions[profileType] = typeDesc;
+                }
+                if (typeTitle) {
+                    typeTitles[profileType] = typeTitle;
+                }
+                if (properties) {
+                    propertySchema[profileType] = Object.keys(properties).reduce(
+                        (acc, key) => {
+                            const typeValue = properties[key].type;
+                            const resolvedType = !typeValue ? undefined : Array.isArray(typeValue) ? typeValue[0] : typeValue;
 
-                        acc[key] = {
-                            type: resolvedType,
-                            description: properties[key].description,
-                            default: properties[key].default,
-                            secure: secureProperties.includes(key),
-                        };
-                        return acc;
-                    },
-                    {} as Record<string, SchemaProfilePropertyMeta>
-                );
+                            acc[key] = {
+                                type: resolvedType,
+                                description: properties[key].description,
+                                default: properties[key].default,
+                                secure: secureProperties.includes(key),
+                            };
+                            return acc;
+                        },
+                        {} as Record<string, SchemaProfilePropertyMeta>
+                    );
+                }
             }
         }
 
-        return {
-            validDefaults: Object.keys(schema.properties.defaults.properties) ?? [],
+        const result: SchemaValidation = {
+            validDefaults: Object.keys(schema?.properties?.defaults?.properties || {}) ?? [],
             propertySchema,
         };
+        if (Object.keys(typeDescriptions).length > 0) {
+            result.typeDescriptions = typeDescriptions;
+        }
+        if (Object.keys(typeTitles).length > 0) {
+            result.typeTitles = typeTitles;
+        }
+        return result;
     }
 
     /**

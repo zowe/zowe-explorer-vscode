@@ -22,8 +22,8 @@ export function useProfileContextMenu() {
     const contextMenuRef = useRef<HTMLDivElement>(null);
 
     const openContextMenu = (event: Pick<MouseEvent, "clientX" | "clientY">, profileKey: string | null) => {
-        const menuWidth = 150;
-        const menuHeight = profileKey === null ? 50 : 240;
+        const menuWidth = 160;
+        const menuHeight = profileKey === null ? 50 : 250;
         const x = event.clientX + menuWidth > window.innerWidth ? window.innerWidth - menuWidth - 10 : event.clientX;
         const y = event.clientY + menuHeight > window.innerHeight ? window.innerHeight - menuHeight - 10 : event.clientY;
         setContextMenu({ x, y, profileKey });

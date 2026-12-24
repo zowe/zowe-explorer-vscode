@@ -44,7 +44,7 @@ export function SecureArrayProperty({ ctx, fullKey, displayKey, path, currentPat
     return null;
   }
   return (
-    <div key={fullKey} className="config-item">
+    <div className="config-item">
       <h3 className={`header-level-${path.length > 3 ? 3 : path.length}`}>
         <span className="config-label" style={{ fontWeight: "bold" }}>
           <span className="config-label-text" title={displayKey ?? ""}>

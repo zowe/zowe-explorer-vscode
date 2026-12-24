@@ -52,7 +52,6 @@ export function MergedPropertyRow({ ctx, fullKey, displayKey, path, mergedProps,
   // Render merged property with proper styling and behavior
   return (
     <div
-      key={fullKey}
       className="config-item"
       data-testid="profile-property-entry"
       onClick={jsonLoc ? () => handleNavigateToSource(jsonLoc, osLoc) : undefined}

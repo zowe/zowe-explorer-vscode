@@ -9,8 +9,10 @@ import { ProfileTypeBadge } from "./ProfileTypeBadge";
 import { DefaultBadge } from "./DefaultBadge";
 import type { useProfileDrag } from "../hooks/useProfileDrag";
 
+import { getProfileTypeIcon } from "../utils/profileColors";
+
 // Re-exported for backward compatibility with existing importers (e.g. ProfileList, tests).
-export { getColorForProfileType, PROFILE_TYPE_COLORS, coreTypeColors, coreColors } from "../utils/profileColors";
+export { getColorForProfileType, PROFILE_TYPE_COLORS, coreTypeColors, coreColors, getProfileTypeIcon } from "../utils/profileColors";
 export { useIsLightTheme };
 
 interface ProfileTreeProps {
@@ -178,8 +180,19 @@ export function ProfileTree({
         <div
           className={`profile-tree-item ${isSelected ? "selected" : ""} ${isDragging ? "dragging" : ""} ${isDragOver ? "drag-over" : ""} ${isCut ? "is-cut" : ""}`}
           style={{
-            paddingLeft: `${8 + node.level * 16}px`,
+            cursor: "pointer",
+            margin: "2px 0",
+            padding: "5px 8px",
+            paddingLeft: `${6 + node.level * 18}px`,
+            borderRadius: "4px",
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+            fontSize: "0.9em",
             opacity: isDragging || isCut ? 0.5 : 1,
+            transition: "all 0.15s ease",
+            userSelect: "none",
+            minHeight: "28px",
           }}
           data-profile-drop-key={node.key}
           data-drop-position={dropPosition}
@@ -222,8 +235,11 @@ export function ProfileTree({
           }}
           title={node.key}
         >
-          {/* Expand/collapse arrow */}
-          {node.hasChildren && (
+          {/* Drag handle grip icon */}
+          <span className="codicon codicon-grabber profile-drag-grip" title={l10n.t("Drag to reorder or nest")} />
+
+          {/* Expand/collapse chevron */}
+          {node.hasChildren ? (
             <span
               className={`codicon profile-tree-chevron ${node.isExpanded ? "codicon-chevron-down" : "codicon-chevron-right"}`}
               onClick={(e) => {
@@ -232,14 +248,17 @@ export function ProfileTree({
               }}
               title={node.isExpanded ? "Collapse" : "Expand"}
             />
+          ) : (
+            <span className="profile-tree-indent-spacer" draggable={false} />
           )}
 
-          {/* Placeholder for consistent alignment when no arrow */}
-          {!node.hasChildren && <span className="profile-tree-indent-spacer" draggable={false} />}
+          {/* Profile type icon */}
+          <span
+            className={`codicon ${getProfileTypeIcon(getProfileType(node.key), node.hasChildren || node.children.length > 0)} profile-item-type-icon`}
+            title={getProfileType(node.key) || ""}
+          />
 
-          {/* Profile name. Wrapper takes the flexible space so the badge/star group stays pinned
-              right; the dot lives inside it, right after the (possibly truncated) name text, rather
-              than being pushed all the way over next to the type badge. */}
+          {/* Profile name */}
           <span
             style={{
               flex: 1,
@@ -254,7 +273,17 @@ export function ProfileTree({
             data-testid="profile-name"
             data-profile-name={node.name}
           >
-            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{node.name}</span>
+            <span
+              style={{
+                minWidth: 0,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                fontWeight: node.level === 0 ? 600 : 400,
+              }}
+            >
+              {node.name}
+            </span>
             {rowHasPendingEdits && (
               <span
                 className="codicon codicon-circle-filled pending-change-indicator"
@@ -265,8 +294,11 @@ export function ProfileTree({
             )}
           </span>
 
-          {/* Default profile indicator */}
-          <div className="config-editor-flex-gap-sm">
+          {/* Badges and actions */}
+          <div className="profile-row-actions-group">
+            {getProfileType(node.key) && isDefault && (
+              <DefaultBadge profileKey={node.key} profileType={getProfileType(node.key)!} isDefault={isDefault} />
+            )}
             {getProfileType(node.key) && (
               <ProfileTypeBadge
                 profileType={getProfileType(node.key)!}
@@ -275,19 +307,17 @@ export function ProfileTree({
                 onToggleFilter={() => {
                   const profileType = getProfileType(node.key);
                   if (profileType && onFilterChange) {
-                    // If clicking on the same type that's already filtered, clear the filter
                     onFilterChange(filterType === profileType ? null : profileType);
                   }
                 }}
               />
             )}
-            {getProfileType(node.key) && <DefaultBadge profileKey={node.key} profileType={getProfileType(node.key)!} isDefault={isDefault} />}
           </div>
         </div>
 
         {node.isExpanded && node.children.length > 0 && (
           <div className="profile-tree-children">
-            <span className="profile-tree-indent-guide" style={{ left: `${8 + node.level * 16 + 8}px` }} />
+            <span className="profile-tree-indent-guide" style={{ left: `${8 + node.level * 16 + 6}px` }} />
             {node.children.map(renderNode)}
           </div>
         )}

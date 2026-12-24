@@ -106,6 +106,8 @@ export type ProfileTypePropertySchemaMap = Record<string, SchemaProfilePropertyM
 export type SchemaValidation = {
     propertySchema: Record<string, ProfileTypePropertySchemaMap>;
     validDefaults: string[];
+    typeDescriptions?: Record<string, string>;
+    typeTitles?: Record<string, string>;
 };
 
 /** Webview → extension: generic message with command discriminator. */

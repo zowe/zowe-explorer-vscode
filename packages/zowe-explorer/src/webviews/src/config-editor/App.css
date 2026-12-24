@@ -303,7 +303,7 @@ body.modal-open .footer {
 
 .vscode-panel > .panels {
     overflow: auto;
-    max-height: calc(100vh - 160px);
+    max-height: calc(100vh - 80px);
 }
 
 /* Ensure the webview container takes full height */
@@ -490,7 +490,7 @@ div:has(> .vscode-panel) {
 
 .config-section.profile-details-section {
     flex: 1;
-    min-width: 200px;
+    min-width: 280px;
     overflow-y: auto;
     overflow-x: hidden;
     display: flex;
@@ -501,10 +501,10 @@ div:has(> .vscode-panel) {
 
 .config-section.profile-details-section > div {
     container: profile-details / inline-size;
-    max-width: 960px;
+    max-width: none;
     width: 100%;
     margin: 0;
-    padding: var(--ce-card-heading-inset) 16px 16px;
+    padding: 10px 20px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -760,11 +760,140 @@ div:has(> .vscode-panel) {
     min-width: 16px;
     gap: 8px;
     flex-shrink: 0;
+    padding-bottom: 6px;
 }
 
 .profile-heading-container h2 {
     min-width: 0;
     white-space: nowrap;
+}
+
+.profiles-header-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--vscode-descriptionForeground, #a0a0a0);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.add-profile-header-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background-color: var(--vscode-button-secondaryBackground, #2d2d2d);
+    color: var(--vscode-button-secondaryForeground, #ffffff);
+    border: 1px solid var(--vscode-button-border, #444444);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.add-profile-header-btn:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground, #3d3d3d);
+}
+
+.profile-filter-pills-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.profile-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    border: 1px solid var(--vscode-widget-border, #3a3a3a);
+    background-color: transparent;
+    color: var(--vscode-foreground, #cccccc);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 10px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.profile-filter-pill:hover {
+    background-color: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.05));
+}
+
+.profile-filter-pill.active {
+    border-color: #eab308;
+    color: #fde047;
+    background-color: rgba(234, 179, 8, 0.12);
+}
+
+.profile-root-drop-zone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px dashed var(--vscode-widget-border, #444444);
+    background-color: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    margin: 4px 0 8px 0;
+    cursor: default;
+    transition: all 0.2s ease;
+}
+
+.profile-root-drop-zone.drag-over {
+    border-color: var(--vscode-focusBorder, #007acc);
+    background-color: var(--vscode-button-hoverBackground, rgba(0, 122, 204, 0.15));
+    color: var(--vscode-foreground, #ffffff);
+}
+
+.profile-drag-grip {
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    opacity: 0.6;
+    font-size: 12px;
+    cursor: grab;
+    flex-shrink: 0;
+    transition:
+        opacity 0.15s ease,
+        color 0.15s ease;
+}
+
+.profile-tree-item:hover .profile-drag-grip {
+    color: var(--vscode-foreground, #cccccc);
+    opacity: 0.85;
+}
+
+.profile-drag-grip:hover {
+    color: var(--vscode-foreground, #ffffff);
+    opacity: 1;
+}
+
+.profile-item-type-icon {
+    font-size: 14px;
+    opacity: 0.85;
+    flex-shrink: 0;
+}
+
+.profile-row-actions-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+.profile-tree-item.selected {
+    background-color: #005fb8 !important;
+    color: #ffffff !important;
+}
+
+.profile-tree-item.selected .profile-drag-grip,
+.profile-tree-item.selected .profile-item-type-icon,
+.profile-tree-item.selected .profile-tree-chevron {
+    color: #ffffff !important;
+    opacity: 0.95 !important;
 }
 
 .profile-actions {
@@ -1334,6 +1463,60 @@ ul {
     height: 100%;
 }
 
+.tabs-header-revert-btn {
+    background-color: transparent;
+    color: var(--vscode-foreground, #cccccc);
+    border: 1px solid var(--vscode-widget-border, #3c3c3c);
+    border-radius: 3px;
+    padding: 2px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    transition: all 0.15s ease;
+}
+
+.tabs-header-revert-btn:hover:not(:disabled) {
+    background-color: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+}
+
+.tabs-header-revert-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    border-color: transparent;
+}
+
+.tabs-header-save-btn {
+    background-color: transparent;
+    color: var(--vscode-descriptionForeground, #888888);
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: not-allowed;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    opacity: 0.4;
+    transition: all 0.15s ease;
+}
+
+.tabs-header-save-btn.active {
+    background-color: var(--vscode-button-background, #005fb8);
+    color: var(--vscode-button-foreground, #ffffff);
+    border: 1px solid transparent;
+    opacity: 1;
+    cursor: pointer;
+}
+
+.tabs-header-save-btn.active:hover {
+    background-color: var(--vscode-button-hoverBackground, #026ec1);
+}
+
 /* Divides the config-scoped actions (open, export) from the help actions. */
 .tabs-toolbar-separator {
     width: 1px;
@@ -1556,12 +1739,18 @@ ul {
 }
 
 .profile-default-badge {
-    padding: 0 7px;
-    border-radius: 2em;
-    line-height: 20px;
     height: 22px;
-    color: var(--vscode-badge-foreground);
-    background-color: var(--vscode-badge-background);
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.2;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    color: #ffffff;
+    background-color: #0284c7;
+    border: none;
     pointer-events: none;
 }
 
@@ -2479,6 +2668,47 @@ vscode-single-select.wizard-select {
 }
 
 /* Add Profile Modal Styles */
+.add-profile-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.add-profile-field .modal-input {
+    margin-bottom: 0;
+}
+
+.add-profile-field-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground);
+}
+
+.add-profile-field-hint {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.property-auth-order-inline {
+    padding: 4px 0 8px;
+}
+
+.property-auth-order-inline .auth-order-buttons {
+    margin-bottom: 0;
+    min-height: 0;
+}
+
+.add-profile-auth-order {
+    padding: 10px 12px;
+    border: 1px solid var(--vscode-widget-border, var(--vscode-input-border));
+    border-radius: var(--ce-radius-md);
+}
+
+.add-profile-auth-order .auth-order-buttons {
+    margin-bottom: 0;
+    min-height: 0;
+}
+
 .add-profile-input-row {
     display: flex;
     align-items: center;
@@ -3359,6 +3589,497 @@ body.vscode-high-contrast-light select:focus,
 body.vscode-high-contrast-light vscode-single-select:focus {
     outline: 1px solid var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
     outline-offset: -1px;
+}
+
+/* --- Profile Details View & Edit Mode Revamped Styles --- */
+
+.profile-details-wrapper {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    gap: 16px;
+    padding-bottom: 24px;
+}
+
+.profile-details-empty-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 250px;
+    color: var(--vscode-descriptionForeground);
+    font-size: 13px;
+    text-align: center;
+}
+
+.profile-details-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+}
+
+.profile-details-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    /* A non-zero basis lets the action buttons wrap below the title instead of overlapping it. */
+    flex: 1 1 260px;
+}
+
+.profile-details-badges-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.profile-details-main-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--vscode-foreground, #ffffff);
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.profile-details-subtitle {
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.profile-details-actions-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.profile-panel-btn {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border: 1px solid transparent;
+}
+
+.profile-panel-btn.primary {
+    background-color: #005fb8;
+    color: #ffffff;
+    border-color: #004b91;
+}
+
+.profile-panel-btn.primary:hover {
+    background-color: #026ec1;
+}
+
+.profile-panel-btn.active-default {
+    background-color: #0284c7;
+    color: #ffffff;
+    border-color: #0369a1;
+}
+
+.profile-panel-btn.active-default:hover {
+    background-color: #0ea5e9;
+}
+
+.profile-panel-btn.secondary {
+    background-color: var(--vscode-button-secondaryBackground, #2d2d2d);
+    color: var(--vscode-button-secondaryForeground, #ffffff);
+    border: 1px solid var(--vscode-button-border, #444444);
+}
+
+.profile-panel-btn.secondary:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground, #3d3d3d);
+}
+
+.profile-panel-btn.danger {
+    background-color: var(--vscode-button-secondaryBackground, #2d2d2d);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.profile-panel-btn.danger:hover {
+    background-color: rgba(239, 68, 68, 0.15);
+    border-color: #ef4444;
+}
+
+.profile-metadata-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    background-color: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    margin-top: 4px;
+}
+
+.profile-metadata-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.metadata-icon {
+    font-size: 14px;
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    opacity: 0.8;
+    width: 16px;
+    flex-shrink: 0;
+}
+
+.metadata-label {
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    font-weight: 500;
+    min-width: 95px;
+}
+
+.metadata-code-badge {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    color: var(--vscode-foreground, #e5e7eb);
+    word-break: break-all;
+}
+
+.metadata-value-text {
+    font-style: italic;
+    color: var(--vscode-descriptionForeground, #9ca3af);
+}
+
+.profile-details-divider {
+    height: 1px;
+    background-color: var(--vscode-widget-border, #333333);
+    margin: 8px 0;
+    width: 100%;
+}
+
+.profile-section-heading {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--vscode-descriptionForeground, #a0a0a0);
+    margin-bottom: 10px;
+}
+
+.profile-view-prop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.profile-view-prop-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background-color: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--vscode-widget-border, #2a2a2a);
+    border-radius: 4px;
+    font-size: 12px;
+    transition: background-color 0.15s ease;
+}
+
+.profile-view-prop-row:hover {
+    background-color: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.04));
+}
+
+.profile-view-prop-key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--vscode-editor-font-family, monospace);
+    color: var(--vscode-foreground, #cccccc);
+    font-weight: 500;
+}
+
+.prop-wrench-icon {
+    color: #38bdf8;
+    font-size: 13px;
+}
+
+.profile-view-prop-val {
+    font-family: var(--vscode-editor-font-family, monospace);
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.profile-view-prop-inherited-icon {
+    color: var(--vscode-descriptionForeground, #9ca3af);
+    font-size: 12px;
+}
+
+.profile-view-prop-val.inherited {
+    opacity: 0.7;
+}
+
+.profile-no-props-text {
+    padding: 12px;
+    font-size: 12px;
+    color: var(--vscode-descriptionForeground);
+    font-style: italic;
+}
+
+/* Edit Mode Identity Grid */
+.profile-identity-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.profile-identity-row {
+    display: grid;
+    grid-template-columns: 140px 1fr 1fr;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+}
+
+.profile-identity-label {
+    font-weight: 600;
+    color: var(--vscode-foreground);
+}
+
+.profile-identity-input {
+    background-color: var(--vscode-input-background, #1e1e1e);
+    color: var(--vscode-input-foreground, #cccccc);
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+    padding: 4px 8px;
+    font-size: 12px;
+    outline: none;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.profile-identity-input:focus {
+    border-color: var(--vscode-focusBorder, #007acc);
+}
+
+.profile-identity-value {
+    grid-column: 2 / span 2;
+    color: var(--vscode-descriptionForeground, #a0a0a0);
+    font-size: 12px;
+}
+
+.profile-identity-hint {
+    color: var(--vscode-descriptionForeground, #888888);
+    font-size: 11px;
+}
+
+/* Inline Add Property Row */
+.inline-add-property-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background-color: var(--vscode-editor-background, rgba(0, 0, 0, 0.2));
+    border: 1px solid var(--vscode-widget-border, #333333);
+    border-radius: 4px;
+    margin: 6px 0 10px 0;
+    box-sizing: border-box;
+}
+
+.inline-add-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+.inline-add-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.inline-add-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground, #888888);
+}
+
+.inline-add-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.inline-add-key-container {
+    position: relative;
+    width: 100%;
+}
+
+.inline-add-key-input-wrapper {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    border: 1px dashed var(--vscode-focusBorder, #007acc);
+    border-radius: 3px;
+    background-color: var(--vscode-input-background, #1e1e1e);
+    padding: 4px 8px;
+    gap: 6px;
+    cursor: text;
+}
+
+.inline-add-plus-icon {
+    color: #3b82f6;
+    font-weight: 700;
+    font-size: 13px;
+    user-select: none;
+}
+
+.inline-add-key-input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--vscode-input-foreground, #ffffff);
+    font-size: 12px;
+    font-family: inherit;
+    width: 100%;
+}
+
+.inline-add-dropdown-arrow {
+    color: var(--vscode-descriptionForeground, #888888);
+    font-size: 10px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.inline-add-val-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.inline-add-val-row .wizard-secure-toggle {
+    flex-shrink: 0;
+    height: 28px;
+    width: 28px;
+}
+
+.inline-add-val-input {
+    box-sizing: border-box;
+    width: 100%;
+    background-color: var(--vscode-input-background, #1e1e1e);
+    border: 1px solid var(--vscode-input-border, #3c3c3c);
+    border-radius: 3px;
+    color: var(--vscode-input-foreground, #ffffff);
+    padding: 5px 8px;
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+}
+
+.inline-add-val-input:focus {
+    border-color: var(--vscode-focusBorder, #007acc);
+}
+
+.inline-add-hint {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #888888);
+}
+
+.inline-add-warning {
+    margin-top: 0;
+}
+
+.inline-add-btn-primary {
+    background-color: var(--vscode-button-background, #0e639c);
+    color: var(--vscode-button-foreground, #ffffff);
+    border: none;
+    border-radius: 3px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.inline-add-btn-primary:hover:not(:disabled) {
+    background-color: var(--vscode-button-hoverBackground, #1177bb);
+}
+
+.inline-add-btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.inline-add-btn-secondary {
+    background-color: var(--vscode-button-secondaryBackground, #3a3d41);
+    color: var(--vscode-button-secondaryForeground, #ffffff);
+    border: none;
+    border-radius: 3px;
+    padding: 4px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.inline-add-btn-secondary:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground, #45494e);
+}
+
+.inline-add-dropdown-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 2px;
+    background-color: var(--vscode-dropdown-background, #252526);
+    border: 1px solid var(--vscode-dropdown-border, #454545);
+    border-radius: 3px;
+    max-height: 180px;
+    overflow-y: auto;
+    z-index: 1000;
+    list-style: none;
+    padding: 4px 0;
+    margin-bottom: 0;
+}
+
+.inline-add-dropdown-item {
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--vscode-dropdown-foreground, #cccccc);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+}
+
+.inline-add-dropdown-item:hover {
+    background-color: var(--vscode-list-hoverBackground, #2a2d2e);
+    color: var(--vscode-list-hoverForeground, #ffffff);
 }
 
 /* Ensure dashed/solid focus and hover outlines on custom interactive buttons that don't have native high-contrast focus/hover outlines */

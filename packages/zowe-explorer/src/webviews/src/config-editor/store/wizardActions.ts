@@ -206,6 +206,7 @@ export function createWizardActions(state: EditorRuntime) {
         });
 
         setSelectedProfileKey(newProfileKey);
+        state.setOpenProfileInEditMode(true);
 
         handleWizardCancel();
     };

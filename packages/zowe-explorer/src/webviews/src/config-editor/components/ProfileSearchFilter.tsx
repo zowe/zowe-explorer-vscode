@@ -1,10 +1,9 @@
 import * as l10n from "@vscode/l10n";
 import { VscodeTextfield, VscodeOption, VscodeSingleSelect } from "@vscode-elements/react-elements";
 import { useEditorStore } from "../context/EditorStoreContext";
+
 interface ProfileSearchFilterProps {
   availableTypes: string[];
-  profileSortOrder?: "natural" | "alphabetical" | "reverse-alphabetical" | "type" | "defaults";
-  onProfileSortOrderChange?: (sortOrder: "natural" | "alphabetical" | "reverse-alphabetical" | "type" | "defaults") => void;
 }
 
 export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps) {
@@ -24,6 +23,7 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
   return (
     <div
       style={{
+        marginBottom: "10px",
         display: "flex",
         flexDirection: "row",
         gap: "8px",
@@ -35,13 +35,13 @@ export function ProfileSearchFilter({ availableTypes }: ProfileSearchFilterProps
         className="config-input"
         type="text"
         data-testid="profile-search-input"
-        placeholder={l10n.t("Search profiles")}
+        placeholder={l10n.t("Search profiles...")}
         aria-label={l10n.t("Search profiles")}
         value={searchTerm}
         onInput={(e: any) => onSearchChange(e.target!.value as string)}
         style={{ flex: 1, minWidth: 0 }}
       >
-        <span slot="content-before" className="codicon codicon-search"></span>
+        <span slot="content-before" className="codicon codicon-search" style={{ opacity: 0.7 }}></span>
         {searchTerm && (
           <span
             slot="content-after"

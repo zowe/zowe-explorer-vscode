@@ -58,14 +58,14 @@ export function ProfileList({
   hasPendingRename,
   hasPendingDefaultChange,
   profileSortOrder,
-  onProfileSortOrderChange,
+  onProfileSortOrderChange: _onProfileSortOrderChange,
   expandedNodes,
   setExpandedNodes,
   onProfileRename,
   configurations,
   selectedTab,
   renames,
-  onViewModeToggle,
+  onViewModeToggle: _onViewModeToggle,
   configPath,
 }: ProfileListProps) {
   const [filteredProfileKeys, setFilteredProfileKeys] = useState<string[]>(sortedProfileKeys);
@@ -105,16 +105,6 @@ export function ProfileList({
 
   const { profileClipboard } = clipboardActions;
   useProfileClipboardShortcuts(selectedProfileKey, clipboardActions);
-
-  // Handle profile sort order change with auto-switch to flat view for type sorting
-  const handleProfileSortOrderChange = (sortOrder: "natural" | "alphabetical" | "reverse-alphabetical" | "type" | "defaults") => {
-    onProfileSortOrderChange(sortOrder);
-
-    // Auto-switch to flat view when type sorting is selected in tree view
-    if (sortOrder === "type" && viewMode === "tree" && onViewModeToggle) {
-      onViewModeToggle();
-    }
-  };
 
   // Get unique profile types for filter dropdown
   const availableTypes = Array.from(
@@ -254,15 +244,11 @@ export function ProfileList({
       <div className="profile-list-toolbar">
         {viewMode === "tree" && draggedProfile?.includes(".") && (
           <div className={`profile-root-drop${hover?.target === "" ? " drag-over" : ""}`} data-profile-key="ROOT" data-profile-drop-key="">
-            <span className="codicon codicon-arrow-up" />
-            {l10n.t("Move to root")}
+            <span className="codicon codicon-discard" style={{ transform: "rotate(90deg)", fontSize: "14px" }}></span>
+            <span>{l10n.t("Drop here to unnest to Root")}</span>
           </div>
         )}
-        <ProfileSearchFilter
-          availableTypes={availableTypes}
-          profileSortOrder={profileSortOrder}
-          onProfileSortOrderChange={handleProfileSortOrderChange}
-        />
+        <ProfileSearchFilter availableTypes={availableTypes} />
       </div>
       <div
         ref={scrollContainerRef}
