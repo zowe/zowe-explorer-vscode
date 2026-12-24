@@ -152,6 +152,40 @@ describe("displayCorrelatedError", () => {
         expect(errorMessageMock).toHaveBeenCalledWith("Some additional context: Summary of network error", { items: ["Retry", "More info"] });
         expect(handledErrorInfo.userResponse).toBe("Retry");
     });
+
+    it("formats the message and keeps the Retry action", async () => {
+        const initialError = new ImperativeError({
+            msg: "Failed [request](https://example.invalid).",
+            additionalDetails: "See [details](https://example.invalid).",
+            causeErrors: new Error("Check [status] (code 8)."),
+        });
+        const error = new CorrelatedError({ initialError });
+        const errorMessageMock = vi.spyOn(Gui, "errorMessage").mockResolvedValueOnce("Retry");
+
+        const response = await ErrorCorrelator.getInstance().displayCorrelatedError(error, { allowRetry: true });
+
+        expect(errorMessageMock).toHaveBeenCalledWith(
+            "Failed [request] (https://example.invalid). See [details] (https://example.invalid). Check [status] (code 8).",
+            { items: ["Retry", "Show log", "Troubleshoot"] }
+        );
+        expect(response).toBe("Retry");
+        expect(initialError.message).toBe("Failed [request](https://example.invalid).");
+    });
+
+    it("formats the original message when the user selects More info", async () => {
+        const error = new CorrelatedError({
+            correlation: { summary: "Request failed." },
+            initialError: "Read [details](https://example.invalid).",
+        });
+        const errorMessageMock = vi.spyOn(Gui, "errorMessage").mockResolvedValueOnce("More info");
+
+        await ErrorCorrelator.getInstance().displayCorrelatedError(error);
+
+        expect(errorMessageMock).toHaveBeenLastCalledWith("Read [details] (https://example.invalid).", {
+            items: ["Show log", "Troubleshoot"],
+        });
+    });
+
     it("displays an error with additional error details 1", async () => {
         const initialError = new ImperativeError({ msg: "Imperative Error.", causeErrors: new Error("Initial error.") });
         const error = new CorrelatedError({
