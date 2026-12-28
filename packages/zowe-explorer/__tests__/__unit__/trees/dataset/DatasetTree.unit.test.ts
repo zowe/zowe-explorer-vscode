@@ -7740,6 +7740,31 @@ describe("DataSetTree Unit Tests - Function handleDrop", () => {
         draggedNodeMock[Symbol.dispose]();
     });
 
+    it("reports a failed move, clears the status bar message and moves the remaining items", async () => {
+        createGlobalMocks();
+        const testTree = new DatasetTree();
+        const blockMocks = createBlockMocks();
+        const members = ["mem2", "mem3"].map((label) => makeDraggedMemberNode(blockMocks, label));
+        const dataTransfer = makeDataTransfer(members.map((node) => ({ label: node.label as string, uri: node.resourceUri })));
+        testTree["draggedNodes"] = Object.fromEntries(members.map((node) => [node.resourceUri.path, node]));
+        const statusMessage = { dispose: vi.fn() };
+        vi.spyOn(Gui, "setStatusBarMessage").mockReturnValue(statusMessage);
+        const errorMessageSpy = vi.spyOn(Gui, "errorMessage").mockResolvedValue(undefined);
+        vi.spyOn(SharedUtils, "handleDragAndDropOverwrite").mockResolvedValue(true);
+        const crossLparMoveSpy = vi
+            .spyOn(testTree as any, "crossLparMove")
+            .mockRejectedValueOnce(new Error("Request validation failed (createDataset)"))
+            .mockResolvedValue(true);
+
+        await testTree.handleDrop(blockMocks.datasetPdsNode, dataTransfer, undefined);
+
+        expect(errorMessageSpy).toHaveBeenCalledTimes(1);
+        expect(errorMessageSpy).toHaveBeenCalledWith("Failed to move {0}: {1}");
+        expect(crossLparMoveSpy).toHaveBeenCalledTimes(2);
+        expect(statusMessage.dispose).toHaveBeenCalledTimes(1);
+        expect(testTree["draggedNodes"]).toEqual({});
+    });
+
     it("shows an error when a PDS is dropped onto another PDS's parent", async () => {
         createGlobalMocks();
         const testTree = new DatasetTree();
@@ -8007,6 +8032,8 @@ describe("Dataset Tree Unit Tests - Function focusOnDsInTree", () => {
     });
 });
 
+const { generateDatasetOptions } = zosfiles.Copy as any;
+
 describe("DatasetTree.crossLparMove", () => {
     let tree: any;
     let fakeNode: Partial<IZoweDatasetTreeNode>;
@@ -8094,6 +8121,59 @@ describe("DatasetTree.crossLparMove", () => {
             expect.objectContaining({ overwrite: true })
         );
         expect(vscode.workspace.fs.delete).toHaveBeenCalledWith(srcUri, { recursive: true });
+    });
+
+    describe("space requested for a new PDS", () => {
+        const movePdsWithAttributes = async (attributes: Record<string, unknown>): Promise<void> => {
+            vi.spyOn(SharedContext, "isPds").mockImplementation((node) => node === fakeNode);
+            fakeNode.getChildren = vi.fn().mockResolvedValue([]);
+            (zosfiles as any).Copy["generateDatasetOptions"] = generateDatasetOptions;
+            apiMock.dataSet.mockResolvedValue({
+                apiResponse: { items: [{ dsname: "BAR", dsorg: "PO", recfm: "FB", lrecl: 80, blksz: 6160, ...attributes }] },
+            });
+            await tree["crossLparMove"](fakeNode, srcUri, dstUri, false);
+        };
+
+        it.each([
+            ["cylinders", { spacu: "CYLINDERS", primary: 1, secondary: 2, allocx: 1 }, { alcunit: "CYL", primary: 1, secondary: 2 }],
+            ["tracks", { spacu: "TRACKS", primary: 45, secondary: 30, allocx: 1 }, { alcunit: "TRK", primary: 45, secondary: 30 }],
+            // 9 blocks of 6160 bytes fit on a track
+            ["bytes", { spacu: "BYTES", primary: 30 * 9 * 6160, secondary: 5000, allocx: 3 }, { alcunit: "TRK", primary: 30, secondary: 3 }],
+            ["blocks", { spacu: "BLOCKS", primary: 30, secondary: 500, allocx: 3 }, { alcunit: "TRK", primary: 30, secondary: 3 }],
+        ])("keeps the space of a PDS listed in %s by an SSH profile", async (_unit, listed, expected) => {
+            await movePdsWithAttributes(listed);
+            expect(apiMock.createDataSet).toHaveBeenCalledWith(
+                zosfiles.CreateDataSetTypeEnum.DATA_SET_BLANK,
+                "DST_PROFILE/BAR",
+                expect.objectContaining({ ...expected, blksize: 6160, lrecl: 80 })
+            );
+        });
+
+        it.each(["PDS", "LIBRARY"])("keeps the data set type %s listed by an SSH profile", async (dsntp) => {
+            await movePdsWithAttributes({ dsntp, spacu: "CYLINDERS", primary: 1, secondary: 1 });
+            expect(apiMock.createDataSet).toHaveBeenCalledWith(
+                zosfiles.CreateDataSetTypeEnum.DATA_SET_BLANK,
+                "DST_PROFILE/BAR",
+                expect.objectContaining({ dsorg: "PO", dsntype: dsntp })
+            );
+        });
+
+        it.each([
+            ["CYLINDERS", "CYL"],
+            ["TRACKS", "TRK"],
+        ])("does not change the attributes sent for a z/OSMF profile that lists %s", async (spacu, alcunit) => {
+            await movePdsWithAttributes({ dsntp: "PDS", spacu, sizex: "45", extx: "2" });
+            expect(apiMock.createDataSet).toHaveBeenCalledWith(zosfiles.CreateDataSetTypeEnum.DATA_SET_BLANK, "DST_PROFILE/BAR", {
+                alcunit,
+                dsorg: "PO",
+                primary: 3,
+                secondary: 2,
+                recfm: "FB",
+                blksize: 6160,
+                lrecl: 80,
+                dirblk: 10,
+            });
+        });
     });
 
     it("should handle error when creating a new PDS if it already exists", async () => {
