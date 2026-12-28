@@ -33,6 +33,25 @@ export class DatasetUtils {
         { label: this.DATASET_SORT_OPTS[3], method: Sorting.DatasetFilterOpts.UserId },
     ];
 
+    /**
+     * Gets the space to request when creating a data set like one that was listed with an SSH profile.
+     *
+     * z/OSMF lists the first extent in tracks (`sizex`). SSH lists `primary` and `secondary` in the unit given by `spacu`.
+     * @param attributes Data set attributes returned by the SSH API
+     * @returns Primary and secondary space, in cylinders if `spacu` is `CYLINDERS` and in tracks otherwise
+     */
+    public static getSpaceFromSshAttributes(attributes: Record<string, any>): { primary: number; secondary: number } {
+        const { allocx, blksz, primary, secondary, spacu } = attributes;
+        if (spacu === "CYLINDERS" || spacu === "TRACKS") {
+            return { primary, secondary };
+        }
+        // For BYTES, the server multiplies the number of tracks by the bytes that fit on each track in whole blocks (3390 by default)
+        const TRACK_CAPACITY = 56664;
+        const bytesPerTrack = spacu === "BYTES" && blksz > 0 ? Math.max(1, Math.floor(TRACK_CAPACITY / blksz)) * blksz : 1;
+        // For other units, primary is already in tracks. Secondary is not, so use the number of extents as is done for z/OSMF.
+        return { primary: Math.ceil(primary / bytesPerTrack), secondary: allocx };
+    }
+
     public static getProfileAndDataSetName(node: Types.IZoweNodeType): {
         profileName: string;
         dataSetName: string;

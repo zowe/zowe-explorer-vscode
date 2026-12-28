@@ -130,11 +130,16 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
                 // need to transform labels
                 const transformedAttrs = (zosfiles.Copy as any).generateDatasetOptions({}, rest);
                 const dataSetTypeEnum = zosfiles.CreateDataSetTypeEnum.DATA_SET_BLANK;
-                // if alcunit is cyl, divide primary by 15 to get the number of cylinders
-                const TRACKS_PER_CYLINDER = 15;
-                const primary = Number(transformedAttrs.primary);
-                if (!isNaN(primary) && primary > 0) {
-                    transformedAttrs.primary = Math.ceil(primary / TRACKS_PER_CYLINDER);
+                if (rest.sizex == null && rest.primary != null) {
+                    // SSH lists a PDSE as PO with a data set type of LIBRARY, so keep the type to avoid creating a PDS instead
+                    Object.assign(transformedAttrs, DatasetUtils.getSpaceFromSshAttributes(rest), { dsntype: rest.dsntp });
+                } else {
+                    // if alcunit is cyl, divide primary by 15 to get the number of cylinders
+                    const TRACKS_PER_CYLINDER = 15;
+                    const primary = Number(transformedAttrs.primary);
+                    if (!isNaN(primary) && primary > 0) {
+                        transformedAttrs.primary = Math.ceil(primary / TRACKS_PER_CYLINDER);
+                    }
                 }
                 // create a PDS on remote with the same attributes as source PDS
                 try {
@@ -367,7 +372,12 @@ export class DatasetTree extends ZoweTreeProvider<IZoweDatasetTreeNode> implemen
                 path: path.posix.join("/", target.resourceUri.path, nodeLabel),
             });
 
-            await this.crossLparMove(node, node.resourceUri, newUriForNode);
+            try {
+                await this.crossLparMove(node, node.resourceUri, newUriForNode);
+            } catch (err) {
+                ZoweLogger.error(`Failed to move ${nodeLabel}: ${String(err)}`);
+                Gui.errorMessage(vscode.l10n.t("Failed to move {0}: {1}", nodeLabel, err.message));
+            }
 
             if (nodeParent != null) {
                 parentsToUpdate.add(nodeParent as IZoweDatasetTreeNode);
