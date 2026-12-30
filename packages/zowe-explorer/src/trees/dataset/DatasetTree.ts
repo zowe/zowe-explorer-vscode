@@ -2012,11 +2012,11 @@ Would you like to do this now?`,
                 child.iconPath = resetIcon.path;
             }
 
-            // remove any previous search memberPatterns
+            // Non-PDS matches can have a search pattern without the filter marker.
+            child.pattern = "";
             if (child.contextValue.includes(Constants.FILTER_SEARCH)) {
                 child.contextValue = child.contextValue.replace(Constants.FILTER_SEARCH, "");
                 child.memberPattern = "";
-                child.pattern = "";
                 this.refreshElement(child);
             }
             child.contextValue = SharedContext.withProfile(child);
