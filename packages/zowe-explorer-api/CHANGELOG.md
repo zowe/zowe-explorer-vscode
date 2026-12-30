@@ -7,6 +7,7 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 ### New features and enhancements
 
 - Added the `isReadOnlyUri`, `applyReadOnlyPermission`, and `throwIfReadOnly` functions to `FsAbstractUtils` for handling filesystem URIs with the `readonly=true` query parameter. [#2297](https://github.com/zowe/zowe-explorer-vscode/issues/2297)
+- Added the optional `invalidationCount` property to `FileEntry`, the cached entry that Zowe Explorer's filesystem providers keep for each file. The `invalidateFileAtUri` method, which clears a file's cached contents so they are read again, increments this count. A read that started before the invalidation can compare the count to detect that its result is stale. [#4663](https://github.com/zowe/zowe-explorer-vscode/pull/4663)
 - Added the static `ProfilesCache.getCommandArgs` method, which builds command arguments from a loaded profile for use with Imperative's `AuthOrder` class. `AuthOrder` manages the order in which authentication methods (such as basic, token, bearer, and certificate) are attempted for a session, based on the profile's `authOrder` property. This allows Zowe Explorer to apply the configured authentication order without depending on the z/OSMF API classes. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 
 ### Bug fixes

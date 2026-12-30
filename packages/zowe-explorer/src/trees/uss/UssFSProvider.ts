@@ -39,6 +39,8 @@ import { AuthUtils } from "../../utils/AuthUtils";
 import { ProfilesUtils } from "../../utils/ProfilesUtils";
 import dayjs = require("dayjs");
 
+const MAX_DOWNLOAD_ATTEMPTS = 3;
+
 export class UssFSProvider extends BaseProvider implements vscode.FileSystemProvider {
     // Event objects for provider
 
@@ -183,7 +185,8 @@ export class UssFSProvider extends BaseProvider implements vscode.FileSystemProv
                     entry.wasAccessed = false;
                 } else {
                     const newTime = dayjs(apiMtime).valueOf();
-                    if (entry.mtime != newTime) {
+                    // An invalidated entry (data === null) keeps the mtime bumped by notifyFileChanged until it is read again
+                    if (entry.data !== null && entry.mtime != newTime) {
                         entry.mtime = newTime;
                         // if the modification time has changed, invalidate the previous contents to signal to `readFile` that data needs to be fetched
                         entry.wasAccessed = false;
@@ -564,31 +567,44 @@ export class UssFSProvider extends BaseProvider implements vscode.FileSystemProv
         await AuthHandler.waitForAuthFlow(profile);
 
         await AuthUtils.retryRequest(uriInfo.profile, async () => {
-            bufBuilder = new BufferBuilder();
-            try {
-                resp = await ZoweExplorerApiRegister.getUssApi(profile).getContents(filePath, {
-                    binary: file.encoding?.kind === "binary",
-                    encoding: file.encoding?.kind === "other" ? file.encoding.codepage : profileEncoding,
-                    responseTimeout: profile.profile?.responseTimeout,
-                    returnEtag: true,
-                    stream: bufBuilder,
-                });
-            } catch (err) {
-                void handleError(err, (error) => {
-                    ZoweLogger.error(`[UssFSProvider] fetchFileAtUri failed due to an error. Details: \n${error.message}`);
-                });
-                if (
-                    !(
-                        (err instanceof imperative.ImperativeError &&
-                            (Number(err.errorCode) === imperative.RestConstants.HTTP_STATUS_401 ||
-                                err.message.includes("All configured authentication methods failed"))) ||
-                        err.message.includes("HTTP(S) status 401")
-                    )
-                ) {
-                    return null;
+            let attemptResp: IZosFilesResponse;
+            let attemptBuffer: BufferBuilder;
+            let invalidationCountBefore: number | undefined;
+            let attempts = 0;
+            // Download again (up to the attempt limit) if the entry was invalidated mid-request, so stale bytes never reach the cache.
+            // Conflict contents are not cached in `data`, so an invalidation does not make them stale.
+            do {
+                attempts++;
+                invalidationCountBefore = file.invalidationCount;
+                attemptBuffer = new BufferBuilder();
+                try {
+                    attemptResp = await ZoweExplorerApiRegister.getUssApi(profile).getContents(filePath, {
+                        binary: file.encoding?.kind === "binary",
+                        encoding: file.encoding?.kind === "other" ? file.encoding.codepage : profileEncoding,
+                        responseTimeout: profile.profile?.responseTimeout,
+                        returnEtag: true,
+                        stream: attemptBuffer,
+                    });
+                } catch (err) {
+                    void handleError(err, (error) => {
+                        ZoweLogger.error(`[UssFSProvider] fetchFileAtUri failed due to an error. Details: \n${error.message}`);
+                    });
+                    if (
+                        !(
+                            (err instanceof imperative.ImperativeError &&
+                                (Number(err.errorCode) === imperative.RestConstants.HTTP_STATUS_401 ||
+                                    err.message.includes("All configured authentication methods failed"))) ||
+                            err.message.includes("HTTP(S) status 401")
+                        )
+                    ) {
+                        return null;
+                    }
+                    throw err;
                 }
-                throw err;
-            }
+            } while (!options?.isConflict && file.invalidationCount !== invalidationCountBefore && attempts < MAX_DOWNLOAD_ATTEMPTS);
+            // Only a finished download reaches the outer variables, so the response and buffer always match
+            resp = attemptResp;
+            bufBuilder = attemptBuffer;
         });
         if (resp == null) {
             return null;

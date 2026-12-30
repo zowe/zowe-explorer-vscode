@@ -34,8 +34,8 @@ export namespace Types {
         getEncodingForUri(uri: Uri): ZosEncoding | undefined;
 
         /**
-         * Invalidates the cached entry for the given URI and fires a
-         * `FileChangeType.Changed` event so VS Code re-reads the file.
+         * Invalidates the cached file contents for the given URI while preserving its
+         * metadata, then fires a `FileChangeType.Changed` event so VS Code re-reads the file.
          * Use this after an external save operation that bypasses the
          * Zowe Explorer filesystem provider (e.g. a custom editor upload).
          * @param uri the URI of the resource that changed
