@@ -374,7 +374,7 @@ describe("SshClientCache", () => {
             cache.detectServerOnPath = vi.fn().mockResolvedValue(undefined);
             await cache.connect(mockProfile);
 
-            expect(deployWithProgress).toHaveBeenCalledWith(expect.anything(), "/mock/server/path");
+            expect(deployWithProgress).toHaveBeenCalledWith(expect.anything(), "/mock/server/path", mockProfile.name);
             expect(ZSshClient.create).toHaveBeenCalledTimes(2);
         });
 
@@ -492,7 +492,7 @@ describe("SshClientCache", () => {
             const context = detectSpy.mock.calls[0][0];
             expect(context).toBeInstanceOf(SessionContext);
             expect(ZSshUtils.lacksWriteAccess).toHaveBeenCalledWith(context, "/mock/server/path");
-            expect(deployWithProgress).toHaveBeenCalledWith(context, "/mock/server/path");
+            expect(deployWithProgress).toHaveBeenCalledWith(context, "/mock/server/path", mockProfile.name);
             expect(disposeSpy).toHaveBeenCalledTimes(1);
         });
 

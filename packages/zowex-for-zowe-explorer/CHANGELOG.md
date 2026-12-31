@@ -6,10 +6,6 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## TBD Release
 
-### New features and enhancements
-
-### Bug fixes
-
 ## `3.7.1`
 
 ### Bug fixes

@@ -263,7 +263,7 @@ describe("Utilities", () => {
             const context = deploySpy.mock.calls[0][0];
             expect(context).toBeInstanceOf(SessionContext);
             expect(ZSshUtils.lacksWriteAccess).toHaveBeenCalledWith(context, "/deploy/dir");
-            expect(deploySpy).toHaveBeenCalledWith(context, "/deploy/dir");
+            expect(deploySpy).toHaveBeenCalledWith(context, "/deploy/dir", "myProf");
             expect(disposeSpy).toHaveBeenCalledTimes(1);
             expect(showSessionSpy).toHaveBeenCalledWith("myProf", true, api);
             expect(showMessageSpy).toHaveBeenCalledTimes(1);
