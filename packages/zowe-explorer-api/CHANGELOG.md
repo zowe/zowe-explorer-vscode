@@ -4,8 +4,6 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 ## TBD Release
 
-### New features and enhancements
-
 ### Bug fixes
 
 - Updated the `semver` dependency for technical currency. [#4687](https://github.com/zowe/zowe-explorer-vscode/pull/4687)
