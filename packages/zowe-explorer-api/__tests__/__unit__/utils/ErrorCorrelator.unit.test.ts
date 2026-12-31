@@ -36,7 +36,7 @@ describe("addCorrelation", () => {
         expect(
             (ErrorCorrelator.getInstance() as any).errorMatches
                 .get(ZoweExplorerApiType.Mvs)
-                ["fake-type"].find((err) => err.summary === fakeErrorSummary)
+            ["fake-type"].find((err) => err.summary === fakeErrorSummary)
         ).not.toBe(null);
     });
 });
@@ -157,7 +157,7 @@ describe("displayCorrelatedError", () => {
         const initialError = new ImperativeError({
             msg: "Failed [request](https://example.invalid).",
             additionalDetails: "See [details](https://example.invalid).",
-            causeErrors: new Error("Check [status] (code 8)."),
+            causeErrors: new Error("Check [status](code 8)."),
         });
         const error = new CorrelatedError({ initialError });
         const errorMessageMock = vi.spyOn(Gui, "errorMessage").mockResolvedValueOnce("Retry");
