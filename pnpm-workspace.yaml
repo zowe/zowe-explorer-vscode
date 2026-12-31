@@ -19,7 +19,7 @@ allowBuilds:
   ssh2: true
 overrides:
   "@fastify/static": "^10.1.1"
-  "@fastify/static>glob": "^14.0.6"
+  "@fastify/static>glob": "^15.0.5"
   "@puppeteer/browsers": "^3.2.1"
   "@tootallnate/once": "^3.0.1"
   "deepmerge-ts": "^8.0.0"
@@ -29,17 +29,18 @@ overrides:
   "file-type": "^21.3.1"
   "katex": "^0.18.2"
   "serialize-javascript": "^7.0.3"
-  "js-yaml": "^4.3.1"
+  "js-yaml": "^4.3.3"
   "markdown-it@14": "^14.3.1"
-  "minimatch@9": "^11.0.8"
-  "minimatch@10": "^11.0.8"
-  "glob@10": "^14.0.6"
-  "glob@11": "^14.0.6"
+  "minimatch@9": "^11.0.22"
+  "minimatch@10": "^11.0.22"
+  "minimatch@11": "^11.0.22"
+  "glob@10": "^15.0.5"
+  "glob@11": "^15.0.5"
   "css-what": "^8.1.0"
   "unzipper": "^0.12.5"
   "tmp": "^0.2.7"
   "uuid@<11": "^11.1.1"
-  "ws": "^8.23.0"
+  "ws": "^8.23.4"
   "smol-toml": "^1.9.0"
   domutils@>=1.0.0 <=4.0.2: ^4.1.0
   parse5@>=7.0.0 <8.1.1: ^8.1.1
