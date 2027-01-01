@@ -470,6 +470,44 @@ describe("Dataset Tree Unit Tests - Function getChildren", () => {
         expect(children).toEqual(sampleChildren);
         spyOnDataSetsMatchingPattern.mockRestore();
     });
+    it("shows sequential and migrated data sets again after clearing a member search", async () => {
+        createGlobalMocks();
+        const { datasetSessionNode, profile, treeView } = createBlockMocks();
+        mocked(Profiles.getInstance).mockReturnValue(profile);
+        mocked(vscode.window.createTreeView).mockReturnValueOnce(treeView);
+        const tree = new DatasetTree();
+        tree.mSessionNodes.push(datasetSessionNode);
+        const provider = vi.spyOn(SharedTreeProviders, "ds", "get").mockReturnValue(tree);
+        const exists = vi.spyOn(DatasetFSProvider.instance, "exists").mockReturnValue(true);
+        const list = vi.spyOn(zosfiles.List, "dataSetsMatchingPattern").mockResolvedValue({
+            success: true,
+            commandResponse: null,
+            apiResponse: [
+                { dsname: "HLQ.MIG", dsorg: "PS", migr: "YES" },
+                { dsname: "HLQ.PDS", dsorg: "PO" },
+                { dsname: "HLQ.SEQ", dsorg: "PS" },
+            ],
+        });
+
+        const search = async (pattern: string) => {
+            datasetSessionNode.patternMatches = tree.extractPatterns(pattern);
+            datasetSessionNode.pattern = tree.buildFinalPattern(datasetSessionNode.patternMatches);
+            datasetSessionNode.dirty = true;
+            return (await tree.getChildren(datasetSessionNode)).map((item) => item.label);
+        };
+
+        try {
+            const allDataSets = ["HLQ.MIG", "HLQ.PDS", "HLQ.SEQ"];
+            expect(await search("HLQ.*")).toEqual(allDataSets);
+            expect(await search("HLQ.*(MEM*)")).toEqual(["HLQ.PDS"]);
+            expect(await search("HLQ.*")).toEqual(allDataSets);
+        } finally {
+            list.mockRestore();
+            exists.mockRestore();
+            provider.mockRestore();
+        }
+    });
+
     it("Checking that we fallback to old dataSet API if newer dataSetsMatchingPattern does not exist", async () => {
         createGlobalMocks();
         const blockMocks = createBlockMocks();

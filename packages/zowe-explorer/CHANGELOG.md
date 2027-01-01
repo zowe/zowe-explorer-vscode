@@ -16,6 +16,7 @@ All notable changes to the "vscode-extension-for-zowe" extension will be documen
 
 ### Bug fixes
 
+- Fixed sequential and migrated data sets staying hidden after switching from a member-filter search to a plain data set search. [#4693](https://github.com/zowe/zowe-explorer-vscode/pull/4693)
 - Zowe Remote SSH now verifies the server's SSH host key before sending credentials. [#4668](https://github.com/zowe/zowe-explorer-vscode/pull/4668)
 - Fixed an issue where creating directories in workspace folders added via 'Add to Workspace' failed to write back to the host. [#3953](https://github.com/zowe/zowe-explorer-vscode/issues/3953)
 - Improved validation of resource names and destination paths when downloading data sets, members, and z/OS UNIX files and directories. [#4636](https://github.com/zowe/zowe-explorer-vscode/pull/4636)
