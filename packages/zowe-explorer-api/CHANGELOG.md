@@ -11,6 +11,7 @@ All notable changes to the "zowe-explorer-api" extension will be documented in t
 
 ### Bug fixes
 
+- Fixed an issue where `ZoweVsCodeExtension.ssoLogout` did not remove the stored token when the authentication service reported that the token had already expired or was invalid. [#4588](https://github.com/zowe/zowe-explorer-vscode/issues/4588)
 - Updated the z/OS UNIX SDK dependency to `^8.44.0` to support SSH host key verification for Zowe Remote SSH. [#4668](https://github.com/zowe/zowe-explorer-vscode/pull/4668)
 - Fixed an issue where `AuthHandler.sessTypeFromProfile`, which returns the authentication type (such as basic, token, bearer, or certificate) that a profile's session will use, returned no authentication type for sessions that had not yet resolved their credentials. The function now resolves the type from the profile's `authOrder` and returns `none` instead of throwing if the session information cannot be retrieved. [#4664](https://github.com/zowe/zowe-explorer-vscode/issues/4664)
 - Updated the `semver` dependency for technical currency. [#4687](https://github.com/zowe/zowe-explorer-vscode/pull/4687)

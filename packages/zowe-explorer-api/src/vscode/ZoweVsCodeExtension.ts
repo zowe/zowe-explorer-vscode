@@ -388,7 +388,7 @@ export class ZoweVsCodeExtension {
     /**
      * Log out using a service profile and its resolved base profile, or an explicit base profile.
      * Base profiles use API ML directly; service profiles use the registered logout implementation when provided.
-     * Removes the stored token after successful revocation.
+     * Removes the stored token after successful revocation, or if the token is already expired or invalid.
      * @param {BaseProfileAuthOptions} opts Object defining options for base profile authentication
      */
     public static async ssoLogout(opts: BaseProfileAuthOptions): Promise<boolean> {
@@ -419,7 +419,14 @@ export class ZoweVsCodeExtension {
             tokenValue: primaryProfile.profile.tokenValue ?? secondaryProfile.profile.tokenValue,
         });
         const commonApi = isBaseProfile ? undefined : opts.zeRegister?.getCommonApi(serviceProfile);
-        await (commonApi?.logout ?? Logout.apimlLogout)(updSession);
+        try {
+            await (commonApi?.logout ?? Logout.apimlLogout)(updSession);
+        } catch (error) {
+            // An expired or invalid token can't be revoked, but it still needs to be removed locally
+            if (!(error instanceof Error) || !error.message.includes("Token is not valid or expired.")) {
+                throw error;
+            }
+        }
 
         // If active profile is nested (e.g. lpar.zosmf), then update service profile since base profile may be typeless
         const connOk =

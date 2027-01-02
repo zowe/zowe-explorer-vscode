@@ -238,6 +238,41 @@ describe("ZoweVsCodeExtension", () => {
                 expect(updateBaseProfileFileLogoutSpy).toHaveBeenCalledWith(blockMocks.baseProfile);
                 quickPickMock.mockRestore();
             });
+            it("should remove the stored token when the authentication service reports it as expired", async () => {
+                vi.spyOn(blockMocks.testCache, "fetchBaseProfile").mockResolvedValue(blockMocks.baseProfile);
+                const fileLogoutSpy = vi.spyOn(blockMocks.testCache, "updateBaseProfileFileLogout");
+                const cacheSpy = vi.spyOn(blockMocks.testCache, "updateCachedProfile");
+                vi.spyOn(ZoweVsCodeExtension as any, "getServiceProfileForAuthPurposes").mockResolvedValue({
+                    ...blockMocks.serviceProfile,
+                    profile: { ...blockMocks.testProfile, ...blockMocks.updProfile },
+                });
+                vi.spyOn(Logout, "apimlLogout").mockRejectedValue(
+                    new imperative.ImperativeError({
+                        msg: "Token is not valid or expired.\nFor CLI usage, see `zowe auth logout apiml --help`",
+                        errorCode: "401",
+                    })
+                );
+
+                await expect(ZoweVsCodeExtension.ssoLogout({ serviceProfile: "service" })).resolves.toBe(true);
+
+                expect(fileLogoutSpy).toHaveBeenCalledWith(blockMocks.baseProfile);
+                expect(cacheSpy.mock.calls[0][0].profile.tokenValue).toBeUndefined();
+                expect(cacheSpy.mock.calls[0][0].profile.tokenType).toBeUndefined();
+            });
+            it("should keep the stored token when logout fails for another reason", async () => {
+                vi.spyOn(blockMocks.testCache, "fetchBaseProfile").mockResolvedValue(blockMocks.baseProfile);
+                const fileLogoutSpy = vi.spyOn(blockMocks.testCache, "updateBaseProfileFileLogout");
+                fileLogoutSpy.mockClear();
+                vi.spyOn(ZoweVsCodeExtension as any, "getServiceProfileForAuthPurposes").mockResolvedValue({
+                    ...blockMocks.serviceProfile,
+                    profile: { ...blockMocks.testProfile, ...blockMocks.updProfile },
+                });
+                vi.spyOn(Logout, "apimlLogout").mockRejectedValue(new Error("connect ECONNREFUSED"));
+
+                await expect(ZoweVsCodeExtension.ssoLogout({ serviceProfile: "service" })).rejects.toThrow("ECONNREFUSED");
+
+                expect(fileLogoutSpy).not.toHaveBeenCalled();
+            });
             it("should login using the base profile if the base profile does not have a tokenType stored", async () => {
                 const tempBaseProfile = JSON.parse(JSON.stringify(blockMocks.baseProfile));
                 tempBaseProfile.profile.tokenType = undefined;
